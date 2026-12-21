@@ -93,7 +93,8 @@ Item {
     shell.push({ id: "tools", title: "Tools", glyph: "▦", page: "tools" })
     shell.push({ id: "settings", title: "Settings", glyph: "⚙", page: "settings" })
     var utilities = []
-    if (Features.isInstalled("screenshot") || Features.isInstalled("colorPicker") || Features.isInstalled("screenOCR")) {
+    if (Features.isInstalled("screenshot") || Features.isInstalled("colorPicker") || Features.isInstalled("screenOCR")
+        || Features.isInstalled("cameraPreview") || Features.isInstalled("screenRecorder")) {
       utilities.push({ id: "capture", title: "Capture", glyph: "󰹑", page: "capture" })
     }
     if (Features.isInstalled("keepAwake")) utilities.push({ id: "caffeine", title: "Caffeine", glyph: "☕", page: "caffeine" })
@@ -120,6 +121,9 @@ Item {
     if (Features.isInstalled("cleaner")) utilities.push({ id: "cleaner", title: "Cleaner", glyph: "▨", page: "cleaner" })
     if (Features.isInstalled("appUpdates")) utilities.push({ id: "updates", title: "Updates", glyph: "▲", page: "updates" })
     if (Features.isInstalled("wallpaper")) utilities.push({ id: "wallpaper", title: "Wallpaper", glyph: "▯", page: "wallpaper" })
+    if (Features.isInstalled("packages")) utilities.push({ id: "packages", title: "Packages", glyph: "◆", page: "packages" })
+    if (Features.isInstalled("commandBar")) utilities.push({ id: "command", title: "Command", glyph: "▸", window: "commandOpen" })
+    if (Features.isInstalled("scratchpad")) utilities.push({ id: "scratchpad", title: "Scratchpad", glyph: "▫", window: "scratchpadOpen" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -167,6 +171,7 @@ Item {
     case "cleaner": return "Cleaner"
     case "updates": return "Updates"
     case "wallpaper": return "Wallpaper"
+    case "packages": return "Packages"
     case "caffeine": return "Caffeine"
     case "nightlight": return "Night light"
     case "settings": return "Settings"
@@ -228,6 +233,7 @@ Item {
     case "cleaner": return cleanerLoader.item ? cleanerLoader.item.contentHeight : 0
     case "updates": return updatesLoader.item ? updatesLoader.item.contentHeight : 0
     case "wallpaper": return wallpaperLoader.item ? wallpaperLoader.item.contentHeight : 0
+    case "packages": return packagesLoader.item ? packagesLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
     }
@@ -434,6 +440,11 @@ Item {
     for (var i = 0; i < root.galleryTiles.length; i++) {
       var tile = root.galleryTiles[i]
       if (tile.id !== id) continue
+      if (tile.window) {
+        if (root.ui) root.ui[tile.window] = true
+        root.close()
+        return
+      }
       if (tile.ext) root.extension = tile.ext
       else root.page = tile.page
       return
@@ -1297,12 +1308,13 @@ Item {
             player: root.activePlayer
           }
 
-          // ----- Capture (screenshots, colour picker, OCR) -----
+          // ----- Capture (screenshots, colour picker, OCR, camera, recorder) -----
           Loader {
             id: captureLoader
             anchors.fill: parent
             active: Features.isInstalled("screenshot") || Features.isInstalled("colorPicker")
-              || Features.isInstalled("screenOCR")
+              || Features.isInstalled("screenOCR") || Features.isInstalled("cameraPreview")
+              || Features.isInstalled("screenRecorder")
             visible: active && root.extension === "" && root.page === "capture"
             sourceComponent: captureComponent
           }
@@ -1482,6 +1494,15 @@ Item {
             sourceComponent: wallpaperComponent
           }
 
+          // ----- Packages -----
+          Loader {
+            id: packagesLoader
+            anchors.fill: parent
+            active: Features.isInstalled("packages")
+            visible: active && root.extension === "" && root.page === "packages"
+            sourceComponent: packagesComponent
+          }
+
           // ----- Shelf -----
           Loader {
             id: shelfLoader
@@ -1549,6 +1570,10 @@ Item {
               onPickColor: {
                 root.close()
                 Quickshell.execDetached([Config.platformDir + "/color-pick"])
+              }
+              onCamera: {
+                root.close()
+                Quickshell.execDetached([Config.platformDir + "/camera", "start"])
               }
             }
           }
@@ -1701,6 +1726,13 @@ Item {
           Component {
             id: wallpaperComponent
             WallpaperPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: packagesComponent
+            PackagesPage {
               anchors.fill: parent
             }
           }

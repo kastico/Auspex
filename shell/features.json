@@ -434,6 +434,51 @@
       "chip": "Package updates",
       "summary": "List pending package updates and run the updater.",
       "default": true
+    },
+    {
+      "id": "commandBar",
+      "title": "Command bar",
+      "group": "tools",
+      "glyph": "▸",
+      "chip": "One field for everything",
+      "summary": "Find apps, Island pages and commands from one field.",
+      "default": true
+    },
+    {
+      "id": "scratchpad",
+      "title": "Scratchpad",
+      "group": "tools",
+      "glyph": "▫",
+      "chip": "Quick notes",
+      "summary": "A floating autosaved note for short-lived thoughts.",
+      "default": true
+    },
+    {
+      "id": "packages",
+      "title": "Packages",
+      "group": "tools",
+      "glyph": "◆",
+      "chip": "Package search",
+      "summary": "Search packages and install or remove them in a terminal.",
+      "default": true
+    },
+    {
+      "id": "cameraPreview",
+      "title": "Camera preview",
+      "group": "tools",
+      "glyph": "◘",
+      "chip": "Webcam window",
+      "summary": "Open a floating mirror of your camera before a call.",
+      "default": true
+    },
+    {
+      "id": "screenRecorder",
+      "title": "Screen recorder",
+      "group": "tools",
+      "glyph": "●",
+      "chip": "Records with wf-recorder",
+      "summary": "Record a screen region to a video file, start and stop from Capture.",
+      "default": true
     }
   ]
 }

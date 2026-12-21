@@ -35,6 +35,14 @@ ShellRoot {
     ui: shell.ui
   }
 
+  CommandBarWindow {
+    ui: shell.ui
+  }
+
+  ScratchpadWindow {
+    ui: shell.ui
+  }
+
   IpcHandler {
     target: "auspex"
 
@@ -51,6 +59,14 @@ ShellRoot {
       shell.ui.islandPinned = true
     }
     function settings(): void { shell.ui.settingsOpen = !shell.ui.settingsOpen }
+    function command(): void { shell.ui.commandOpen = !shell.ui.commandOpen }
+    function scratchpad(): void { shell.ui.scratchpadOpen = !shell.ui.scratchpadOpen }
+    function page(id: string): void {
+      if (!shell.ui.island) return
+      shell.ui.island.page = id
+      shell.ui.island.extension = ""
+      shell.ui.islandPinned = true
+    }
   }
 
   Component {

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+# Open a floating camera preview with ffplay (or mpv) on the first camera.
+#   camera start -> {"ok": bool, "device": "/dev/videoN", "error": "..."}
+import glob
+import json
+import shutil
+import subprocess
+
+
+def main():
+    devices = sorted(glob.glob("/dev/video*"))
+    if not devices:
+        print(json.dumps({"ok": False, "device": "", "error": "no camera found"}))
+        return
+    device = devices[0]
+    if shutil.which("ffplay"):
+        command = [
+            "ffplay", "-hide_banner", "-loglevel", "error", "-f", "v4l2",
+            "-i", device, "-window_title", "Auspex camera", "-x", "480", "-y", "360",
+            "-noborder",
+        ]
+    elif shutil.which("mpv"):
+        command = ["mpv", "--title=Auspex camera", "--geometry=480x360", "av://v4l2:" + device]
+    else:
+        print(json.dumps({"ok": False, "device": device, "error": "ffplay or mpv missing"}))
+        return
+    try:
+        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as error:
+        print(json.dumps({"ok": False, "device": device, "error": str(error)}))
+        return
+    print(json.dumps({"ok": True, "device": device, "error": ""}))
+
+
+if __name__ == "__main__":
+    main()

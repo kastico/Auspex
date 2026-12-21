@@ -22,3 +22,5 @@ singleton Watch 1.0 Watch.qml
 singleton Sound 1.0 Sound.qml
 singleton Clipboard 1.0 Clipboard.qml
 singleton Shelf 1.0 Shelf.qml
+CommandBarWindow 1.0 CommandBarWindow.qml
+ScratchpadWindow 1.0 ScratchpadWindow.qml

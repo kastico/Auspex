@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +92,29 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual([item["name"] for item in data["images"]], ["a.png", "b.jpg"])
         missing = self.run_adapter("wallpaper", "set", str(images / "nope.png"), env=env)
         self.assertFalse(missing["ok"])
+
+    def test_packages_parses_pacman_search(self):
+        self.fake("pacman", '''case "$1" in
+  -Qq) printf "querypkg\\n" ;;
+  -Ss) printf "extra/querypkg 1.2-1 [installed]\\n    A test package\\nextra/other 2.0-1\\n    Another one\\n" ;;
+  *) exit 1 ;;
+esac''')
+        env = dict(self.env, XDG_CONFIG_HOME=str(self.base / "config"))
+        data = self.run_adapter("packages", "search", "query", env=env)
+        self.assertEqual(data["results"][0]["name"], "querypkg")
+        self.assertEqual(data["results"][0]["version"], "1.2-1")
+        self.assertTrue(data["results"][0]["installed"])
+        self.assertEqual(data["results"][0]["description"], "A test package")
+        self.assertFalse(data["results"][1]["installed"])
+
+    def test_recorder_reports_missing_wf_recorder(self):
+        py = self.bin / "python3"
+        if not py.exists():
+            os.symlink(sys.executable, py)
+        env = dict(self.env, PATH=str(self.bin), XDG_CONFIG_HOME=str(self.base / "config"))
+        data = self.run_adapter("recorder", "toggle", env=env)
+        self.assertFalse(data["ok"])
+        self.assertIn("wf-recorder", data["error"])
 
     def test_toggles_empty_trash_falls_back_without_gio(self):
         self.fake("gio", "exit 1")

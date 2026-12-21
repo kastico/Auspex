@@ -9,6 +9,8 @@ QtObject {
   property real popupAnchorY: -1
   property bool islandPinned: false
   property bool settingsOpen: false
+  property bool commandOpen: false
+  property bool scratchpadOpen: false
   property var island: null
   property var workbench: null
   readonly property bool popupOpen: root.popup !== ""
