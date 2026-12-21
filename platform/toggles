@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# Quick toggle actions.
+#   toggles empty-trash -> {"ok": bool}
+#   toggles lock        -> {"ok": bool}
+#   toggles list        -> {"trashable": bool}
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+
+def empty_trash():
+    if shutil.which("gio"):
+        try:
+            result = subprocess.run(["gio", "trash", "--empty"], capture_output=True, text=True, timeout=10)
+            if result.returncode == 0:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+    trash = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), "Trash")
+    ok = True
+    for sub in ("files", "info"):
+        folder = os.path.join(trash, sub)
+        try:
+            entries = os.listdir(folder)
+        except OSError:
+            continue
+        for name in entries:
+            target = os.path.join(folder, name)
+            try:
+                if os.path.isdir(target) and not os.path.islink(target):
+                    shutil.rmtree(target)
+                else:
+                    os.remove(target)
+            except OSError:
+                ok = False
+    return ok
+
+
+def lock():
+    if shutil.which("loginctl"):
+        try:
+            result = subprocess.run(["loginctl", "lock-session"], capture_output=True, timeout=3)
+            if result.returncode == 0:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if shutil.which("hyprlock"):
+        try:
+            subprocess.Popen(["hyprlock"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            return True
+        except OSError:
+            pass
+    return False
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    if command == "empty-trash":
+        print(json.dumps({"ok": empty_trash()}))
+        return
+    if command == "lock":
+        print(json.dumps({"ok": lock()}))
+        return
+    raise SystemExit("usage: toggles empty-trash | lock")
+
+
+if __name__ == "__main__":
+    main()

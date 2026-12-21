@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# Listening TCP/UDP ports and the processes behind them.
+#   ports list       -> {"ports": [{"proto", "addr", "port", "pid", "process"}]}
+#   ports kill <pid> -> {"ok": bool, "error": "..."}
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+
+def parse_line(line):
+    parts = line.split()
+    if len(parts) < 6:
+        return None
+    proto = parts[0]
+    local = parts[4]
+    if ":" not in local:
+        return None
+    addr, _, port_text = local.rpartition(":")
+    try:
+        port = int(port_text)
+    except ValueError:
+        return None
+    process = ""
+    pid = 0
+    match = re.search(r'\("([^"]+)",pid=(\d+)', " ".join(parts[5:]))
+    if match:
+        process = match.group(1)
+        pid = int(match.group(2))
+    return {"proto": proto, "addr": addr, "port": port, "pid": pid, "process": process}
+
+
+def list_ports():
+    out = []
+    seen = set()
+    try:
+        result = subprocess.run(["ss", "-tulpnH"], capture_output=True, text=True, timeout=4)
+        for line in result.stdout.splitlines():
+            item = parse_line(line)
+            if item is None:
+                continue
+            key = (item["proto"], item["port"], item["pid"])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(item)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    out.sort(key=lambda item: (item["port"], item["proto"]))
+    return out[:24]
+
+
+def kill_pid(pid):
+    if pid <= 1 or pid in (os.getpid(), os.getppid()):
+        return False, "refusing to kill pid %d" % pid
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return False, "no such process"
+    except PermissionError:
+        return False, "permission denied"
+    except OSError as error:
+        return False, str(error)
+    time.sleep(0.2)
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return True, ""
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        return False, "could not kill"
+    return True, ""
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        print(json.dumps({"ports": list_ports()}, separators=(",", ":")))
+        return
+    if command == "kill" and len(args) >= 2:
+        try:
+            pid = int(args[1])
+        except ValueError:
+            raise SystemExit("ports: pid must be a number")
+        ok, error = kill_pid(pid)
+        print(json.dumps({"ok": ok, "error": error}))
+        return
+    raise SystemExit("usage: ports [list | kill <pid>]")
+
+
+if __name__ == "__main__":
+    main()

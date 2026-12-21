@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+# Pending package updates.
+#   updates list -> {"manager": "pacman", "updates": [{"name", "old", "new"}]}
+import json
+import shutil
+import subprocess
+
+
+def from_lines(lines):
+    out = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 4 and parts[2] == "->":
+            out.append({"name": parts[0], "old": parts[1], "new": parts[3]})
+    return out
+
+
+def main():
+    updates = []
+    manager = "unknown"
+    if shutil.which("checkupdates"):
+        manager = "pacman"
+        try:
+            result = subprocess.run(["checkupdates"], capture_output=True, text=True, timeout=60)
+            updates = from_lines(result.stdout.splitlines())
+        except (OSError, subprocess.SubprocessError):
+            updates = []
+    if not updates and shutil.which("pacman"):
+        manager = "pacman"
+        try:
+            result = subprocess.run(["pacman", "-Qu"], capture_output=True, text=True, timeout=20)
+            updates = from_lines(result.stdout.splitlines())
+        except (OSError, subprocess.SubprocessError):
+            updates = []
+    print(json.dumps({"manager": manager, "updates": updates}, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

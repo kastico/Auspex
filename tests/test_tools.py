@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# Contract test for the Tools adapters (cleaner, processes, ports, updates,
+# wallpaper, toggles) with fake command-line tools.
+# Run: python3 tests/test_tools.py
+import json
+import os
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PLATFORM = ROOT / "platform"
+
+
+class ToolsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.bin = self.base / "bin"
+        self.bin.mkdir()
+        self.env = dict(os.environ)
+        self.env["PATH"] = str(self.bin) + os.pathsep + os.environ.get("PATH", "")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fake(self, name, body):
+        path = self.bin / name
+        path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+    def run_adapter(self, name, *args, env=None):
+        result = subprocess.run([str(PLATFORM / name), *args], capture_output=True, text=True, env=env or self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_cleaner_scans_and_clears_a_cache_folder(self):
+        cache = self.base / "cache"
+        (cache / "big").mkdir(parents=True)
+        (cache / "small").mkdir(parents=True)
+        (cache / "big" / "blob").write_bytes(b"x" * (2 * 1024 * 1024))
+        (cache / "small" / "tiny").write_bytes(b"x" * 1024)
+        env = dict(self.env, XDG_CACHE_HOME=str(cache))
+        data = self.run_adapter("cleaner", "scan", env=env)
+        names = [entry["name"] for entry in data["entries"]]
+        self.assertIn("big", names)
+        self.assertIn("small", names)
+        self.assertGreaterEqual(data["entries"][0]["mb"], 2)
+        cleaned = self.run_adapter("cleaner", "clean", "big", env=env)
+        self.assertTrue(cleaned["ok"])
+        self.assertEqual(os.listdir(cache / "big"), [])
+        self.assertNotIn("big", [entry["name"] for entry in cleaned["entries"]])
+
+    def test_updates_parses_checkupdates_lines(self):
+        self.fake("checkupdates", 'printf "pkg 1.0-1 -> 2.0-1\\nother 3 -> 4\\n"')
+        data = self.run_adapter("updates", "list")
+        self.assertEqual(data["manager"], "pacman")
+        self.assertEqual(data["updates"][0], {"name": "pkg", "old": "1.0-1", "new": "2.0-1"})
+        self.assertEqual(data["updates"][1]["name"], "other")
+
+    def test_ports_parses_ss_output(self):
+        self.fake("ss", 'printf \'tcp LISTEN 0 4096 127.0.0.1:8080 0.0.0.0:* users:(("python3",pid=1234,fd=3))\\nudp UNCONN 0 0 0.0.0.0:5353 0.0.0.0:*\\n\'')
+        data = self.run_adapter("ports", "list")
+        by_port = {item["port"]: item for item in data["ports"]}
+        self.assertEqual(by_port[8080]["pid"], 1234)
+        self.assertEqual(by_port[8080]["process"], "python3")
+        self.assertEqual(by_port[5353]["pid"], 0)
+
+    def test_processes_parses_ps_and_refuses_pid_one(self):
+        self.fake("ps", 'printf " 1234 python3 12.5 1.2 python3 app.py\\n 2222 zen 3.0 2.0 /usr/bin/zen\\n"')
+        data = self.run_adapter("processes", "list")
+        self.assertEqual([item["pid"] for item in data["processes"]], [1234, 2222])
+        self.assertEqual(data["processes"][0]["cpu"], 12.5)
+        refused = self.run_adapter("processes", "kill", "1")
+        self.assertFalse(refused["ok"])
+
+    def test_wallpaper_lists_only_images_and_rejects_missing(self):
+        images = self.base / "walls"
+        images.mkdir()
+        (images / "a.png").write_bytes(b"x")
+        (images / "b.jpg").write_bytes(b"x")
+        (images / "notes.txt").write_text("x", encoding="utf-8")
+        env = dict(
+            self.env,
+            AUSPEX_WALLPAPER_DIR=str(images),
+            XDG_CONFIG_HOME=str(self.base / "config"),
+        )
+        data = self.run_adapter("wallpaper", "list", env=env)
+        self.assertEqual([item["name"] for item in data["images"]], ["a.png", "b.jpg"])
+        missing = self.run_adapter("wallpaper", "set", str(images / "nope.png"), env=env)
+        self.assertFalse(missing["ok"])
+
+    def test_toggles_empty_trash_falls_back_without_gio(self):
+        self.fake("gio", "exit 1")
+        data_home = self.base / "data"
+        files = data_home / "Trash" / "files"
+        info = data_home / "Trash" / "info"
+        files.mkdir(parents=True)
+        info.mkdir(parents=True)
+        (files / "junk.txt").write_text("x", encoding="utf-8")
+        (info / "junk.trashinfo").write_text("x", encoding="utf-8")
+        env = dict(self.env, XDG_DATA_HOME=str(data_home))
+        data = self.run_adapter("toggles", "empty-trash", env=env)
+        self.assertTrue(data["ok"])
+        self.assertEqual(os.listdir(files), [])
+        self.assertEqual(os.listdir(info), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

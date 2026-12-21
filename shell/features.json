@@ -362,6 +362,78 @@
       "chip": "Strips tracking params",
       "summary": "Copied links lose their tracking junk automatically.",
       "default": true
+    },
+    {
+      "id": "quickToggles",
+      "title": "Quick toggles",
+      "group": "tools",
+      "glyph": "◈",
+      "chip": "One-click actions",
+      "summary": "Lock the screen, empty the trash and clear the clipboard in one click.",
+      "default": true
+    },
+    {
+      "id": "colorPicker",
+      "title": "Color picker",
+      "group": "tools",
+      "glyph": "◐",
+      "chip": "Pick any colour",
+      "summary": "Pick a pixel anywhere on screen and copy its hex code.",
+      "default": true
+    },
+    {
+      "id": "screenOCR",
+      "title": "Screen OCR",
+      "group": "tools",
+      "glyph": "▣",
+      "chip": "Text and QR from screen",
+      "summary": "Copy text or a QR code from any screen region.",
+      "default": true
+    },
+    {
+      "id": "wallpaper",
+      "title": "Wallpaper",
+      "group": "tools",
+      "glyph": "▯",
+      "chip": "Still wallpapers",
+      "summary": "Pick a still wallpaper from your wallpapers folder.",
+      "default": true
+    },
+    {
+      "id": "cleaner",
+      "title": "Cleaner",
+      "group": "tools",
+      "glyph": "▨",
+      "chip": "Clear caches",
+      "summary": "See the biggest cache folders and clear them.",
+      "default": true
+    },
+    {
+      "id": "killProcess",
+      "title": "Processes",
+      "group": "tools",
+      "glyph": "▩",
+      "chip": "Find and kill",
+      "summary": "Search running processes and stop them.",
+      "default": true
+    },
+    {
+      "id": "portManager",
+      "title": "Ports",
+      "group": "tools",
+      "glyph": "↔",
+      "chip": "Listening ports",
+      "summary": "See listening ports and stop the process using them.",
+      "default": true
+    },
+    {
+      "id": "appUpdates",
+      "title": "Updates",
+      "group": "tools",
+      "glyph": "▲",
+      "chip": "Package updates",
+      "summary": "List pending package updates and run the updater.",
+      "default": true
     }
   ]
 }

@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# Copy text or a QR code from a picked screen region.
+#   ocr text|qr -> {"ok": bool, "text": "...", "error": "...", "cancelled": bool}
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def copy(text):
+    try:
+        subprocess.run(["wl-copy"], input=text.encode("utf-8"), timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "text"
+    if not shutil.which("slurp") or not shutil.which("grim"):
+        print(json.dumps({"ok": False, "text": "", "error": "slurp or grim missing"}))
+        return
+    try:
+        region = subprocess.run(["slurp"], capture_output=True, text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError):
+        print(json.dumps({"ok": False, "text": "", "error": "region picker failed"}))
+        return
+    geometry = region.stdout.strip()
+    if region.returncode != 0 or geometry == "":
+        print(json.dumps({"ok": False, "text": "", "cancelled": True}))
+        return
+
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+        path = tmp.name
+    try:
+        try:
+            shot = subprocess.run(["grim", "-g", geometry, path], capture_output=True, timeout=6)
+        except (OSError, subprocess.SubprocessError):
+            shot = None
+        if shot is None or shot.returncode != 0:
+            print(json.dumps({"ok": False, "text": "", "error": "capture failed"}))
+            return
+
+        if mode == "qr":
+            if not shutil.which("zbarimg"):
+                print(json.dumps({"ok": False, "text": "", "error": "zbarimg missing"}))
+                return
+            try:
+                result = subprocess.run(["zbarimg", "--quiet", "--raw", path], capture_output=True, text=True, timeout=8)
+            except (OSError, subprocess.SubprocessError):
+                result = None
+            text = result.stdout.strip() if result is not None else ""
+            ok = bool(text)
+            if ok:
+                copy(text)
+            print(json.dumps({"ok": ok, "text": text[:300], "error": "" if ok else "no QR code found"}))
+            return
+
+        if not shutil.which("tesseract"):
+            print(json.dumps({"ok": False, "text": "", "error": "tesseract missing"}))
+            return
+        try:
+            result = subprocess.run(["tesseract", path, "stdout"], capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            result = None
+        text = result.stdout.strip() if result is not None else ""
+        ok = bool(text)
+        if ok:
+            copy(text)
+        print(json.dumps({"ok": ok, "text": text[:300], "error": "" if ok else "no text found"}))
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

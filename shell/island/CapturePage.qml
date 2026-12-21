@@ -1,13 +1,23 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
 import ".."
 
-// Screenshot actions, one row each. The Island runs the action and gets out of
-// the way first so the Island never ends up in the capture.
+// Screen capture tools: screenshots (the Island closes first), colour picker
+// and OCR/QR from a picked region.
 Item {
   id: page
 
   signal run(string id)
+  signal pickColor()
+
+  readonly property bool showScreenshot: { var tick = Features.revision; return Features.isInstalled("screenshot") }
+  readonly property bool showColor: { var tick = Features.revision; return Features.isInstalled("colorPicker") }
+  readonly property bool showOcr: { var tick = Features.revision; return Features.isInstalled("screenOCR") }
+
+  property string status: ""
+  property string ocrMode: "text"
 
   readonly property var actions: [
     { id: "capture.screen", title: "Screen", hint: "whole monitor", glyph: "󰹑" },
@@ -18,17 +28,50 @@ Item {
   ]
   readonly property int rowHeight: 38
   readonly property int rowGap: 6
-  readonly property int contentHeight: page.actions.length * page.rowHeight
-    + (page.actions.length - 1) * page.rowGap
+  readonly property int rows: (page.showScreenshot ? page.actions.length : 0)
+    + (page.showColor ? 1 : 0) + (page.showOcr ? 2 : 0)
+  readonly property int contentHeight: Math.max(38,
+    page.rows * page.rowHeight + Math.max(0, page.rows - 1) * page.rowGap
+    + (page.status !== "" ? page.rowGap + 14 : 0))
 
   implicitHeight: page.contentHeight
+
+  function runOcr(mode) {
+    if (ocrProc.running) return
+    page.ocrMode = mode
+    page.status = "picking a region…"
+    ocrProc.command = [Config.platformDir + "/ocr", mode]
+    ocrProc.running = true
+  }
+
+  Process {
+    id: ocrProc
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          if (data.cancelled) page.status = "cancelled"
+          else if (data.ok) {
+            var short = String(data.text || "").replace(/\n/g, " ").slice(0, 40)
+            page.status = (page.ocrMode === "qr" ? "copied QR: " : "copied: ") + short
+          } else {
+            page.status = data.error || "nothing found"
+          }
+        } catch (e) {
+          page.status = "nothing found"
+        }
+      }
+    }
+  }
 
   Column {
     width: parent.width
     spacing: page.rowGap
 
+    // Screenshot rows
     Repeater {
-      model: page.actions
+      model: page.showScreenshot ? page.actions : []
 
       Rectangle {
         id: row
@@ -96,6 +139,160 @@ Item {
           onClicked: page.run(row.modelData.id)
         }
       }
+    }
+
+    // Colour picker
+    Rectangle {
+      visible: page.showColor
+      id: colorRow
+      readonly property bool hovered: colorMouse.containsMouse
+      width: parent.width
+      height: visible ? page.rowHeight : 0
+      radius: 12
+      color: colorRow.hovered
+        ? Config.color("islandSurfaceHover", "#1affffff")
+        : Config.color("islandSurface", "#12ffffff")
+      border.width: 1
+      border.color: colorRow.hovered
+        ? Config.color("islandHairlineStrong", "#40ffffff")
+        : Config.color("islandHairline", "#1fffffff")
+      Behavior on color { ColorAnimation { duration: 120 } }
+
+      RowLayout {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 10
+
+        Text {
+          text: "◐"
+          color: colorRow.hovered ? Config.color("accent", "#f04a32") : Config.color("foreground", "#ffffff")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 15
+        }
+
+        Text {
+          text: "Colour picker"
+          color: Config.color("foreground", "#ffffff")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 11
+        }
+
+        Text {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          text: "pick a pixel, hex to clipboard"
+          color: Config.color("muted", "#9a9a9a")
+          elide: Text.ElideRight
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 9
+        }
+
+        Text {
+          text: "›"
+          color: Config.color("muted", "#9a9a9a")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 13
+        }
+      }
+
+      MouseArea {
+        id: colorMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          page.status = ""
+          page.pickColor()
+        }
+      }
+    }
+
+    // OCR rows
+    Repeater {
+      model: page.showOcr ? [
+        { id: "text", title: "Text from screen", hint: "region → clipboard", glyph: "▤" },
+        { id: "qr", title: "QR code from screen", hint: "scan a code → clipboard", glyph: "▥" }
+      ] : []
+
+      Rectangle {
+        id: ocrRow
+        required property var modelData
+        readonly property bool hovered: ocrMouse.containsMouse
+        width: parent.width
+        height: visible ? page.rowHeight : 0
+        radius: 12
+        color: ocrRow.hovered
+          ? Config.color("islandSurfaceHover", "#1affffff")
+          : Config.color("islandSurface", "#12ffffff")
+        border.width: 1
+        border.color: ocrRow.hovered
+          ? Config.color("islandHairlineStrong", "#40ffffff")
+          : Config.color("islandHairline", "#1fffffff")
+        Behavior on color { ColorAnimation { duration: 120 } }
+
+        RowLayout {
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.leftMargin: 12
+          anchors.rightMargin: 12
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 10
+
+          Text {
+            text: ocrRow.modelData.glyph
+            color: ocrRow.hovered
+              ? Config.color("accent", "#f04a32")
+              : Config.color("foreground", "#ffffff")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 15
+          }
+
+          Text {
+            text: ocrRow.modelData.title
+            color: Config.color("foreground", "#ffffff")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 11
+          }
+
+          Text {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: ocrRow.modelData.hint
+            color: Config.color("muted", "#9a9a9a")
+            elide: Text.ElideRight
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 9
+          }
+
+          Text {
+            text: "›"
+            color: Config.color("muted", "#9a9a9a")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 13
+          }
+        }
+
+        MouseArea {
+          id: ocrMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: page.runOcr(ocrRow.modelData.id)
+        }
+      }
+    }
+
+    Text {
+      visible: page.status !== ""
+      width: parent.width
+      elide: Text.ElideRight
+      text: page.status
+      color: Config.color("accent", "#f04a32")
+      font.family: Config.value(Config.font, "family", "monospace")
+      font.pixelSize: 9
     }
   }
 }

@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# Running processes and killing them.
+#   processes list       -> {"processes": [{"pid", "name", "cpu", "mem", "command"}]}
+#   processes kill <pid> -> {"ok": bool, "error": "..."}
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+
+def list_processes():
+    out = []
+    try:
+        result = subprocess.run(
+            ["ps", "-eo", "pid=,comm=,%cpu=,%mem=,args=", "--sort=-%cpu"],
+            capture_output=True, text=True, timeout=5,
+        )
+        for line in result.stdout.splitlines()[:24]:
+            parts = line.split(None, 4)
+            if len(parts) < 4:
+                continue
+            try:
+                pid = int(parts[0])
+                cpu = float(parts[2])
+                mem = float(parts[3])
+            except ValueError:
+                continue
+            if pid == os.getpid():
+                continue
+            out.append({
+                "pid": pid,
+                "name": parts[1],
+                "cpu": cpu,
+                "mem": mem,
+                "command": (parts[4] if len(parts) > 4 else parts[1])[:160],
+            })
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return out
+
+
+def kill_pid(pid):
+    if pid <= 1 or pid in (os.getpid(), os.getppid()):
+        return False, "refusing to kill pid %d" % pid
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return False, "no such process"
+    except PermissionError:
+        return False, "permission denied"
+    except OSError as error:
+        return False, str(error)
+    time.sleep(0.2)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True, ""
+    except PermissionError:
+        return True, ""
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        return False, "could not kill"
+    return True, ""
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        print(json.dumps({"processes": list_processes()}, separators=(",", ":")))
+        return
+    if command == "kill" and len(args) >= 2:
+        try:
+            pid = int(args[1])
+        except ValueError:
+            raise SystemExit("processes: pid must be a number")
+        ok, error = kill_pid(pid)
+        print(json.dumps({"ok": ok, "error": error}))
+        return
+    raise SystemExit("usage: processes [list | kill <pid>]")
+
+
+if __name__ == "__main__":
+    main()

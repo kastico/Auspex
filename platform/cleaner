@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+# Cache usage and clearing.
+#   cleaner scan         -> {"root", "totalMb", "entries": [{"name", "mb"}]}
+#   cleaner clean <name> -> clears that cache directory's contents, then scans
+# Cache root: XDG_CACHE_HOME or ~/.cache.
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+
+def cache_root():
+    return os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
+
+
+def entry_mb(path):
+    try:
+        result = subprocess.run(["du", "-sm", "--", path], capture_output=True, text=True, timeout=4)
+        if result.returncode == 0 and result.stdout.strip():
+            return int(result.stdout.split()[0])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return 0
+
+
+def scan():
+    root = cache_root()
+    entries = []
+    total = 0
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        names = []
+    for name in names:
+        path = os.path.join(root, name)
+        if os.path.islink(path):
+            continue
+        mb = entry_mb(path)
+        if mb <= 0:
+            continue
+        total += mb
+        entries.append({"name": name, "mb": mb})
+    entries.sort(key=lambda entry: -entry["mb"])
+    return {"root": root, "totalMb": total, "entries": entries[:12]}
+
+
+def clean(name):
+    if name in ("", ".", "..") or "/" in name:
+        return False
+    root = cache_root()
+    target = os.path.join(root, name)
+    if os.path.dirname(os.path.abspath(target)) != os.path.abspath(root):
+        return False
+    if os.path.islink(target):
+        return False
+    try:
+        os.unlink(target)
+        return True
+    except OSError:
+        pass
+    if not os.path.isdir(target):
+        return False
+    ok = True
+    try:
+        for child in os.listdir(target):
+            path = os.path.join(target, child)
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+            except OSError:
+                ok = False
+    except OSError:
+        return False
+    return ok
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "scan"
+    if command == "scan":
+        print(json.dumps(scan(), separators=(",", ":")))
+        return
+    if command == "clean" and len(args) >= 2:
+        ok = clean(args[1])
+        out = scan()
+        out["ok"] = ok
+        print(json.dumps(out, separators=(",", ":")))
+        return
+    raise SystemExit("usage: cleaner [scan | clean <name>]")
+
+
+if __name__ == "__main__":
+    main()
