@@ -41,7 +41,7 @@ QtObject {
 
   function notify(title, body) {
     var text = String(title === undefined ? "" : title)
-    var args = ["notify-send", "Numen"]
+    var args = ["notify-send", "Auspex"]
     if (body !== undefined && String(body) !== "") args.push(text + " — " + String(body))
     else args.push(text)
     Quickshell.execDetached(args)

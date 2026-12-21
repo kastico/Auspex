@@ -63,7 +63,7 @@ Item {
           if (data && Array.isArray(data.available)) page.available = data.available
           if (data && Array.isArray(data.widgets)) page.adapterWidgets = data.widgets
         } catch (e) {
-          console.warn("Numen: invalid island-widgets list: " + e)
+          console.warn("Auspex: invalid island-widgets list: " + e)
         }
       }
     }

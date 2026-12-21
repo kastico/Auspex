@@ -24,7 +24,7 @@ Item {
   readonly property string popupFile: page.popupFor(page.widgetId)
   readonly property bool nativePopup: page.popupFile !== ""
   // shortcut: extension panels are only embedded from Auspex's own
-  // ~/.config/auspex/extensions; a Numen extension still loads as a widget but
+  // ~/.config/auspex/extensions; an extension from another project is not embedded: it loads as a widget but
   // opens inline instead of its Panel. Add a probe when that matters.
   readonly property string extensionDir: {
     var id = String(page.widgetId || "")
@@ -87,7 +87,7 @@ Item {
     }
   }
 
-  // Native Numen popup content, card chrome removed.
+  // Native popup content, card chrome removed.
   Flickable {
     id: flick
     visible: page.nativePopup

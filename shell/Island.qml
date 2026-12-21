@@ -79,18 +79,17 @@ Item {
   readonly property bool pinned: root.ui ? root.ui.islandPinned : false
   readonly property var islandWidgets: Array.isArray(root.cfg.widgets) ? root.cfg.widgets : []
   readonly property var gallerySections: {
-    var shell = [
-      { id: "agents", title: "AI agents", glyph: "✦", page: "agents" },
-      { id: "music", title: "Now playing", glyph: "♪", page: "music" },
-      { id: "tools", title: "Tools", glyph: "▦", page: "tools" },
-      { id: "settings", title: "Settings", glyph: "⚙", page: "settings" }
-    ]
-    var utilities = [
-      { id: "capture", title: "Screenshot", glyph: "󰹑", page: "capture" },
-      { id: "caffeine", title: "Caffeine", glyph: "☕", page: "caffeine" },
-      { id: "nightlight", title: "Night light", glyph: "☾", page: "nightlight" },
-      { id: "monitors", title: "Monitors", glyph: "󰍹", ext: "Display" }
-    ]
+    var rev = Features.revision
+    var shell = []
+    if (Features.isInstalled("notchAgents")) shell.push({ id: "agents", title: "AI agents", glyph: "✦", page: "agents" })
+    shell.push({ id: "music", title: "Now playing", glyph: "♪", page: "music" })
+    shell.push({ id: "tools", title: "Tools", glyph: "▦", page: "tools" })
+    shell.push({ id: "settings", title: "Settings", glyph: "⚙", page: "settings" })
+    var utilities = []
+    if (Features.isInstalled("screenshot")) utilities.push({ id: "capture", title: "Screenshot", glyph: "󰹑", page: "capture" })
+    if (Features.isInstalled("keepAwake")) utilities.push({ id: "caffeine", title: "Caffeine", glyph: "☕", page: "caffeine" })
+    if (Features.isInstalled("nightLight")) utilities.push({ id: "nightlight", title: "Night light", glyph: "☾", page: "nightlight" })
+    if (Features.isInstalled("brightness")) utilities.push({ id: "monitors", title: "Monitors", glyph: "󰍹", ext: "Display" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -1090,101 +1089,13 @@ Item {
             onOpen: function(id) { root.openTile(id) }
           }
 
-          // ----- Agents -----
-          Item {
+          // ----- Agents (only loads while its Feature is installed) -----
+          Loader {
+            id: agentsLoader
             anchors.fill: parent
-            visible: root.extension === "" && root.page === "agents"
-
-            RowLayout {
-              visible: root.agents.length === 0
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.top: parent.top
-              height: Math.min(root.emptyHeight, parent.height)
-              spacing: 14
-
-              Rectangle {
-                Layout.preferredWidth: 44
-                Layout.preferredHeight: 44
-                radius: 14
-                color: Config.color("islandTile", "#0dffffff")
-
-                Text {
-                  anchors.centerIn: parent
-                  text: "✧"
-                  color: Config.color("accent", "#f04a32")
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 18
-                }
-              }
-
-              ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-
-                Text {
-                  Layout.fillWidth: true
-                  text: "no agents working"
-                  color: Config.color("foreground", "#ffffff")
-                  elide: Text.ElideRight
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 12
-                }
-
-                Text {
-                  Layout.fillWidth: true
-                  text: "running pi, opencode, claude and codex sessions show up here"
-                  color: Config.color("muted", "#9a9a9a")
-                  elide: Text.ElideRight
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 10
-                }
-              }
-            }
-
-            Flickable {
-              id: agentFlick
-              visible: root.agents.length > 0
-              anchors.fill: parent
-              clip: true
-              contentWidth: width
-              contentHeight: agentColumn.implicitHeight
-              boundsBehavior: Flickable.StopAtBounds
-              flickableDirection: Flickable.VerticalFlick
-              interactive: contentHeight > height
-
-              Column {
-                id: agentColumn
-                width: agentFlick.width - 8
-                spacing: root.cardGap
-
-                Repeater {
-                  model: root.agents
-
-                  AgentCard {
-                    id: cardItem
-                    required property var modelData
-                    width: agentColumn.width
-                    height: root.cardHeight
-                    agent: cardItem.modelData
-                    nowMs: root.nowMs
-                    onActivated: root.focusAgent(cardItem.agent)
-                  }
-                }
-              }
-
-              Rectangle {
-                visible: agentFlick.contentHeight > agentFlick.height
-                width: 3
-                height: Math.max(18, agentFlick.height * agentFlick.height / agentFlick.contentHeight)
-                radius: 1.5
-                color: Config.color("islandScroll", "#33ffffff")
-                x: agentFlick.width - 3
-                y: agentFlick.contentHeight > agentFlick.height
-                  ? agentFlick.contentY / (agentFlick.contentHeight - agentFlick.height) * (agentFlick.height - height)
-                  : 0
-              }
-            }
+            active: Features.isInstalled("notchAgents")
+            visible: active && root.extension === "" && root.page === "agents"
+            sourceComponent: agentsComponent
           }
 
           // ----- Music -----
@@ -1195,35 +1106,27 @@ Item {
           }
 
           // ----- Screenshot -----
-          CapturePage {
-            id: capturePage
+          Loader {
             anchors.fill: parent
-            visible: root.extension === "" && root.page === "capture"
-            onRun: function(id) { root.runCapture(id) }
+            active: Features.isInstalled("screenshot")
+            visible: active && root.extension === "" && root.page === "capture"
+            sourceComponent: captureComponent
           }
 
           // ----- Caffeine -----
-          CaffeinePage {
-            id: caffeinePage
+          Loader {
             anchors.fill: parent
-            visible: root.extension === "" && root.page === "caffeine"
-            active: root.caffeine
-            onToggled: root.caffeine = !root.caffeine
+            active: Features.isInstalled("keepAwake")
+            visible: active && root.extension === "" && root.page === "caffeine"
+            sourceComponent: caffeineComponent
           }
 
           // ----- Night light -----
-          NightLightPage {
-            id: nightLightPage
+          Loader {
             anchors.fill: parent
-            visible: root.extension === "" && root.page === "nightlight"
-            active: root.nightLight
-            temperature: root.nightLightTemperature
-            available: root.nightLightAvailable
-            onToggled: {
-              root.nightLight = !root.nightLight
-              root.applyNightLight()
-            }
-            onMoved: function(value) { root.setNightLight(value) }
+            active: Features.isInstalled("nightLight")
+            visible: active && root.extension === "" && root.page === "nightlight"
+            sourceComponent: nightLightComponent
           }
 
           // ----- Tools: live widgets hosted by the Island -----
@@ -1262,6 +1165,51 @@ Item {
               if (!root.pinned && !root.hovered) root.close()
             }
           }
+
+          Component {
+            id: agentsComponent
+            AgentsPage {
+              anchors.fill: parent
+              agents: root.agents
+              nowMs: root.nowMs
+              cardHeight: root.cardHeight
+              cardGap: root.cardGap
+              emptyHeight: root.emptyHeight
+              onActivated: function(agent) { root.focusAgent(agent) }
+            }
+          }
+
+          Component {
+            id: captureComponent
+            CapturePage {
+              anchors.fill: parent
+              onRun: function(id) { root.runCapture(id) }
+            }
+          }
+
+          Component {
+            id: caffeineComponent
+            CaffeinePage {
+              anchors.fill: parent
+              active: root.caffeine
+              onToggled: root.caffeine = !root.caffeine
+            }
+          }
+
+          Component {
+            id: nightLightComponent
+            NightLightPage {
+              anchors.fill: parent
+              active: root.nightLight
+              temperature: root.nightLightTemperature
+              available: root.nightLightAvailable
+              onToggled: {
+                root.nightLight = !root.nightLight
+                root.applyNightLight()
+              }
+              onMoved: function(value) { root.setNightLight(value) }
+            }
+          }
         }
       }
 
@@ -1290,6 +1238,7 @@ Item {
           Repeater {
             model: [
               { label: root.pinned ? "unpin" : "pin", action: "pin" },
+              { label: "features", action: "features" },
               { label: "settings", action: "settings" },
               { label: "close", action: "close" }
             ]
@@ -1323,6 +1272,9 @@ Item {
                   var action = rowMouse.parent.modelData.action
                   root.moreOpen = false
                   if (action === "pin") root.togglePin()
+                  else if (action === "features") {
+                    if (root.ui) root.ui.settingsOpen = true
+                  }
                   else if (action === "settings") root.page = "settings"
                   else root.close()
                 }

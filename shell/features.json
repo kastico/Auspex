@@ -1,0 +1,19 @@
+{
+  "groups": [
+    { "id": "island", "title": "Island" },
+    { "id": "display", "title": "Display" },
+    { "id": "tools", "title": "Tools" }
+  ],
+  "presets": [
+    { "id": "minimal", "title": "Minimal", "summary": "Just the island.", "features": ["island"] },
+    { "id": "everything", "title": "Everything", "summary": "Every feature in the catalog.", "features": ["*"] }
+  ],
+  "features": [
+    { "id": "island", "title": "Island", "group": "island", "summary": "The pill at the top edge: clock, music, badges and the expanding panel.", "default": true },
+    { "id": "notchAgents", "title": "AI agents", "group": "island", "summary": "Live pi and opencode sessions in the Island with status and focus.", "default": true },
+    { "id": "keepAwake", "title": "Keep awake", "group": "display", "summary": "Caffeine switch that holds an idle inhibitor while you need the screen on.", "default": true },
+    { "id": "brightness", "title": "Displays", "group": "display", "summary": "Brightness and layout controls for each connected monitor.", "default": true },
+    { "id": "nightLight", "title": "Night light", "group": "display", "summary": "Warm the screen colour temperature on demand.", "default": true },
+    { "id": "screenshot", "title": "Screenshot", "group": "tools", "summary": "Capture the screen, a region or a window.", "default": true }
+  ]
+}

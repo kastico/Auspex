@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Numen palette exposed to legacy extension surfaces.
+// Auspex palette exposed to legacy extension surfaces.
 QtObject {
   property color foreground: "#e6dfd1"
   property color background: "#0e1114"

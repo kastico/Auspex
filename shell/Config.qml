@@ -5,22 +5,13 @@ import Quickshell.Io
 
 // One place for every tunable. shell/tokens.json ships the defaults;
 // ~/.config/auspex/tokens.json overrides any subset of its keys (deep-merged).
-// When Numen is installed, its palette and fonts can be borrowed read-only
-// (integration.numen), so Auspex can sit next to the bar and match it.
 Item {
   id: root
 
   property var tokens: ({})
 
   readonly property string userDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/auspex"
-  readonly property string numenDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/numen"
   readonly property string platformDir: Quickshell.env("AUSPEX_PLATFORM_DIR") || Quickshell.shellPath("../platform")
-  // Set by the Numen tokens file when present; merged as a base, Auspex wins.
-  property string numenText: ""
-  readonly property bool integrateNumen: {
-    var value = root.tokens.integration ? root.tokens.integration.numen : undefined
-    return value === true || value === "on" || (value !== false && value !== "off" && root.numenText !== "")
-  }
 
   readonly property var bar: root.tokens.bar || ({})
   readonly property var colors: root.tokens.colors || ({})
@@ -83,20 +74,7 @@ Item {
     try {
       var defaults = JSON.parse(root.defaultsText || "{}")
       var overrides = root.overridesText ? JSON.parse(root.overridesText) : null
-      var merged = root.merge(defaults, overrides)
-      // Numen's tokens are a base layer: only theme keys are borrowed, and
-      // Auspex's own values always win.
-      if (root.numenText) {
-        var numen = JSON.parse(root.numenText)
-        var theme = {}
-        if (numen.colors) theme.colors = numen.colors
-        if (numen.font) theme.font = numen.font
-        if (numen.motion) theme.motion = numen.motion
-        if (numen.bar && numen.bar.height) theme.bar = { height: numen.bar.height }
-        var use = merged.integration ? merged.integration.numen : undefined
-        if (use !== false && use !== "off") merged = root.merge(theme, merged)
-      }
-      root.tokens = merged
+      root.tokens = root.merge(defaults, overrides)
     } catch (e) {
       console.warn("Auspex: invalid tokens JSON: " + e)
     }
@@ -169,22 +147,6 @@ Item {
     }
     onFileChanged: reload()
     onLoadFailed: console.warn("Auspex: cannot read shell/tokens.json")
-  }
-
-  // Optional Numen integration: read its tokens, never write them.
-  FileView {
-    path: root.numenDir + "/tokens.json"
-    watchChanges: true
-    printErrors: false
-    onLoaded: {
-      root.numenText = text()
-      root.refresh()
-    }
-    onFileChanged: reload()
-    onLoadFailed: {
-      root.numenText = ""
-      root.refresh()
-    }
   }
 
   Connections {

@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Numen's own subset of the legacy design-token surface used by extensions.
+// Auspex's own subset of the legacy design-token surface used by extensions.
 QtObject {
   id: root
 

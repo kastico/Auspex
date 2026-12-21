@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import "."
 
-// Lightweight `bar` host given to adapted extensions. It provides Numen's
+// Lightweight `bar` host given to adapted extensions. It provides Auspex's
 // palette and geometry, plus the small subset of host calls plugins use.
 QtObject {
   readonly property color foreground: Config.color("foreground", "#e6dfd1")

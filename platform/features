@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# Manage installed Features in ~/.config/auspex/features.json.
+#   features get              -> the state JSON
+#   features set <id> on|off  -> install or uninstall one Feature
+#   features preset <id>      -> apply a preset from shell/features.json
+#   features reset            -> forget every choice
+# Uninstalled Features disappear from the interface and never load.
+
+import json
+import os
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_STATE = os.path.join(CONFIG_DIR, "auspex", "features.json")
+REPO_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+CATALOG = os.path.join(REPO_DIR, "shell", "features.json")
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def catalog():
+    return read_json(CATALOG, {})
+
+
+def feature_ids():
+    out = []
+    for item in catalog().get("features", []):
+        if isinstance(item, dict) and item.get("id"):
+            out.append(str(item["id"]))
+    return out
+
+
+def find_preset(name):
+    for preset in catalog().get("presets", []):
+        if isinstance(preset, dict) and preset.get("id") == name:
+            return preset
+    return None
+
+
+def write_state(state):
+    directory = os.path.dirname(USER_STATE)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".features-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, USER_STATE)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def set_installed(changes):
+    state = read_json(USER_STATE, {})
+    installed = state.get("installed")
+    if not isinstance(installed, dict):
+        installed = {}
+    installed.update(changes)
+    state["installed"] = installed
+    write_state(state)
+    return state
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "get"
+
+    if command == "get":
+        print(json.dumps(read_json(USER_STATE, {}), separators=(",", ":")))
+        return
+
+    if command == "set" and len(args) >= 3:
+        target = args[1]
+        value = args[2]
+        if value not in ("on", "off"):
+            raise SystemExit("features: set <id> on|off")
+        if target not in feature_ids():
+            raise SystemExit("features: unknown feature %r" % target)
+        state = set_installed({target: value == "on"})
+        print(json.dumps(state, separators=(",", ":")))
+        return
+
+    if command == "preset" and len(args) >= 2:
+        preset = find_preset(args[1])
+        if preset is None:
+            raise SystemExit("features: unknown preset %r" % args[1])
+        listed = preset.get("features") if isinstance(preset.get("features"), list) else []
+        wanted = "*" in listed
+        ids = feature_ids()
+        state = set_installed({identifier: wanted or identifier in listed for identifier in ids})
+        print(json.dumps(state, separators=(",", ":")))
+        return
+
+    if command == "reset":
+        try:
+            os.unlink(USER_STATE)
+        except OSError:
+            pass
+        print("{}")
+        return
+
+    raise SystemExit("usage: features [get | set <id> on|off | preset <id> | reset]")
+
+
+if __name__ == "__main__":
+    main()

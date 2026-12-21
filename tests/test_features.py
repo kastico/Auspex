@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+# Contract test for platform/features. Run: python3 tests/test_features.py
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FEATURES = ROOT / "platform" / "features"
+
+
+class FeaturesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = dict(os.environ, XDG_CONFIG_HOME=self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_features(self, *args):
+        return subprocess.run([str(FEATURES), *args], capture_output=True, text=True, env=self.env)
+
+    def state(self):
+        path = Path(self.tmp.name) / "auspex" / "features.json"
+        return json.loads(path.read_text())
+
+    def test_set_toggles_one_feature(self):
+        self.assertEqual(self.run_features("set", "keepAwake", "off").returncode, 0)
+        self.assertFalse(self.state()["installed"]["keepAwake"])
+        self.assertEqual(self.run_features("set", "keepAwake", "on").returncode, 0)
+        self.assertTrue(self.state()["installed"]["keepAwake"])
+
+    def test_preset_installs_only_listed_features(self):
+        self.assertEqual(self.run_features("preset", "minimal").returncode, 0)
+        installed = self.state()["installed"]
+        self.assertTrue(installed["island"])
+        self.assertFalse(installed["notchAgents"])
+
+    def test_unknown_feature_rejected(self):
+        self.assertNotEqual(self.run_features("set", "nope", "on").returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

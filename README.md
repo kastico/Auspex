@@ -2,8 +2,7 @@
 
 A dynamic island for Linux desktops: a compact pill at the top edge that
 morphs into a panel for agents, music and tools. Built with Quickshell and
-Qt Quick/QML. It runs on its own - no bar required - and happily sits next to
-[Numen](https://github.com/kastico/Numen) when you use both.
+Qt Quick/QML. It runs on its own - no bar required.
 
 Named for the Roman diviner who read signs from the sky: the thing at the top
 that shows you what is happening.
@@ -24,7 +23,9 @@ session files.
 - Hover the pill to expand it, click to pin, `Esc` or moving away to close.
 - The gallery opens pages: AI agents, now playing, tools, settings, screenshot,
   caffeine, night light, monitors and any installed extension.
-- IPC: `auspex ipc call auspex toggle|open|close|extension <id>`.
+- IPC: `auspex ipc call auspex toggle|open|close|extension <id>|settings`.
+- `auspex ipc call auspex settings` opens the Feature hub window, where
+  Features are installed and uninstalled.
 
 ## Configure
 
@@ -32,6 +33,8 @@ Everything lives under `~/.config/auspex/`:
 
 - `tokens.json` - any subset of `shell/tokens.json` (palette,
   fonts, island size, timing, enabled widgets).
+- `features.json` - which Features are installed (managed by the hub via
+  `platform/features`).
 - `~/.config/auspex/widgets/*.qml` - bar widgets to host in the island.
 - `~/.config/auspex/extensions/<id>/` - extensions (`manifest.json` +
   `BarWidget.qml`, optional `Panel.qml`).

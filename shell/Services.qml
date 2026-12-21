@@ -70,7 +70,7 @@ QtObject {
           var data = JSON.parse(text)
           if (data && Array.isArray(data.agents)) root.agents = data.agents
         } catch (e) {
-          console.warn("Numen: invalid agents JSON: " + e)
+          console.warn("Auspex: invalid agents JSON: " + e)
         }
       }
     }
@@ -93,7 +93,7 @@ QtObject {
           var data = JSON.parse(text)
           if (data && Array.isArray(data.sandboxes)) root.sandboxes = data.sandboxes
         } catch (e) {
-          console.warn("Numen: invalid sandbox list: " + e)
+          console.warn("Auspex: invalid sandbox list: " + e)
         }
       }
     }

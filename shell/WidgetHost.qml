@@ -48,15 +48,10 @@ Item {
     if (!spec) return
 
     var configDir = Config.userDir
-    // Optional read-only Numen integration: reuse its installed widgets when
-    // Auspex does not have its own copy.
-    var numenDir = Config.integrateNumen && (!Config.tokens.integration || Config.tokens.integration.extensions !== false)
-      ? Config.numenDir : ""
     var home = Quickshell.env("HOME") || ""
 
     if (spec.indexOf("ext:") === 0) {
       host.addExtension(configDir + "/extensions/" + spec.slice(4))
-      if (numenDir !== "") host.addExtension(numenDir + "/extensions/" + spec.slice(4))
     } else if (spec.indexOf("file://") === 0) {
       host.addQml(spec.slice(7))
     } else if (spec.charAt(0) === "/") {
@@ -70,9 +65,7 @@ Item {
     } else {
       host.addQml(Quickshell.shellPath("widgets/" + spec + ".qml"))
       host.addQml(configDir + "/widgets/" + spec + ".qml")
-      if (numenDir !== "") host.addQml(numenDir + "/widgets/" + spec + ".qml")
       host.addExtension(configDir + "/extensions/" + spec)
-      if (numenDir !== "") host.addExtension(numenDir + "/extensions/" + spec)
     }
 
     host.next()

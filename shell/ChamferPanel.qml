@@ -1,7 +1,7 @@
 import QtQuick
 import "."
 
-// Numen surface: a cut-corner panel drawn once per size/color change.
+// Auspex surface: a cut-corner panel drawn once per size/color change.
 Item {
   id: root
 

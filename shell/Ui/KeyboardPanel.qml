@@ -5,7 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 
 // Floating surface for adapted legacy panels. The plugin supplies its content
-// item through `content:`; Numen reparents it into its own ink card and shows
+// item through `content:`; Auspex reparents it into its own ink card and shows
 // it in a full-screen layer overlay anchored under the bar widget.
 Item {
   id: root
@@ -104,7 +104,7 @@ Item {
       root.content.anchors.fill = body
       root.content.visible = true
     } catch (e) {
-      console.warn("Numen: extension panel content failed to attach: " + e)
+      console.warn("Auspex: extension panel content failed to attach: " + e)
     }
   }
   function ensureContent() {

@@ -3,8 +3,9 @@ import Quickshell
 import Quickshell.Io
 import "."
 
-// Auspex: the dynamic island on its own. One Island per screen; each draws its
-// own top-center layer-shell surface, so no bar is required.
+// Auspex: the island, the feature hub and their shared state. One Island per
+// screen; each draws its own top-center layer-shell surface, so no bar is
+// required.
 ShellRoot {
   id: shell
 
@@ -15,14 +16,23 @@ ShellRoot {
     model: Quickshell.screens
 
     Item {
+      id: screenSlot
       required property var modelData
 
-      Island {
-        screen: parent.modelData
-        ui: shell.ui
-        notifier: shell.notifier
+      Loader {
+        active: Features.isInstalled("island")
+        sourceComponent: islandComponent
+        onLoaded: {
+          item.screen = screenSlot.modelData
+          item.ui = shell.ui
+          item.notifier = shell.notifier
+        }
       }
     }
+  }
+
+  SettingsWindow {
+    ui: shell.ui
   }
 
   IpcHandler {
@@ -40,5 +50,12 @@ ShellRoot {
       shell.ui.island.extension = id
       shell.ui.islandPinned = true
     }
+    function settings(): void { shell.ui.settingsOpen = !shell.ui.settingsOpen }
+  }
+
+  Component {
+    id: islandComponent
+
+    Island {}
   }
 }

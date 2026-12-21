@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Print local coding agent sessions as JSON.
 # {"agents":[{"id":"pi","name":"Pi","pid":123,"state":"running","status":"working",
-#   "elapsed":42,"started":1700000000,"project":"Numen","cwd":"/...",
+#   "elapsed":42,"started":1700000000,"project":"Auspex","cwd":"/...",
 #   "title":"...","prompt":"...","action":"Read AGENTS.md","model":"...",
 #   "sandbox":"myproj","windowPid":456}]}
 #

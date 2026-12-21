@@ -7,7 +7,7 @@ import ".."
 // Island settings: compact badge mode, music wings, alert switches, and which
 // widgets/extensions live in the Island (independent of bar.right). Writes
 // overrides through platform/island-config and platform/island-widgets into
-// ~/.config/numen/tokens.json (hot-reloaded).
+// ~/.config/auspex/tokens.json (hot-reloaded).
 Item {
   id: page
 
