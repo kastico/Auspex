@@ -2,6 +2,7 @@
 # Manage installed Features in ~/.config/auspex/features.json.
 #   features get              -> the state JSON
 #   features set <id> on|off  -> install or uninstall one Feature
+#   features all on|off       -> install or uninstall every Feature
 #   features preset <id>      -> apply a preset from shell/features.json
 #   features reset            -> forget every choice
 # Uninstalled Features disappear from the interface and never load.
@@ -93,6 +94,14 @@ def main():
         print(json.dumps(state, separators=(",", ":")))
         return
 
+    if command == "all" and len(args) >= 2:
+        value = args[1]
+        if value not in ("on", "off"):
+            raise SystemExit("features: all on|off")
+        state = set_installed({identifier: value == "on" for identifier in feature_ids()})
+        print(json.dumps(state, separators=(",", ":")))
+        return
+
     if command == "preset" and len(args) >= 2:
         preset = find_preset(args[1])
         if preset is None:
@@ -112,7 +121,7 @@ def main():
         print("{}")
         return
 
-    raise SystemExit("usage: features [get | set <id> on|off | preset <id> | reset]")
+    raise SystemExit("usage: features [get | set <id> on|off | all on|off | preset <id> | reset]")
 
 
 if __name__ == "__main__":

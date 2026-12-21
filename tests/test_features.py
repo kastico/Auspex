@@ -33,10 +33,17 @@ class FeaturesTest(unittest.TestCase):
         self.assertTrue(self.state()["installed"]["keepAwake"])
 
     def test_preset_installs_only_listed_features(self):
-        self.assertEqual(self.run_features("preset", "minimal").returncode, 0)
+        self.assertEqual(self.run_features("preset", "essentials").returncode, 0)
         installed = self.state()["installed"]
         self.assertTrue(installed["island"])
-        self.assertFalse(installed["notchAgents"])
+        self.assertTrue(installed["notchAgents"])
+        self.assertFalse(installed["screenshot"])
+
+    def test_all_toggles_every_feature(self):
+        self.assertEqual(self.run_features("all", "off").returncode, 0)
+        self.assertFalse(any(self.state()["installed"].values()))
+        self.assertEqual(self.run_features("all", "on").returncode, 0)
+        self.assertTrue(all(self.state()["installed"].values()))
 
     def test_unknown_feature_rejected(self):
         self.assertNotEqual(self.run_features("set", "nope", "on").returncode, 0)

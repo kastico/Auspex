@@ -13,3 +13,4 @@ ExtensionHostBar 1.0 ExtensionHostBar.qml
 WidgetHost 1.0 WidgetHost.qml
 SettingsWindow 1.0 SettingsWindow.qml
 FeatureHub 1.0 FeatureHub.qml
+HubButton 1.0 HubButton.qml

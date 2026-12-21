@@ -1,19 +1,20 @@
 {
   "groups": [
-    { "id": "island", "title": "Island" },
-    { "id": "display", "title": "Display" },
-    { "id": "tools", "title": "Tools" }
+    { "id": "island", "title": "Island", "glyph": "✦" },
+    { "id": "display", "title": "Display", "glyph": "󰍹" },
+    { "id": "tools", "title": "Tools", "glyph": "▦" }
   ],
   "presets": [
-    { "id": "minimal", "title": "Minimal", "summary": "Just the island.", "features": ["island"] },
-    { "id": "everything", "title": "Everything", "summary": "Every feature in the catalog.", "features": ["*"] }
+    { "id": "essentials", "title": "Essentials", "glyph": "✦", "summary": "The Island with AI agents and Caffeine.", "features": ["island", "notchAgents", "keepAwake"] },
+    { "id": "display", "title": "Display", "glyph": "󰍹", "summary": "Displays and night light, with the Island kept awake.", "features": ["island", "keepAwake", "brightness", "nightLight"] },
+    { "id": "everything", "title": "Everything", "glyph": "◆", "summary": "Every feature in the catalog.", "features": ["*"] }
   ],
   "features": [
-    { "id": "island", "title": "Island", "group": "island", "summary": "The pill at the top edge: clock, music, badges and the expanding panel.", "default": true },
-    { "id": "notchAgents", "title": "AI agents", "group": "island", "summary": "Live pi and opencode sessions in the Island with status and focus.", "default": true },
-    { "id": "keepAwake", "title": "Keep awake", "group": "display", "summary": "Caffeine switch that holds an idle inhibitor while you need the screen on.", "default": true },
-    { "id": "brightness", "title": "Displays", "group": "display", "summary": "Brightness and layout controls for each connected monitor.", "default": true },
-    { "id": "nightLight", "title": "Night light", "group": "display", "summary": "Warm the screen colour temperature on demand.", "default": true },
-    { "id": "screenshot", "title": "Screenshot", "group": "tools", "summary": "Capture the screen, a region or a window.", "default": true }
+    { "id": "island", "title": "Island", "group": "island", "glyph": "✦", "chip": "Always on", "summary": "The pill at the top edge: clock, music, badges and the expanding panel.", "default": true },
+    { "id": "notchAgents", "title": "AI agents", "group": "island", "glyph": "󰚩", "chip": "Reads local sessions", "summary": "Live pi and opencode sessions in the Island with status and focus.", "default": true },
+    { "id": "keepAwake", "title": "Keep awake", "group": "display", "glyph": "☕", "chip": "Holds an idle inhibitor", "summary": "Caffeine switch that holds an idle inhibitor while you need the screen on.", "default": true },
+    { "id": "brightness", "title": "Displays", "group": "display", "glyph": "󰍹", "chip": "Brightness and layout", "summary": "Brightness and layout controls for each connected monitor.", "default": true },
+    { "id": "nightLight", "title": "Night light", "group": "display", "glyph": "☾", "chip": "Screen temperature", "summary": "Warm the screen colour temperature on demand.", "default": true },
+    { "id": "screenshot", "title": "Screenshot", "group": "tools", "glyph": "󰹑", "chip": "Compositor capture", "summary": "Capture the screen, a region or a window.", "default": true }
   ]
 }
