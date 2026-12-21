@@ -26,3 +26,5 @@ CommandBarWindow 1.0 CommandBarWindow.qml
 ScratchpadWindow 1.0 ScratchpadWindow.qml
 QuickPanelWindow 1.0 QuickPanelWindow.qml
 RadialWindow 1.0 RadialWindow.qml
+CleaningWindow 1.0 CleaningWindow.qml
+singleton BluetoothSleep 1.0 BluetoothSleep.qml

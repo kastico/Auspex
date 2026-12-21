@@ -515,6 +515,33 @@
       "chip": "Wheel around the pointer",
       "summary": "Open a wheel of quick actions around your pointer.",
       "default": true
+    },
+    {
+      "id": "cleaningMode",
+      "title": "Cleaning mode",
+      "group": "tools",
+      "glyph": "◌",
+      "chip": "Lock keyboard and screen",
+      "summary": "Black the screen and swallow the keyboard while you clean.",
+      "default": true
+    },
+    {
+      "id": "uninstaller",
+      "title": "Uninstaller",
+      "group": "tools",
+      "glyph": "□",
+      "chip": "Remove apps and leftovers",
+      "summary": "Browse desktop applications, remove user entries with leftovers or hand packages to the terminal.",
+      "default": true
+    },
+    {
+      "id": "bluetoothSleep",
+      "title": "Bluetooth on sleep",
+      "group": "display",
+      "glyph": "◌",
+      "chip": "Off while asleep",
+      "summary": "Switch Bluetooth off while sleeping so headphones in a bag stay disconnected.",
+      "default": true
     }
   ]
 }

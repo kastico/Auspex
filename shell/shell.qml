@@ -31,6 +31,14 @@ ShellRoot {
     }
   }
 
+  Variants {
+    model: Quickshell.screens
+
+    CleaningWindow {
+      ui: shell.ui
+    }
+  }
+
   SettingsWindow {
     ui: shell.ui
   }
@@ -71,6 +79,7 @@ ShellRoot {
     function scratchpad(): void { shell.ui.scratchpadOpen = !shell.ui.scratchpadOpen }
     function quick(): void { shell.ui.quickOpen = !shell.ui.quickOpen }
     function radial(): void { shell.ui.radialOpen = !shell.ui.radialOpen }
+    function cleaning(): void { shell.ui.cleaningOpen = !shell.ui.cleaningOpen }
     function page(id: string): void {
       if (!shell.ui.island) return
       shell.ui.island.page = id
@@ -84,4 +93,6 @@ ShellRoot {
 
     Island {}
   }
+
+  Component.onCompleted: BluetoothSleep.ensure()
 }

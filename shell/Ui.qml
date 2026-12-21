@@ -13,6 +13,7 @@ QtObject {
   property bool scratchpadOpen: false
   property bool quickOpen: false
   property bool radialOpen: false
+  property bool cleaningOpen: false
   property var island: null
   property var workbench: null
   readonly property bool popupOpen: root.popup !== ""

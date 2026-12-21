@@ -56,6 +56,9 @@ FloatingWindow {
     if (matches("toggle island") || matches("island")) {
       add({ kind: "command", id: "island", title: "Toggle Island", detail: "open or close the panel" })
     }
+    if (Features.isInstalled("cleaningMode") && matches("cleaning mode")) {
+      add({ kind: "command", id: "cleaning", title: "Cleaning mode", detail: "lock keyboard and screen" })
+    }
     for (var i = 0; i < window.pages.length; i++) {
       var page = window.pages[i]
       if (!window.pageAvailable(page)) continue
@@ -89,6 +92,7 @@ FloatingWindow {
     window.closeWindow()
     if (item.id === "hub") Config.ipc("auspex", "settings")
     else if (item.id === "island") Config.ipc("auspex", "toggle")
+    else if (item.id === "cleaning") Config.ipc("auspex", "cleaning")
     else if (String(item.id).indexOf("page:") === 0) Config.ipc("auspex", "page", String(item.id).slice(5))
   }
 

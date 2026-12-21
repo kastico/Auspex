@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# Bluetooth off while the system sleeps, restored on resume only when this
+# switched it off. Uses rfkill and logind's PrepareForSleep signal.
+#   bluetooth-sleep watch   (long-lived until dbus-monitor exits)
+#   bluetooth-sleep status  -> {"available": bool, "blocked": bool|null}
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "bluetooth-sleep.json")
+
+
+def read_state():
+    try:
+        with open(STATE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def write_state(state):
+    try:
+        directory = os.path.dirname(STATE)
+        os.makedirs(directory, exist_ok=True)
+        tmp = STATE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, STATE)
+    except OSError:
+        pass
+
+
+def radio_blocked():
+    if not shutil.which("rfkill"):
+        return None
+    try:
+        result = subprocess.run(["rfkill", "list", "bluetooth"],
+                                capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if "Bluetooth" not in result.stdout:
+        return None
+    for line in result.stdout.splitlines():
+        if "Soft blocked:" in line:
+            return "yes" in line.lower()
+    return None
+
+
+def set_blocked(blocked):
+    try:
+        subprocess.run(["rfkill", "block" if blocked else "unblock", "bluetooth"],
+                       capture_output=True, timeout=2)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def watch():
+    if not shutil.which("dbus-monitor") or not shutil.which("rfkill"):
+        return
+    command = [
+        "dbus-monitor", "--system",
+        "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'",
+    ]
+    try:
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, bufsize=1)
+    except OSError:
+        return
+    state = read_state()
+    try:
+        for line in proc.stdout:
+            if "PrepareForSleep" in line:
+                continue
+            if "boolean true" in line:
+                if radio_blocked() is False:
+                    if set_blocked(True):
+                        state["turnedOff"] = True
+                        write_state(state)
+            elif "boolean false" in line:
+                if state.get("turnedOff"):
+                    if set_blocked(False):
+                        state["turnedOff"] = False
+                        write_state(state)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if command == "watch":
+        watch()
+        return
+    if command == "status":
+        print(json.dumps({"available": radio_blocked() is not None,
+                          "blocked": radio_blocked()}))
+        return
+    raise SystemExit("usage: bluetooth-sleep [watch | status]")
+
+
+if __name__ == "__main__":
+    main()

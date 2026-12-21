@@ -25,6 +25,7 @@ var list = [
   { id: "wallpaper", title: "Wallpaper", glyph: "▯", features: ["wallpaper"] },
   { id: "packages", title: "Packages", glyph: "◆", features: ["packages"] },
   { id: "media", title: "Media tools", glyph: "▶", features: ["mediaTools"] },
+  { id: "uninstaller", title: "Uninstaller", glyph: "□", features: ["uninstaller"] },
   { id: "capture", title: "Capture", glyph: "󰹑", features: ["screenshot", "colorPicker", "screenOCR", "cameraPreview", "screenRecorder"] },
   { id: "settings", title: "Island settings", glyph: "⚙", features: ["island"] }
 ]

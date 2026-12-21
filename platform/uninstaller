@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+# Uninstaller: desktop applications with their package owner, and removal of
+# user entries (optionally with leftover folders) or the package command.
+#   uninstaller list [query]                -> {"helper", "applications": [
+#                                               {id, name, path, owner, package}]}
+#   uninstaller remove <path> [--clean]     -> {"ok", "kind", "package",
+#                                               "helper", "removed", "error"}
+# owner is "user" (a .desktop in ~/.local/share/applications), "package"
+# (owned by a pacman package) or "system" (unowned system entry).
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+
+def env_dir(variable, default):
+    return os.environ.get(variable) or os.path.join(HOME, default)
+
+
+CONFIG = env_dir("XDG_CONFIG_HOME", ".config")
+DATA = env_dir("XDG_DATA_HOME", ".local/share")
+CACHE = env_dir("XDG_CACHE_HOME", ".cache")
+STATE = env_dir("XDG_STATE_HOME", ".local/state")
+USER_APPS = os.path.join(DATA, "applications")
+SYSTEM_APPS = "/usr/share/applications"
+
+
+def helper():
+    if shutil.which("paru"):
+        return "paru"
+    if shutil.which("pacman"):
+        return "pacman"
+    return ""
+
+
+def parse_desktop(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    section = ""
+    values = {}
+    for line in lines:
+        text = line.strip()
+        if text.startswith("[") and text.endswith("]"):
+            section = text[1:-1]
+            continue
+        if section != "Desktop Entry" or "=" not in text:
+            continue
+        key, value = text.split("=", 1)
+        if key in ("Name", "Exec", "Type", "NoDisplay"):
+            values.setdefault(key, value.strip())
+    if values.get("Type") != "Application":
+        return None
+    if values.get("NoDisplay", "").lower() == "true":
+        return None
+    if not values.get("Name") or not values.get("Exec"):
+        return None
+    return values
+
+
+def owner_map(paths):
+    if not paths or not shutil.which("pacman"):
+        return {}
+    out = {}
+    for start in range(0, len(paths), 80):
+        chunk = paths[start:start + 80]
+        try:
+            result = subprocess.run(["pacman", "-Qo", *chunk],
+                                    capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for line in result.stdout.splitlines():
+            match = re.match(r"^(.+) is owned by (\S+) ", line)
+            if match:
+                out[match.group(1)] = match.group(2)
+    return out
+
+
+def list_apps(query):
+    q = query.strip().lower()
+    seen = set()
+    entries = []
+    system_files = []
+    try:
+        system_files = [os.path.join(SYSTEM_APPS, name) for name in sorted(os.listdir(SYSTEM_APPS))
+                        if name.endswith(".desktop")]
+    except OSError:
+        system_files = []
+    owners = owner_map(system_files)
+
+    def add(path, owner):
+        identifier = os.path.basename(path)[:-8]
+        if identifier in seen:
+            return
+        values = parse_desktop(path)
+        if values is None:
+            return
+        seen.add(identifier)
+        package = owners.get(path, "")
+        entry = {
+            "id": identifier,
+            "name": values["Name"],
+            "path": path,
+            "owner": owner if owner == "user" else ("package" if package else "system"),
+            "package": package,
+        }
+        if q == "" or q in entry["name"].lower() or q in identifier.lower() or q in package.lower():
+            entries.append(entry)
+
+    try:
+        for name in sorted(os.listdir(USER_APPS)):
+            if name.endswith(".desktop"):
+                add(os.path.join(USER_APPS, name), "user")
+    except OSError:
+        pass
+    for path in system_files:
+        add(path, "system")
+    entries.sort(key=lambda item: item["name"].lower())
+    return entries[:40]
+
+
+def remove(path, clean):
+    path = os.path.abspath(os.path.expanduser(path))
+    name = os.path.basename(path)
+    if not name.endswith(".desktop"):
+        return {"ok": False, "kind": "", "package": "", "helper": helper(), "removed": [], "error": "not a desktop entry"}
+    removed = []
+    if os.path.dirname(path) == os.path.abspath(USER_APPS):
+        try:
+            os.remove(path)
+            removed.append(path)
+        except OSError as error:
+            return {"ok": False, "kind": "entry", "package": "", "helper": helper(), "removed": [], "error": str(error)}
+        if clean:
+            identifier = name[:-8]
+            for base in (CONFIG, DATA, CACHE, STATE):
+                candidate = os.path.join(base, identifier)
+                try:
+                    if os.path.islink(candidate) or os.path.isfile(candidate):
+                        os.remove(candidate)
+                        removed.append(candidate)
+                    elif os.path.isdir(candidate):
+                        shutil.rmtree(candidate)
+                        removed.append(candidate)
+                except OSError:
+                    pass
+        return {"ok": True, "kind": "entry", "package": "", "helper": helper(), "removed": removed, "error": ""}
+
+    if os.path.dirname(path) == os.path.abspath(SYSTEM_APPS):
+        owners = owner_map([path])
+        package = owners.get(path, "")
+        if package == "":
+            return {"ok": False, "kind": "system", "package": "", "helper": helper(), "removed": [], "error": "not owned by a package"}
+        return {"ok": True, "kind": "package", "package": package, "helper": helper(), "removed": [], "error": ""}
+
+    return {"ok": False, "kind": "", "package": "", "helper": helper(), "removed": [], "error": "outside the applications folders"}
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        query = " ".join(args[1:]) if len(args) > 1 else ""
+        print(json.dumps({"helper": helper(), "applications": list_apps(query)}, separators=(",", ":")))
+        return
+    if command == "remove" and len(args) >= 2:
+        print(json.dumps(remove(args[1], "--clean" in args[2:]), separators=(",", ":")))
+        return
+    raise SystemExit("usage: uninstaller [list [query] | remove <path> [--clean]]")
+
+
+if __name__ == "__main__":
+    main()

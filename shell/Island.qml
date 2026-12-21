@@ -128,6 +128,8 @@ Item {
     if (Features.isInstalled("mediaTools")) utilities.push({ id: "media", title: "Media", glyph: "▶", page: "media" })
     if (Features.isInstalled("quickLauncher")) utilities.push({ id: "quick", title: "Quick", glyph: "◑", window: "quickOpen" })
     if (Features.isInstalled("radialMenu")) utilities.push({ id: "radial", title: "Radial", glyph: "◠", window: "radialOpen" })
+    if (Features.isInstalled("cleaningMode")) utilities.push({ id: "cleaning", title: "Cleaning", glyph: "◌", window: "cleaningOpen" })
+    if (Features.isInstalled("uninstaller")) utilities.push({ id: "uninstaller", title: "Uninstaller", glyph: "□", page: "uninstaller" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -178,6 +180,7 @@ Item {
     case "packages": return "Packages"
     case "apps": return "Open apps"
     case "media": return "Media tools"
+    case "uninstaller": return "Uninstaller"
     case "caffeine": return "Caffeine"
     case "nightlight": return "Night light"
     case "settings": return "Settings"
@@ -242,6 +245,7 @@ Item {
     case "packages": return packagesLoader.item ? packagesLoader.item.contentHeight : 0
     case "apps": return appsLoader.item ? appsLoader.item.contentHeight : 0
     case "media": return mediaLoader.item ? mediaLoader.item.contentHeight : 0
+    case "uninstaller": return uninstallerLoader.item ? uninstallerLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
     }
@@ -1529,6 +1533,15 @@ Item {
             sourceComponent: mediaComponent
           }
 
+          // ----- Uninstaller -----
+          Loader {
+            id: uninstallerLoader
+            anchors.fill: parent
+            active: Features.isInstalled("uninstaller")
+            visible: active && root.extension === "" && root.page === "uninstaller"
+            sourceComponent: uninstallerComponent
+          }
+
           // ----- Shelf -----
           Loader {
             id: shelfLoader
@@ -1773,6 +1786,13 @@ Item {
           Component {
             id: mediaComponent
             MediaPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: uninstallerComponent
+            UninstallerPage {
               anchors.fill: parent
             }
           }
