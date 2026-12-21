@@ -63,7 +63,7 @@ QtObject {
 
   property Process watchProc: Process {
     id: watchProc
-    command: [Config.platformDir + "/clipboard", "watch"]
+    command: ["wl-paste", "--watch", Config.platformDir + "/clipboard", "ingest-stdin"]
     onRunningChanged: if (!running) keepAlive.restart()
   }
 

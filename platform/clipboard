@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # Clipboard history (text), URL cleaning and paste as plain text.
 #   clipboard list
-#   clipboard watch                 keeps watching the clipboard (wl-paste --watch)
 #   clipboard ingest [clean-only]   records the current clipboard; cleans URLs
 #                                    when urlCleaner is installed
 #   clipboard ingest-stdin          same, with the new text on stdin
@@ -18,7 +17,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -189,16 +187,6 @@ def main():
         emit()
         return
 
-    if command == "watch":
-        if not shutil.which("wl-paste"):
-            return
-        script = os.path.realpath(__file__)
-        try:
-            subprocess.run(["wl-paste", "--watch", script, "ingest-stdin"])
-        except (OSError, KeyboardInterrupt, subprocess.SubprocessError):
-            pass
-        return
-
     if command == "ingest":
         text = sanitize(read_clipboard())
         if text.strip() != "" and len(text) <= MAX_LEN and "clean-only" not in args[1:] \
@@ -254,7 +242,7 @@ def main():
         emit()
         return
 
-    raise SystemExit("usage: clipboard [list | watch | ingest | ingest-stdin | pin <id> | delete <id> | clear | plain | clean]")
+    raise SystemExit("usage: clipboard [list | ingest | ingest-stdin | pin <id> | delete <id> | clear | plain | clean]")
 
 
 if __name__ == "__main__":
