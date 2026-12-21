@@ -13,8 +13,8 @@ reference for Auspex. Auspex is not a port and shares no code with it.
 _Avoid_: upstream, original
 
 **Feature**:
-One self-contained capability the suite can install or uninstall, for example
-the Mixer or Clipboard history. An uninstalled **Feature** disappears from the
+One self-contained thing the suite can install or uninstall, for example the
+Mixer or Clipboard history. An uninstalled **Feature** disappears from the
 interface and does not load.
 _Avoid_: module, plugin, add-on, tool
 
@@ -23,7 +23,7 @@ The complete list of **Features**, grouped into **Feature groups**.
 
 **Feature group**:
 One named area of the **Feature catalog** that clusters related **Features**
-(Sound, Dynamic Island, System monitor, ...).
+(Sound, Island, Monitor, ...).
 
 **Feature hub**:
 The settings surface where **Features** are installed, removed and enabled,
@@ -43,3 +43,19 @@ _Avoid_: notch, dynamic island
 A boundary that hides a system or compositor capability behind one contract,
 so **Features** ask for the capability and never for the tool behind it.
 _Avoid_: backend, integration, helper
+
+**Capability**:
+Something the environment must provide for a **Feature** to work, such as
+compositor control, an audio service, input interception or a package manager.
+_Avoid_: permission
+
+**Access page**:
+The page in the **Feature hub** that lists the **Capabilities** enabled
+**Features** need, what is missing and how to provide it.
+_Avoid_: permissions page
+
+**Input helper**:
+The optional long-lived helper that reads keyboard and mouse events below the
+compositor for the input **Features**. It runs only while an input **Feature**
+is installed.
+_Avoid_: input daemon, grabber
