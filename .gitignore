@@ -1,0 +1,8 @@
+# Quickshell / QML build artifacts
+*.qmlc
+*.jsc
+.qmlls.ini
+build/
+.cache/
+.vscode/
+.idea/
