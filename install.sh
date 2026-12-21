@@ -31,5 +31,4 @@ cat <<EOF
 Run now:  auspex
 Toggle:   auspex ipc call auspex toggle
 Override: $auspex/tokens.json (any subset of shell/tokens.json)
-Integrate: set integration.numen to "on" or "off" (default "auto")
 EOF
