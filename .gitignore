@@ -6,3 +6,7 @@ build/
 .cache/
 .vscode/
 .idea/
+
+# Python caches
+__pycache__/
+*.pyc
