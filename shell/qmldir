@@ -31,3 +31,4 @@ singleton BluetoothSleep 1.0 BluetoothSleep.qml
 singleton Input 1.0 Input.qml
 singleton AutoQuit 1.0 AutoQuit.qml
 SwitcherWindow 1.0 SwitcherWindow.qml
+singleton Tray 1.0 Tray.qml

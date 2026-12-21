@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+# Capability report for the Feature hub's Access tab.
+#   access report -> {"distro", "capabilities": [{id, title, available,
+#                     detail, fix}], "features": [{id, title,
+#                     capabilities: [{id, title, ok}]}], "missing": [ids]}
+# Probes only: no changes are made.
+
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_DIR = os.path.join(CONFIG_DIR, "auspex")
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+CATALOG = os.path.join(REPO, "shell", "features.json")
+USER_FEATURES = os.path.join(USER_DIR, "features.json")
+
+FEATURE_CAPS = {
+    "clipboardHistory": ["clipboard"], "pastePlain": ["clipboard"],
+    "shelf": ["clipboard"], "urlCleaner": ["clipboard"],
+    "mixer": ["audio"], "soundOutputSwitcher": ["audio"], "audioPriority": ["audio"],
+    "micMute": ["audio"], "notchLiveEqualizer": ["audio"],
+    "screenshot": ["screenshot"], "colorPicker": ["color"], "screenOCR": ["capture", "ocr-text", "ocr-qr"],
+    "cameraPreview": ["camera"], "screenRecorder": ["recorder"], "mediaTools": ["ffmpeg"],
+    "wallpaper": ["wallpaper"], "packages": ["packages"], "uninstaller": ["packages"],
+    "appUpdates": ["updates"],
+    "notchQueue": ["dbus-tools"], "notchAccessories": ["dbus-tools"], "notchWatch": ["capture"],
+    "switcher": ["compositor-control"], "windowMaximizer": ["compositor-control"],
+    "windowLayout": ["compositor-control"], "autoQuit": ["compositor-control"],
+    "focusFollowsMouse": ["compositor-control"], "mouseAcceleration": ["compositor-control"],
+    "scrollSpeed": ["compositor-control"], "superKey": ["compositor-control"],
+    "scrollInverter": ["input-helper"], "scrollHorizontal": ["input-helper"],
+    "scrollZoom": ["input-helper"], "smoothScroll": ["input-helper"], "linearScroll": ["input-helper"],
+    "mouseNavigation": ["input-helper"], "mouseButtonShortcuts": ["input-helper"],
+    "middleClick": ["input-helper"], "mouseClickDebounce": ["input-helper"],
+    "keyboardDebounce": ["input-helper"], "textSnippets": ["input-helper"],
+    "quitWindowProtection": ["input-helper"],
+}
+
+
+def distro():
+    try:
+        with open("/etc/os-release", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("ID="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return "unknown"
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def install_cmd(pkgs, distro_id):
+    pkgs = list(pkgs)
+    if distro_id in ("arch", "cachyos", "endeavouros", "manjaro", "garuda"):
+        return "sudo pacman -S --needed " + " ".join(pkgs)
+    if distro_id in ("debian", "ubuntu", "linuxmint", "pop"):
+        return "sudo apt install " + " ".join(pkgs)
+    if distro_id in ("fedora", "rhel", "centos"):
+        return "sudo dnf install " + " ".join(pkgs)
+    return "install " + " ".join(pkgs)
+
+
+def feature_installed(feature_id, catalog):
+    default_value = True
+    for item in catalog.get("features", []):
+        if isinstance(item, dict) and item.get("id") == feature_id:
+            default_value = item.get("default") is not False
+            break
+    user = read_json(USER_FEATURES, {})
+    installed = user.get("installed") if isinstance(user.get("installed"), dict) else {}
+    value = installed.get(feature_id)
+    return default_value if value is None else bool(value)
+
+
+def probe_input():
+    readable = 0
+    for path in glob.glob("/dev/input/event*"):
+        if os.access(path, os.R_OK):
+            readable += 1
+    uinput = os.access("/dev/uinput", os.W_OK)
+    if uinput and readable > 0:
+        return True, "input devices and uinput are accessible"
+    if not uinput and readable == 0:
+        return False, "no access to /dev/input or /dev/uinput"
+    return False, ("/dev/uinput is not writable" if not uinput else "no readable /dev/input/event devices")
+
+
+def notifications_owner():
+    if not shutil.which("dbus-send"):
+        return None
+    try:
+        result = subprocess.run(
+            ["dbus-send", "--session", "--print-reply", "/org/freedesktop/DBus",
+             "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.Notifications"],
+            capture_output=True, text=True, timeout=2,
+        )
+        return "boolean true" in result.stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def build_report():
+    d = distro()
+    caps = []
+
+    def add(cid, title, ok, detail="", fix=""):
+        caps.append({"id": cid, "title": title, "available": bool(ok),
+                     "detail": detail, "fix": "" if ok else fix})
+
+    hyprland = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and shutil.which("hyprctl") is not None
+    wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
+    add("wayland", "Wayland session", wayland or hyprland,
+        os.environ.get("WAYLAND_DISPLAY") or ("Hyprland" if hyprland else "not on Wayland"),
+        "run Auspex in a Wayland session (Layer-shell compositor)")
+    add("compositor-control", "Hyprland compositor control", hyprland,
+        "Hyprland" if hyprland else "not Hyprland (Tier 2/3 adapters not built yet)",
+        "window and input controls need Hyprland (Tier 1)")
+
+    tools = {
+        "clipboard": ("Clipboard tools", ["wl-paste", "wl-copy"], "wl-clipboard"),
+        "audio": ("Audio tools", ["pactl", "parec"], "libpulse"),
+        "capture": ("Region capture", ["grim", "slurp"], ["grim", "slurp"]),
+        "screenshot": ("Screenshot actions", ["hyprshot"], "hyprshot"),
+        "color": ("Colour picker", ["hyprpicker"], "hyprpicker"),
+        "ocr-text": ("Text OCR", ["tesseract"], "tesseract"),
+        "ocr-qr": ("QR scanner", ["zbarimg"], "zbar"),
+        "recorder": ("Screen recorder", ["wf-recorder"], "wf-recorder"),
+        "ffmpeg": ("Media conversion", ["ffmpeg"], "ffmpeg"),
+        "packages": ("Package manager", [], "pacman, apt or dnf"),
+        "updates": ("Update checker", [], "checkupdates or pacman"),
+        "dbus-tools": ("D-Bus tools", ["busctl"], "systemd"),
+    }
+    for cid, (title, binaries, packages) in tools.items():
+        if cid == "packages":
+            found = [name for name in ("pacman", "apt", "dnf") if shutil.which(name)]
+            helper = "paru" if shutil.which("paru") else ""
+            ok = bool(found)
+            detail = (found[0] + (" + paru" if helper else "")) if ok else "no supported package manager"
+        elif cid == "updates":
+            found = [name for name in ("checkupdates", "pacman", "apt", "dnf") if shutil.which(name)]
+            ok = bool(found)
+            detail = found[0] if ok else "no update checker"
+        else:
+            missing = [name for name in binaries if not shutil.which(name)]
+            ok = not missing
+            detail = "found " + ", ".join(binaries) if ok else "missing " + ", ".join(missing)
+        if cid == "packages":
+            pkg_names = ["pacman"] if ok and "pacman" in found else (["apt"] if ok and "apt" in found else ["dnf"])
+        elif cid == "updates":
+            pkg_names = ["pacman-contrib"] if ok and "checkupdates" in found else (["pacman"] if ok else ["pacman"])
+        else:
+            pkg_names = packages if isinstance(packages, list) else [packages]
+        fix = "" if ok else install_cmd(pkg_names, d)
+        add(cid, title, ok, detail, fix)
+
+    # camera, wallpaper, input helper, notifications
+    camera_ok = any(shutil.which(name) for name in ("ffplay", "mpv")) and bool(glob.glob("/dev/video*"))
+    add("camera", "Camera preview", camera_ok,
+        ("camera present" if glob.glob("/dev/video*") else "no /dev/video device"),
+        "connect a camera and install ffmpeg (ffplay) or mpv")
+
+    wallpaper_ok = bool(shutil.which("hyprpaper") or shutil.which("swww"))
+    add("wallpaper", "Wallpaper setter", wallpaper_ok,
+        "hyprpaper" if shutil.which("hyprpaper") else ("swww" if shutil.which("swww") else "none"),
+        install_cmd(["hyprpaper"], d))
+
+    input_ok, input_detail = probe_input()
+    add("input-helper", "Input helper access", input_ok, input_detail,
+        "sudo usermod -aG input $USER  ·  udev rule: KERNEL==\"uinput\", TAG+=\"uaccess\"  ·  then log out and back in")
+
+    owner = notifications_owner()
+    add("notifications", "Notification server", owner is True,
+        "another service owns org.freedesktop.Notifications" if owner is False
+        else ("free" if owner is True else "dbus-send missing"),
+        "quit the other notification server (Auspex retries when it drops)")
+
+    catalog = read_json(CATALOG, {})
+    by_cap = {cap["id"]: cap for cap in caps}
+    features = []
+    missing_set = set()
+    for item in catalog.get("features", []):
+        if not isinstance(item, dict):
+            continue
+        fid = str(item.get("id") or "")
+        needed = FEATURE_CAPS.get(fid)
+        if not needed:
+            continue
+        if not feature_installed(fid, catalog):
+            continue
+        entries = []
+        for cid in needed:
+            cap = by_cap.get(cid)
+            if cap is None:
+                continue
+            entries.append({"id": cid, "title": cap["title"], "ok": cap["available"]})
+            if not cap["available"]:
+                missing_set.add(cid)
+        features.append({"id": fid, "title": str(item.get("title") or fid), "capabilities": entries})
+
+    return {
+        "distro": d,
+        "capabilities": caps,
+        "features": features,
+        "missing": sorted(missing_set),
+    }
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else "report"
+    if command != "report":
+        raise SystemExit("usage: access [report]")
+    print(json.dumps(build_report(), separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

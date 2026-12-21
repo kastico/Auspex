@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Io
 
 // The Feature hub. Layout follows the reference app: search in a left
 // sidebar, a 760px content column with Features/Access tabs, a summary card
@@ -12,6 +13,13 @@ Item {
   property string groupId: Features.groups.length ? String(Features.groups[0].id) : ""
   property string tab: "features"
   property string query: ""
+  property var caps: []
+  property var capFeatures: []
+  property var shortcuts: []
+  property bool shortcutHyprland: false
+  property bool shortcutAutostart: false
+  property bool shortcutIncluded: false
+  property string shortcutFile: ""
 
   readonly property int sidebarWidth: 240
   readonly property int contentMaxWidth: 760
@@ -71,6 +79,78 @@ Item {
   function pickGroup(id) {
     hub.groupId = String(id)
     hub.query = ""
+  }
+
+  function refreshAccess() {
+    if (!accessProc.running) accessProc.running = true
+  }
+
+  function refreshShortcuts() {
+    if (!shortcutsProc.running) shortcutsProc.running = true
+  }
+
+  function applyShortcutsData(data) {
+    if (!data || typeof data !== "object") return
+    hub.shortcuts = Array.isArray(data.actions) ? data.actions : []
+    hub.shortcutHyprland = !!data.hyprland
+    hub.shortcutAutostart = !!data.autostart
+    hub.shortcutIncluded = !!data.included
+    hub.shortcutFile = String(data.file || "")
+  }
+
+  function setShortcut(id, binding) {
+    if (shortcutsProc.running) return
+    var command = [Config.platformDir + "/shortcuts", "set", String(id)]
+    var value = String(binding || "").trim()
+    if (value !== "") command.push(value)
+    shortcutsProc.command = command
+    shortcutsProc.running = true
+  }
+
+  function toggleAutostart() {
+    if (shortcutsProc.running) return
+    shortcutsProc.command = [Config.platformDir + "/shortcuts", "autostart", hub.shortcutAutostart ? "off" : "on"]
+    shortcutsProc.running = true
+  }
+
+  function resetShortcuts() {
+    if (shortcutsProc.running) return
+    shortcutsProc.command = [Config.platformDir + "/shortcuts", "reset"]
+    shortcutsProc.running = true
+  }
+
+  onTabChanged: {
+    if (hub.tab === "access") hub.refreshAccess()
+    else if (hub.tab === "shortcuts") hub.refreshShortcuts()
+  }
+
+  Component.onCompleted: {
+    if (hub.tab === "access") hub.refreshAccess()
+    else if (hub.tab === "shortcuts") hub.refreshShortcuts()
+  }
+
+  property Process accessProc: Process {
+    command: [Config.platformDir + "/access", "report"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          hub.caps = Array.isArray(data.capabilities) ? data.capabilities : []
+          hub.capFeatures = Array.isArray(data.features) ? data.features : []
+        } catch (e) {}
+      }
+    }
+  }
+
+  property Process shortcutsProc: Process {
+    command: [Config.platformDir + "/shortcuts", "list"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          hub.applyShortcutsData(JSON.parse(text))
+        } catch (e) {}
+      }
+    }
   }
 
   Connections {
@@ -249,7 +329,7 @@ Item {
         spacing: 4
 
         Text {
-          text: hub.tab === "features" ? "Features" : "Access"
+          text: hub.tab === "features" ? "Features" : (hub.tab === "access" ? "Access" : "Shortcuts")
           color: Config.color("foreground", "#e6dfd1")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 18
@@ -261,7 +341,9 @@ Item {
           wrapMode: Text.WordWrap
           text: hub.tab === "features"
             ? "Install only what you use. Whatever you uninstall disappears from the whole app and stops loading."
-            : "What the installed features need from the system."
+            : (hub.tab === "access"
+              ? "What the installed features need from the system; missing capabilities show the fix."
+              : "Shortcuts apply live in Hyprland and are written to hyprland-binds.lua for persistence.")
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 10
@@ -284,7 +366,11 @@ Item {
           spacing: 2
 
           Repeater {
-            model: [{ id: "features", title: "Features" }, { id: "access", title: "Access" }]
+            model: [
+              { id: "features", title: "Features" },
+              { id: "access", title: "Access" },
+              { id: "shortcuts", title: "Shortcuts" }
+            ]
 
             Rectangle {
               id: tabItem
@@ -709,12 +795,108 @@ Item {
       Column {
         visible: hub.tab === "access"
         width: parent.width
-        spacing: 14
+        spacing: 12
+
+        RowLayout {
+          width: parent.width
+          spacing: 8
+
+          Text {
+            Layout.fillWidth: true
+            text: "capabilities · " + hub.caps.length
+            color: Config.color("muted", "#8b918f")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 8
+            font.bold: true
+          }
+
+          HubButton {
+            label: "re-check"
+            onClicked: hub.refreshAccess()
+          }
+        }
+
+        Repeater {
+          model: hub.caps
+
+          Rectangle {
+            id: capCard
+            required property var modelData
+            readonly property bool fixShown: !capCard.modelData.available
+              && String(capCard.modelData.fix || "") !== ""
+            width: parent.width
+            height: capRow.implicitHeight + 20
+            radius: 12
+            color: Config.color("surface", "#171d21")
+            border.width: 1
+            border.color: capCard.modelData.available
+              ? Config.color("border", "#2a3035")
+              : Config.color("islandHairlineStrong", "#4df04a32")
+
+            Column {
+              id: capRow
+              x: 12
+              y: 10
+              width: parent.width - 24
+              spacing: 3
+
+              Row {
+                spacing: 8
+
+                Text {
+                  text: capCard.modelData.available ? "●" : "○"
+                  color: capCard.modelData.available
+                    ? Config.color("success", "#56b7a5")
+                    : Config.color("accent", "#f04a32")
+                  font.family: Config.value(Config.font, "family", "monospace")
+                  font.pixelSize: 9
+                }
+
+                Text {
+                  text: capCard.modelData.title
+                  color: Config.color("foreground", "#e6dfd1")
+                  font.family: Config.value(Config.font, "family", "monospace")
+                  font.pixelSize: 11
+                  font.bold: true
+                }
+              }
+
+              Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: capCard.modelData.detail || ""
+                color: Config.color("muted", "#8b918f")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 9
+              }
+
+              Text {
+                visible: capCard.fixShown
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: "fix: " + (capCard.modelData.fix || "")
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 9
+              }
+            }
+          }
+        }
+
+        Text {
+          width: parent.width
+          text: "installed features and what they need"
+          topPadding: 10
+          color: Config.color("muted", "#8b918f")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 8
+          font.bold: true
+        }
 
         Rectangle {
-          visible: hub.installedFeatures.length > 0
+          visible: hub.capFeatures.length > 0
           width: parent.width
-          height: accessCol.implicitHeight
+          height: needsCol.implicitHeight
           radius: 14
           color: Config.color("surface", "#171d21")
           border.width: 1
@@ -722,49 +904,29 @@ Item {
           clip: true
 
           Column {
-            id: accessCol
+            id: needsCol
             width: parent.width
 
             Repeater {
-              model: hub.installedFeatures
+              model: hub.capFeatures
 
               Item {
-                id: accessRow
+                id: needRow
                 required property var modelData
                 required property int index
-                width: accessCol.width
-                height: 58
-
-                Rectangle {
-                  id: accessIcon
-                  x: 14
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: 34
-                  height: 34
-                  radius: 9
-                  color: Config.color("islandBackground", "#0b0f12")
-                  border.width: 1
-                  border.color: Config.color("islandHairline", "#26f04a32")
-
-                  Text {
-                    anchors.centerIn: parent
-                    text: accessRow.modelData.glyph || "◆"
-                    color: Config.color("accent", "#f04a32")
-                    font.family: Config.value(Config.font, "family", "monospace")
-                    font.pixelSize: 13
-                  }
-                }
+                width: needsCol.width
+                height: 54
 
                 Column {
-                  anchors.left: accessIcon.right
-                  anchors.leftMargin: 12
+                  anchors.left: parent.left
+                  anchors.leftMargin: 14
                   anchors.right: parent.right
                   anchors.rightMargin: 14
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: 2
 
                   Text {
-                    text: accessRow.modelData.title
+                    text: needRow.modelData.title
                     color: Config.color("foreground", "#e6dfd1")
                     font.family: Config.value(Config.font, "family", "monospace")
                     font.pixelSize: 11
@@ -774,15 +936,22 @@ Item {
                   Text {
                     width: parent.width
                     elide: Text.ElideRight
-                    text: "Needs: " + (accessRow.modelData.chip || "nothing extra")
+                    text: {
+                      var list = needRow.modelData.capabilities || []
+                      var parts = []
+                      for (var i = 0; i < list.length; i++) {
+                        parts.push((list[i].ok ? "" : "missing ") + list[i].title)
+                      }
+                      return parts.join(" · ")
+                    }
                     color: Config.color("muted", "#8b918f")
                     font.family: Config.value(Config.font, "family", "monospace")
-                    font.pixelSize: 10
+                    font.pixelSize: 9
                   }
                 }
 
                 Rectangle {
-                  visible: accessRow.index < hub.installedFeatures.length - 1
+                  visible: needRow.index < hub.capFeatures.length - 1
                   anchors.bottom: parent.bottom
                   x: 14
                   width: parent.width - 28
@@ -795,20 +964,149 @@ Item {
         }
 
         Text {
-          visible: hub.installedFeatures.length === 0
+          visible: hub.capFeatures.length === 0
           width: parent.width
           horizontalAlignment: Text.AlignHCenter
-          topPadding: 30
-          text: "No features installed."
+          topPadding: 16
+          text: "No installed features need extra capabilities."
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 10
+        }
+      }
+
+      // ----- Shortcuts tab -----
+      Column {
+        visible: hub.tab === "shortcuts"
+        width: parent.width
+        spacing: 12
+
+        RowLayout {
+          width: parent.width
+          spacing: 8
+
+          Text {
+            Layout.fillWidth: true
+            text: "shortcuts" + (hub.shortcutHyprland ? " · Hyprland" : " · bind manually")
+            color: Config.color("muted", "#8b918f")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 8
+            font.bold: true
+          }
+
+          HubButton {
+            label: hub.shortcutAutostart ? "autostart on" : "autostart off"
+            selected: hub.shortcutAutostart
+            onClicked: hub.toggleAutostart()
+          }
+
+          HubButton {
+            label: "reset"
+            onClicked: hub.resetShortcuts()
+          }
+        }
+
+        Rectangle {
+          width: parent.width
+          height: shortCol.implicitHeight
+          radius: 14
+          color: Config.color("surface", "#171d21")
+          border.width: 1
+          border.color: Config.color("border", "#2a3035")
+          clip: true
+
+          Column {
+            id: shortCol
+            width: parent.width
+
+            Repeater {
+              model: hub.shortcuts
+
+              Item {
+                id: shortRow
+                required property var modelData
+                required property int index
+                width: shortCol.width
+                height: 58
+
+                Column {
+                  anchors.left: parent.left
+                  anchors.leftMargin: 14
+                  anchors.right: keyBox.left
+                  anchors.rightMargin: 12
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 2
+
+                  Text {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: shortRow.modelData.title
+                    color: Config.color("foreground", "#e6dfd1")
+                    font.family: Config.value(Config.font, "family", "monospace")
+                    font.pixelSize: 11
+                    font.bold: true
+                  }
+
+                  Text {
+                    width: parent.width
+                    elide: Text.ElideMiddle
+                    text: shortRow.modelData.command
+                    color: Config.color("muted", "#8b918f")
+                    font.family: Config.value(Config.font, "family", "monospace")
+                    font.pixelSize: 8
+                  }
+                }
+
+                Rectangle {
+                  id: keyBox
+                  anchors.right: parent.right
+                  anchors.rightMargin: 14
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: 200
+                  height: 28
+                  radius: 8
+                  color: Config.color("islandBackground", "#0b0f12")
+                  border.width: 1
+                  border.color: Config.color("border", "#2a3035")
+
+                  TextInput {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    verticalAlignment: TextInput.AlignVCenter
+                    text: shortRow.modelData.binding
+                    color: Config.color("foreground", "#e6dfd1")
+                    selectionColor: Config.color("accent", "#f04a32")
+                    selectedTextColor: Config.color("ink", "#0e1114")
+                    font.family: Config.value(Config.font, "family", "monospace")
+                    font.pixelSize: 9
+                    clip: true
+                    onEditingFinished: hub.setShortcut(shortRow.modelData.id, text)
+                  }
+                }
+
+                Rectangle {
+                  visible: shortRow.index < hub.shortcuts.length - 1
+                  anchors.bottom: parent.bottom
+                  x: 14
+                  width: parent.width - 28
+                  height: 1
+                  color: Config.color("border", "#2a3035")
+                }
+              }
+            }
+          }
         }
 
         Text {
           width: parent.width
           wrapMode: Text.WordWrap
-          text: "Capability detection and fixes arrive as features land."
+          text: hub.shortcutHyprland
+            ? "Type a binding like SUPER + SHIFT + I and press Enter to apply it live. Written to "
+              + hub.shortcutFile + (hub.shortcutIncluded
+                ? " (included from hyprland.lua)."
+                : ". Add  dofile(os.getenv(\"HOME\") .. \"/.config/auspex/hyprland-binds.lua\")  to hyprland.lua to keep binds after a config reload.")
+            : "Not running Hyprland: bind each command above in your compositor."
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 9

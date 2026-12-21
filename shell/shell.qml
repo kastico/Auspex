@@ -104,5 +104,6 @@ ShellRoot {
     BluetoothSleep.ensure()
     AutoQuit.ensure()
     Input.sync()
+    Tray.check()
   }
 }
