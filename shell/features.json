@@ -19,6 +19,11 @@
       "id": "monitor",
       "title": "Monitor",
       "glyph": "󰍛"
+    },
+    {
+      "id": "sound",
+      "title": "Sound",
+      "glyph": "󰕾"
     }
   ],
   "presets": [
@@ -279,6 +284,42 @@
       "glyph": "≡",
       "chip": "Fan speeds",
       "summary": "Fan speeds reported by hardware sensor monitors.",
+      "default": true
+    },
+    {
+      "id": "mixer",
+      "title": "Mixer",
+      "group": "sound",
+      "glyph": "󰕾",
+      "chip": "Per-app volume",
+      "summary": "Set volume per app, boost past 100%, pin or reorder favorites.",
+      "default": true
+    },
+    {
+      "id": "soundOutputSwitcher",
+      "title": "Output switcher",
+      "group": "sound",
+      "glyph": "▷",
+      "chip": "Switch outputs",
+      "summary": "Cycle sound outputs and lower the volume when an output disappears.",
+      "default": true
+    },
+    {
+      "id": "audioPriority",
+      "title": "Audio priority",
+      "group": "sound",
+      "glyph": "◐",
+      "chip": "Preferred devices",
+      "summary": "Automatically use your preferred audio devices when they appear.",
+      "default": true
+    },
+    {
+      "id": "micMute",
+      "title": "Mic mute",
+      "group": "sound",
+      "glyph": "◌",
+      "chip": "Mute every input",
+      "summary": "One switch mutes every microphone input and zeroes its volume.",
       "default": true
     }
   ]

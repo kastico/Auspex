@@ -104,6 +104,12 @@ Item {
       if (Features.isInstalled(monitorIds[mi])) hasMonitor = true
     }
     if (hasMonitor) utilities.push({ id: "monitor", title: "Monitor", glyph: "󰍛", page: "monitor" })
+    var soundIds = ["mixer", "soundOutputSwitcher", "audioPriority", "micMute"]
+    var hasSound = false
+    for (var snd = 0; snd < soundIds.length; snd++) {
+      if (Features.isInstalled(soundIds[snd])) hasSound = true
+    }
+    if (hasSound) utilities.push({ id: "mixer", title: "Mixer", glyph: "󰕾", page: "mixer" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -140,6 +146,7 @@ Item {
     case "accessories": return "Accessories"
     case "watch": return "Watch"
     case "monitor": return "Monitor"
+    case "mixer": return "Sound"
     case "tools": return "Tools"
     case "capture": return "Screenshot"
     case "caffeine": return "Caffeine"
@@ -193,6 +200,7 @@ Item {
     case "accessories": return accessoriesLoader.item ? accessoriesLoader.item.contentHeight : 0
     case "watch": return watchLoader.item ? watchLoader.item.contentHeight : 0
     case "monitor": return monitorLoader.item ? monitorLoader.item.contentHeight : 0
+    case "mixer": return mixerLoader.item ? mixerLoader.item.contentHeight : 0
     case "capture": return captureLoader.item ? captureLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
@@ -228,24 +236,28 @@ Item {
   readonly property bool showMascot: Features.isInstalled("notchMascot") && !root.titleMode
   readonly property bool watchAlert: Features.isInstalled("notchWatch") && Watch.geometry !== "" && (Watch.changed || Watch.matched)
   readonly property real watchWidth: root.watchAlert ? 10 : 0
+  readonly property bool micMuted: Features.isInstalled("micMute") && Sound.micMuted
+  readonly property real micWidth: root.micMuted ? Math.ceil(micMetrics.advanceWidth) + 2 : 0
   readonly property real rightContentWidth: {
     var content = 0
     if (root.hasBadges) content += root.badgesWidth
     if (root.showMusic) content += (content > 0 ? 5 : 0) + 10
     if (root.showTimer) content += (content > 0 ? 5 : 0) + root.timerWidth
     if (root.watchAlert) content += (content > 0 ? 5 : 0) + root.watchWidth
+    if (root.micMuted) content += (content > 0 ? 5 : 0) + root.micWidth
     return content
   }
   readonly property bool titleMode: root.showMusic && root.musicStyle === "title"
   readonly property real leftWingWidth: (root.showMusic || root.showMascot) && !root.titleMode ? 34 : 0
-  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert) ? 9 + root.rightContentWidth + 3 : 0
+  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted) ? 9 + root.rightContentWidth + 3 : 0
   readonly property real titleMaxWidth: Config.value(root.cfg, "titleWidth", 180)
   readonly property real titleTextWidth: Math.max(24, Math.min(Math.ceil(titleMetrics.advanceWidth), root.titleMaxWidth))
   readonly property real titleClockWidth: Math.max(28, Math.ceil(titleClock.implicitWidth))
   readonly property real titleContentWidth: 10 + 5 + root.titleTextWidth + 5 + root.titleClockWidth
     + (root.hasBadges ? 5 + root.badgesWidth : 0)
     + (root.showTimer ? 5 + root.timerWidth : 0)
-    + (root.watchAlert ? 5 + root.watchWidth : 0) + 5 + 10
+    + (root.watchAlert ? 5 + root.watchWidth : 0)
+    + (root.micMuted ? 5 + root.micWidth : 0) + 5 + 10
   readonly property real compactTarget: root.titleMode
     ? 28 + root.titleContentWidth
     : root.leftWingWidth + root.clockZone + root.rightWingWidth
@@ -584,6 +596,13 @@ Item {
     text: root.timerText
   }
 
+  TextMetrics {
+    id: micMetrics
+    font.family: Config.value(Config.font, "family", "monospace")
+    font.pixelSize: 10
+    text: "mic off"
+  }
+
   SystemClock {
     id: clock
     precision: SystemClock.Minutes
@@ -795,7 +814,7 @@ Item {
             clip: true
 
             Row {
-              visible: root.hasBadges || root.showMusic || root.showTimer || root.watchAlert
+              visible: root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted
               anchors.right: parent.right
               anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
@@ -814,6 +833,15 @@ Item {
                 visible: root.watchAlert
                 anchors.verticalCenter: parent.verticalCenter
                 text: "◉"
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
+
+              Text {
+                visible: root.micMuted
+                anchors.verticalCenter: parent.verticalCenter
+                text: "mic off"
                 color: Config.color("accent", "#f04a32")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 10
@@ -961,6 +989,15 @@ Item {
             visible: root.watchAlert
             anchors.verticalCenter: parent.verticalCenter
             text: "◉"
+            color: Config.color("accent", "#f04a32")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 10
+          }
+
+          Text {
+            visible: root.micMuted
+            anchors.verticalCenter: parent.verticalCenter
+            text: "mic off"
             color: Config.color("accent", "#f04a32")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 10
@@ -1345,6 +1382,16 @@ Item {
             sourceComponent: monitorComponent
           }
 
+          // ----- Sound (mixer, outputs, microphone) -----
+          Loader {
+            id: mixerLoader
+            anchors.fill: parent
+            active: Features.isInstalled("mixer") || Features.isInstalled("soundOutputSwitcher")
+              || Features.isInstalled("audioPriority") || Features.isInstalled("micMute")
+            visible: active && root.extension === "" && root.page === "mixer"
+            sourceComponent: mixerComponent
+          }
+
           // ----- Tools: live widgets hosted by the Island -----
           ToolsPage {
             id: toolsPage
@@ -1488,6 +1535,13 @@ Item {
           Component {
             id: monitorComponent
             MonitorPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: mixerComponent
+            MixerPage {
               anchors.fill: parent
             }
           }
