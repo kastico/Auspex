@@ -1,0 +1,144 @@
+# TODO - what is left
+
+Feature catalog is complete (73 Features, 8 groups: all 72 kept parity features
++ Night light). The list below is depth, infrastructure and verification.
+
+## Blocked on environment / you
+
+- [ ] Input helper: `sudo usermod -aG input $USER` + udev rule
+      `KERNEL=="uinput", TAG+="uaccess"`, re-login; then live-test the 12
+      interception Features (check `keyd` virtual devices for conflicts)
+- [ ] Install `tesseract` (Screen OCR text, Watch text matching)
+- [ ] Install `wf-recorder` (Screen recorder)
+- [ ] Shortcuts: press **apply** in the Shortcuts tab and add
+      `dofile(os.getenv("HOME") .. "/.config/auspex/hyprland-binds.lua")`
+      to `hyprland.lua` so binds persist across config reloads
+- [ ] Bluetooth radio (Bluetooth on sleep is a no-op without one)
+- [ ] A StatusNotifierWatcher host (tray icon has never been seen live)
+- [ ] Auspex owning `org.freedesktop.Notifications` for the notification ping
+
+## Compositor tiers (ADR 0007)
+
+- [ ] Sway adapter: windows list/focus/maximize/quit, workspace mode, input
+      tweaks, capture tools, wallpaper (swaybg/swww)
+- [ ] KDE Plasma (KWin) adapter: windows/switcher/layout, input settings
+- [ ] Niri / River / Wayfire / labwc: core + windows where feasible
+- [ ] X11 / GNOME Wayland (Tier 3) fallback surface + capabilities
+- [ ] Capability-aware hiding in the Feature hub (hide Features whose
+      compositor/tools are missing; only Island tiles are gated today)
+- [ ] Access report: detect compositor tier beyond Wayland/Hyprland
+
+## Feature depth
+
+### Capture / Tools
+
+- [ ] Screenshot annotation editor: crop, redact, annotate, backgrounds,
+      watermarks, pin captures, recent captures, share, scrolling capture
+- [ ] Screen recorder depth: audio tracks, trim/edit, GIF export
+- [ ] Media tools: file picker, trim/cut, watermark, batch image convert,
+      extract text; GIF options
+- [ ] Color picker: non-Hyprland fallback, HEX/RGB/HSL formats
+- [ ] Screen OCR: open-link confirmation for QR, result notifications
+- [ ] Camera preview: device selection
+- [ ] Wallpaper: configurable folder, per-monitor selection, refresh on
+      external change, swaybg/swaybg fallback
+- [ ] Cleaner: schedule, logs/leftovers per app, confirmation, chosen folders
+- [ ] Uninstaller: Flatpak/AppImage entries, clean package leftovers,
+      unowned system entries
+- [ ] Packages: AUR results (paru), apt/dnf support, package details
+- [ ] Updates: apt/dnf/flatpak support, per-package actions
+- [ ] Quick toggles: dark mode/appearance, desktop icons, eject disks, DND
+- [ ] Command Bar: files/windows search, snippets search, unit/currency
+      conversion, emoji, saved scripts; fuzzy ranking
+- [ ] Quick launcher: user favourites (pin/reorder)
+- [ ] Radial menu: customisable items/profiles/submenus, screen-edge clamping
+- [ ] Scratchpad: tabs, Markdown preview, export
+- [ ] Quit apps: ignore tray apps, app grouping, force quit
+- [ ] Media tools file picker: xdg-desktop-portal chooser
+
+### Island
+
+- [ ] Notifications: content card in the pill when closed (not only bell ping),
+      work when another notification server owns the bus
+- [ ] Agents: add Claude, Codex, GitHub Copilot, Cursor session readers
+      (currently pi + opencode), limits/tokens history
+- [ ] Calendar: RRULE recurrence, TZID handling, multiple calendar sources
+- [ ] Up next: fallback for players without TrackList, current track marker
+- [ ] Live equalizer: multi-band FFT instead of one loudness scalar
+- [ ] Watch: per-window region, text-wait with tesseract once installed,
+      poll interval/notification options, alert history
+- [ ] Gestures: touchpad swipes (3-finger tracks, swipe to change track)
+- [ ] Companion: richer moods/reactions, settings
+- [ ] Lyrics: karaoke offset, plain fallback, offline state, cache controls
+- [ ] Timer: multiple timers/alarms, finish OS notification, focus settings
+- [ ] Downloads: progress, folder config, open-file action, notifications
+- [ ] Accessories: BlueZ battery devices, OS notification at 20%
+
+### Sound
+
+- [ ] Mixer: manual reorder of pinned apps, per-app output picker (choose
+      sink, not just cycle), preferred input selection
+- [ ] Audio priority: reorderable priority list UI, robust hotplug handling
+- [ ] Output switcher: shortcut action, lower-volume threshold config
+- [ ] Mic mute: preferred input, indicator toggle
+
+### Files
+
+- [ ] Clipboard: image/file history, auto-clear on delay/lock/sleep, ignored
+      apps, retention setting, preview
+- [ ] Paste as plain text: preserve/restore original clipboard content
+- [ ] Shelf: drag-and-drop onto the island, file/folder picker, open/share
+- [ ] Clean URL: user-editable tracking params, auto/manual toggle
+
+### System monitor
+
+- [ ] Alerts: configurable thresholds UI, OS notifications, cooldown/hysteresis,
+      per-metric toggles
+- [ ] Monitor: per-core CPU, history graphs, network speed test, energy-hungry
+      apps view, broader GPU support, disk activity, fan PWM/curves
+- [ ] Pill readouts for monitor values (menu-bar style)
+
+### Windows
+
+- [ ] Switcher: live previews (screencopy), display filters, app grouping,
+      MRU order
+- [ ] Maximize: automatic titlebar double-click / rule guidance
+- [ ] Window layout: edge snapping, modifier-drag gestures, restore tiled
+      layouts, saved presets, specific monitor moves
+- [ ] AutoQuit: live-verify socket watcher, exclude tray apps
+
+### Input
+
+- [ ] Live-test helper daemon on real devices
+- [ ] Permission setup helper (`auspex setup-input` / install script)
+- [ ] Settings UI: mouse-button shortcut editor, debounce/threshold fields,
+      super-key source picker, per-app exclusions
+- [ ] Quit protection: hold-to-confirm prompt UI, double-press/extra-modifier
+      modes
+- [ ] Text snippets: multiline editor, date/clipboard variables, app
+      exclusions, non-US layouts
+- [ ] Super key: tap action, app exclusions, arbitrary source
+- [ ] Middle click: movement threshold, touchpad options
+- [ ] Smooth/linear scroll tuning; keyd conflict detection
+- [ ] Cleaning mode: compositor shortcuts still fire, pointer free, optional
+      small indicator
+
+## Infrastructure / polish
+
+- [ ] Localization (`qsTr`) and translations
+- [ ] Keyboard navigation / accessibility in the Feature hub
+- [ ] Tray icon: live test, SNI menu/tooltip, real icon asset
+- [ ] Shortcuts: key-capture recording, conflict detection, install.sh include
+- [ ] Autostart for other desktops / systemd user unit
+- [ ] Per-feature settings pages in the settings window
+- [ ] Hub: search across Access/Shortcuts, refresh presets (Windows/Input/
+      Tools presets), first-run onboarding
+- [ ] Packaging: launcher entry, autostart install, AUR/distro packages,
+      uninstall script, `auspex --help`/`--version`
+- [ ] Cleanup legacy: unused Numen adapters (`platform/settings`, `defaults`,
+      `dev-tools`, `sandbox`, `sessions`, `extension`), duplicate
+      `update-check`/`update-apply` vs `updates`, `shell/Commons` middleware
+- [ ] Docs: GLOSSARY/ADR updates for later decisions, feature limitation list,
+      parity checklist
+- [ ] Tests: QML/UI tests, live watcher tests (autoquit, bluetooth sleep), CI
+      workflow
