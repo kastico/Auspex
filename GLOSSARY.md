@@ -1,0 +1,45 @@
+# Auspex
+
+A standalone Linux suite built around an **Island** at the top of the screen
+and a catalog of installable **Features** behind it. It takes its feature set
+and interface as inspiration from a macOS menu-bar app but shares no code with
+it.
+
+## Language
+
+**Reference app**:
+The macOS menu-bar suite whose feature set and interface are the design
+reference for Auspex. Auspex is not a port and shares no code with it.
+_Avoid_: upstream, original
+
+**Feature**:
+One self-contained capability the suite can install or uninstall, for example
+the Mixer or Clipboard history. An uninstalled **Feature** disappears from the
+interface and does not load.
+_Avoid_: module, plugin, add-on, tool
+
+**Feature catalog**:
+The complete list of **Features**, grouped into **Feature groups**.
+
+**Feature group**:
+One named area of the **Feature catalog** that clusters related **Features**
+(Sound, Dynamic Island, System monitor, ...).
+
+**Feature hub**:
+The settings surface where **Features** are installed, removed and enabled,
+and where each **Feature**'s own settings live.
+_Avoid_: plugin manager, extensions window
+
+**Preset**:
+A named selection of **Features** offered on first run so a new user starts
+from a sensible set.
+
+**Island**:
+The pill at the top of the screen that expands into a panel; the suite's
+anchor and home for music, notifications, timers, agents and quick tools.
+_Avoid_: notch, dynamic island
+
+**Platform adapter**:
+A boundary that hides a system or compositor capability behind one contract,
+so **Features** ask for the capability and never for the tool behind it.
+_Avoid_: backend, integration, helper
