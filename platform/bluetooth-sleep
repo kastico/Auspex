@@ -67,6 +67,8 @@ def set_blocked(blocked):
 def watch():
     if not shutil.which("dbus-monitor") or not shutil.which("rfkill"):
         return
+    if radio_blocked() is None:
+        return
     command = [
         "dbus-monitor", "--system",
         "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'",

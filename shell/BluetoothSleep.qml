@@ -19,13 +19,29 @@ QtObject {
     else if (root.needed) root.ensure()
   }
 
+  property double started: 0
+
   property Process watchProc: Process {
     command: [Config.platformDir + "/bluetooth-sleep", "watch"]
-    onRunningChanged: if (!running) keepAlive.restart()
+    onRunningChanged: {
+      if (running) {
+        root.started = Date.now()
+      } else if (Date.now() - root.started < 500) {
+        slowRetry.restart()
+      } else {
+        keepAlive.restart()
+      }
+    }
   }
 
   property Timer keepAlive: Timer {
     interval: 5000
+    repeat: false
+    onTriggered: root.ensure()
+  }
+
+  property Timer slowRetry: Timer {
+    interval: 120000
     repeat: false
     onTriggered: root.ensure()
   }
