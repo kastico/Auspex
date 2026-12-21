@@ -23,6 +23,9 @@ Item {
 
   readonly property string popupFile: page.popupFor(page.widgetId)
   readonly property bool nativePopup: page.popupFile !== ""
+  // shortcut: extension panels are only embedded from Auspex's own
+  // ~/.config/auspex/extensions; a Numen extension still loads as a widget but
+  // opens inline instead of its Panel. Add a probe when that matters.
   readonly property string extensionDir: {
     var id = String(page.widgetId || "")
     if (id === "" || id.indexOf("/") >= 0 || id.indexOf(":") >= 0 || id.indexOf(".") < 0) return ""
