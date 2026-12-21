@@ -1,37 +1,124 @@
 #!/usr/bin/env python3
-# Open a floating camera preview with ffplay (or mpv) on the first camera.
-#   camera start -> {"ok": bool, "device": "/dev/videoN", "error": "..."}
+# Floating camera preview with ffplay (or mpv), with device selection.
+#   camera list                     -> {"ok", "devices":[{path,name}], "selected": "...", "error"}
+#   camera start [device]           -> {"ok", "device", "name", "error"}
+#   camera config get|set device <path|"">
+# Config: ~/.config/auspex/camera.json {"device": ""}.
+
 import glob
 import json
+import os
 import shutil
 import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "camera.json")
+
+
+def read_device():
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return str(data.get("device") or "")
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def write_device(device):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump({"device": device}, f)
+        f.write("\n")
+
+
+def devices():
+    out = []
+    for path in sorted(glob.glob("/dev/video*")):
+        name = os.path.basename(path)
+        label = name
+        try:
+            with open("/sys/class/video4linux/%s/name" % name, "r", encoding="utf-8") as f:
+                label = f.read().strip() or name
+        except OSError:
+            pass
+        out.append({"path": path, "name": label})
+    return out
+
+
+def selected(found=None):
+    found = devices() if found is None else found
+    configured = read_device()
+    for item in found:
+        if item["path"] == configured:
+            return item
+    return found[0] if found else None
 
 
 def main():
-    devices = sorted(glob.glob("/dev/video*"))
-    if not devices:
-        print(json.dumps({"ok": False, "device": "", "error": "no camera found"}))
-        return
-    device = devices[0]
-    if shutil.which("ffplay"):
-        command = [
-            "ffplay", "-hide_banner", "-loglevel", "error", "-f", "v4l2",
-            "-i", device, "-window_title", "Auspex camera", "-x", "480", "-y", "360",
-            "-noborder",
-        ]
-    elif shutil.which("mpv"):
-        command = ["mpv", "--title=Auspex camera", "--geometry=480x360", "av://v4l2:" + device]
-    else:
-        print(json.dumps({"ok": False, "device": device, "error": "ffplay or mpv missing"}))
-        return
-    try:
-        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
-    except OSError as error:
-        print(json.dumps({"ok": False, "device": device, "error": str(error)}))
-        return
-    print(json.dumps({"ok": True, "device": device, "error": ""}))
+    args = sys.argv[1:]
+    if not args:
+        args = ["start"]
+    cmd = args[0]
+    if cmd == "list":
+        found = devices()
+        item = selected(found)
+        print(json.dumps({"ok": True, "devices": found,
+                          "selected": item["path"] if item else "", "error": ""}))
+        return 0
+    if cmd == "config":
+        if len(args) >= 2 and args[1] == "get":
+            print(json.dumps({"device": selected()["path"] if selected() else ""}))
+            return 0
+        if len(args) >= 4 and args[1] == "set" and args[2] == "device":
+            wanted = "" if args[3] in ("", "auto", "none") else args[3]
+            if wanted and wanted not in [item["path"] for item in devices()]:
+                print(json.dumps({"ok": False, "error": "camera not found"}))
+                return 0
+            write_device(wanted)
+            print(json.dumps({"ok": True, "device": wanted, "error": ""}))
+            return 0
+        raise SystemExit("camera: config get | config set device <path|auto>")
+    if cmd == "start":
+        found = devices()
+        if not found:
+            print(json.dumps({"ok": False, "device": "", "name": "", "error": "no camera found"}))
+            return 0
+        item = None
+        if len(args) > 1:
+            for candidate in found:
+                if candidate["path"] == args[1] or candidate["name"] == args[1]:
+                    item = candidate
+        if item is None:
+            item = selected(found)
+        device = item["path"]
+        title = "Auspex camera · " + item["name"]
+        if shutil.which("ffplay"):
+            command = [
+                "ffplay", "-hide_banner", "-loglevel", "error", "-f", "v4l2",
+                "-i", device, "-window_title", title, "-x", "480", "-y", "360",
+                "-noborder",
+            ]
+        elif shutil.which("mpv"):
+            command = ["mpv", "--title=" + title, "--geometry=480x360", "av://v4l2:" + device]
+        else:
+            print(json.dumps({"ok": False, "device": device, "name": item["name"],
+                              "error": "ffplay or mpv missing"}))
+            return 0
+        try:
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as error:
+            print(json.dumps({"ok": False, "device": device, "name": item["name"],
+                              "error": str(error)}))
+            return 0
+        print(json.dumps({"ok": True, "device": device, "name": item["name"], "error": ""}))
+        return 0
+    raise SystemExit("camera: list | start [device] | config get|set device <path>")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

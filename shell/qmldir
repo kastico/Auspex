@@ -33,3 +33,5 @@ singleton AutoQuit 1.0 AutoQuit.qml
 SwitcherWindow 1.0 SwitcherWindow.qml
 singleton Tray 1.0 Tray.qml
 singleton MonitorAlerts 1.0 MonitorAlerts.qml
+CaptureEditorWindow 1.0 CaptureEditorWindow.qml
+PinWindow 1.0 PinWindow.qml

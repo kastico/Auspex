@@ -3,16 +3,30 @@
 #   ocr text|qr -> {"ok": bool, "text": "...", "error": "...", "cancelled": bool}
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+URL_RE = re.compile(r"https?://\S+")
 
 
 def copy(text):
     try:
         subprocess.run(["wl-copy"], input=text.encode("utf-8"), timeout=3)
     except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def notify(summary, body):
+    if not shutil.which("notify-send"):
+        return
+    try:
+        subprocess.Popen(["notify-send", "-a", "Auspex", summary, body[:200]],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
         pass
 
 
@@ -52,9 +66,14 @@ def main():
                 result = None
             text = result.stdout.strip() if result is not None else ""
             ok = bool(text)
+            url = ""
             if ok:
+                match = URL_RE.search(text)
+                url = match.group(0) if match else ""
                 copy(text)
-            print(json.dumps({"ok": ok, "text": text[:300], "error": "" if ok else "no QR code found"}))
+                notify("Copied QR code", url or text)
+            print(json.dumps({"ok": ok, "text": text[:300], "url": url,
+                              "error": "" if ok else "no QR code found"}))
             return
 
         if not shutil.which("tesseract"):
@@ -68,7 +87,9 @@ def main():
         ok = bool(text)
         if ok:
             copy(text)
-        print(json.dumps({"ok": ok, "text": text[:300], "error": "" if ok else "no text found"}))
+            notify("Copied text", text)
+        print(json.dumps({"ok": ok, "text": text[:300], "url": "",
+                          "error": "" if ok else "no text found"}))
     finally:
         try:
             os.unlink(path)

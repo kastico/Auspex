@@ -83,6 +83,11 @@ def run_action(action):
     if "open" in action:
         spawn([HERE / "defaults", "open", str(action["open"])])
         return 0
+    if isinstance(action.get("adapter"), str) and action["adapter"]:
+        adapter = HERE / action["adapter"]
+        args = action.get("args") if isinstance(action.get("args"), list) else []
+        spawn([adapter, *[str(a) for a in args]])
+        return 0
     if "exec" in action and isinstance(action["exec"], list) and action["exec"]:
         spawn([str(a) for a in action["exec"]])
         return 0

@@ -32,14 +32,16 @@ Feature catalog is complete (73 Features, 8 groups: all 72 kept parity features
 
 ### Capture / Tools
 
-- [ ] Screenshot annotation editor: crop, redact, annotate, backgrounds,
-      watermarks, pin captures, recent captures, share, scrolling capture
-- [ ] Screen recorder depth: audio tracks, trim/edit, GIF export
-- [ ] Media tools: file picker, trim/cut, watermark, batch image convert,
-      extract text; GIF options
-- [ ] Color picker: non-Hyprland fallback, HEX/RGB/HSL formats
-- [ ] Screen OCR: open-link confirmation for QR, result notifications
-- [ ] Camera preview: device selection
+- [x] Screenshot annotation editor: crop, redact, annotate, backgrounds,
+      watermarks, pin captures, recent captures, copy image/path
+- [ ] Scrolling capture (multi-frame stitch while a page scrolls)
+- [x] Screen recorder depth: audio track toggle, region/full screen, trim/edit,
+      GIF export
+- [x] Media tools: file picker, trim/cut, watermark, batch image convert,
+      extract text; GIF options (fps, width)
+- [x] Color picker: non-Hyprland fallback (slurp + grim), HEX/RGB/HSL formats
+- [x] Screen OCR: open-link confirmation for QR, result notifications
+- [x] Camera preview: device selection
 - [ ] Wallpaper: configurable folder, per-monitor selection, refresh on
       external change, swaybg/swaybg fallback
 - [ ] Cleaner: schedule, logs/leftovers per app, confirmation, chosen folders

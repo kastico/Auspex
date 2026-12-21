@@ -4,8 +4,8 @@ import Quickshell
 import Quickshell.Io
 import ".."
 
-// Screen capture tools: screenshots (the Island closes first), colour picker
-// and OCR/QR from a picked region.
+// Screen capture tools: screenshots + editor, colour picker, OCR/QR, camera
+// preview and screen recorder.
 Item {
   id: page
 
@@ -22,7 +22,15 @@ Item {
   property string status: ""
   property string ocrMode: "text"
   property bool recording: false
+  property bool recorderAudio: false
+  property string recorderFile: ""
+  property string lastFile: ""
+  property string pendingUrl: ""
+  property string colorFormat: "hex"
+  property var cameras: []
+  property string cameraSelected: ""
 
+  readonly property var formats: ["hex", "rgb", "hsl"]
   readonly property var actions: [
     { id: "capture.screen", title: "Screen", hint: "whole monitor", glyph: "󰹑" },
     { id: "capture.region", title: "Region", hint: "select an area", glyph: "󰒅" },
@@ -31,33 +39,168 @@ Item {
     { id: "capture.clipboard", title: "To clipboard", hint: "region, clipboard only", glyph: "󰅌" }
   ]
   readonly property int rowHeight: 38
-  readonly property int rowGap: 6
-  readonly property int rows: (page.showScreenshot ? page.actions.length : 0)
-    + (page.showColor ? 1 : 0) + (page.showOcr ? 2 : 0)
-    + (page.showCamera ? 1 : 0) + (page.showRecorder ? 1 : 0)
-  readonly property int contentHeight: Math.max(38,
-    page.rows * page.rowHeight + Math.max(0, page.rows - 1) * page.rowGap
-    + (page.status !== "" ? page.rowGap + 14 : 0))
+  readonly property int contentHeight: Math.min(342, Math.max(60, cards.implicitHeight))
 
   implicitHeight: page.contentHeight
+
+  function refresh() {
+    if (!recentProc.running) recentProc.running = true
+    if (!colorGetProc.running) colorGetProc.running = true
+    if (!cameraListProc.running) cameraListProc.running = true
+    if (!recStatusProc.running) recStatusProc.running = true
+    if (!recCfgProc.running) recCfgProc.running = true
+  }
+
+  onVisibleChanged: if (page.visible) page.refresh()
+  Component.onCompleted: page.refresh()
+
+  function cycleColorFormat() {
+    var next = page.formats[(page.formats.indexOf(page.colorFormat) + 1) % page.formats.length]
+    page.colorFormat = next
+    colorSetProc.command = [Config.platformDir + "/color-pick", "config", "set", "format", next]
+    if (!colorSetProc.running) colorSetProc.running = true
+  }
+
+  function cameraName() {
+    for (var i = 0; i < page.cameras.length; i++) {
+      if (page.cameras[i].path === page.cameraSelected) return String(page.cameras[i].name || page.cameras[i].path)
+    }
+    return page.cameras.length > 0 ? String(page.cameras[0].name || "camera") : "camera"
+  }
+
+  function cycleCamera() {
+    if (page.cameras.length < 2) return
+    var current = 0
+    for (var i = 0; i < page.cameras.length; i++) {
+      if (page.cameras[i].path === page.cameraSelected) current = i
+    }
+    var next = page.cameras[(current + 1) % page.cameras.length]
+    page.cameraSelected = String(next.path)
+    cameraSetProc.command = [Config.platformDir + "/camera", "config", "set", "device", page.cameraSelected]
+    if (!cameraSetProc.running) cameraSetProc.running = true
+  }
+
+  function runRecording(mode) {
+    if (recProc.running) return
+    page.status = page.recording ? "finishing recording…" : "choosing a region…"
+    recProc.mode = mode
+    recProc.command = [Config.platformDir + "/recorder", "toggle", mode]
+    recProc.running = true
+  }
+
+  function toggleAudio() {
+    var next = !page.recorderAudio
+    page.recorderAudio = next
+    recCfgSetProc.command = [Config.platformDir + "/recorder", "config", "set", "audio", next ? "on" : "off"]
+    if (!recCfgSetProc.running) recCfgSetProc.running = true
+  }
 
   function runOcr(mode) {
     if (ocrProc.running) return
     page.ocrMode = mode
+    page.pendingUrl = ""
     page.status = "picking a region…"
     ocrProc.command = [Config.platformDir + "/ocr", mode]
     ocrProc.running = true
   }
 
-  function toggleRecording() {
-    if (recProc.running) return
-    page.status = "choosing a region…"
-    recProc.command = [Config.platformDir + "/recorder", "toggle"]
-    recProc.running = true
+  function openPendingLink() {
+    if (page.pendingUrl === "") return
+    Quickshell.execDetached(["xdg-open", page.pendingUrl])
+    page.status = "opened link"
+    page.pendingUrl = ""
   }
 
-  Process {
+  component ActionRow: Rectangle {
+    id: actionRow
+
+    property string glyph: ""
+    property string title: ""
+    property string hint: ""
+    property bool accent: false
+    property string badge: ""
+    property bool badgeSelected: false
+    signal triggered()
+    signal badgeTriggered()
+
+    readonly property bool hovered: rowHover.hovered
+
+    width: parent ? parent.width : 0
+    height: page.rowHeight
+    radius: 12
+    color: actionRow.hovered
+      ? Config.color("islandSurfaceHover", "#1affffff")
+      : Config.color("islandSurface", "#12ffffff")
+    border.width: 1
+    border.color: actionRow.accent
+      ? Config.color("islandHairlineStrong", "#4df04a32")
+      : (actionRow.hovered
+        ? Config.color("islandHairlineStrong", "#40ffffff")
+        : Config.color("islandHairline", "#1fffffff"))
+    Behavior on color { ColorAnimation { duration: 120 } }
+
+    HoverHandler { id: rowHover }
+
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: actionRow.triggered()
+    }
+
+    RowLayout {
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: 12
+      anchors.rightMargin: 12
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: 10
+
+      Text {
+        text: actionRow.glyph
+        color: actionRow.accent || actionRow.hovered
+          ? Config.color("accent", "#f04a32")
+          : Config.color("foreground", "#ffffff")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 15
+      }
+
+      Text {
+        text: actionRow.title
+        color: Config.color("foreground", "#ffffff")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 11
+      }
+
+      Text {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        text: actionRow.hint
+        color: Config.color("muted", "#9a9a9a")
+        elide: Text.ElideRight
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 9
+      }
+
+      HubButton {
+        visible: actionRow.badge !== ""
+        label: actionRow.badge
+        selected: actionRow.badgeSelected
+        implicitHeight: 24
+        onClicked: actionRow.badgeTriggered()
+      }
+
+      Text {
+        text: "›"
+        color: Config.color("muted", "#9a9a9a")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 13
+      }
+    }
+  }
+
+  property Process recProc: Process {
     id: recProc
+    property string mode: "region"
     command: []
     stdout: StdioCollector {
       onStreamFinished: {
@@ -65,8 +208,10 @@ Item {
           var data = JSON.parse(text)
           if (data.ok) {
             page.recording = !!data.recording
+            page.recorderFile = String(data.file || "")
             page.status = data.recording ? "recording → " + data.file : "saved → " + data.file
           } else {
+            page.recording = false
             page.status = data.error || "could not record"
           }
         } catch (e) {
@@ -76,17 +221,48 @@ Item {
     }
   }
 
-  Process {
-    id: ocrProc
+  property Process recStatusProc: Process {
+    command: [Config.platformDir + "/recorder", "status"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.recording = !!data.recording
+          page.recorderFile = String(data.file || "")
+        } catch (e) {}
+      }
+    }
+  }
+
+  property Process recCfgProc: Process {
+    command: [Config.platformDir + "/recorder", "config", "get"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.recorderAudio = !!data.audio
+        } catch (e) {}
+      }
+    }
+  }
+
+  property Process recCfgSetProc: Process {
+    command: []
+    stdout: StdioCollector { onStreamFinished: {} }
+  }
+
+  property Process ocrProc: Process {
     command: []
     stdout: StdioCollector {
       onStreamFinished: {
+        page.pendingUrl = ""
         try {
           var data = JSON.parse(text)
           if (data.cancelled) page.status = "cancelled"
           else if (data.ok) {
             var short = String(data.text || "").replace(/\n/g, " ").slice(0, 40)
             page.status = (page.ocrMode === "qr" ? "copied QR: " : "copied: ") + short
+            if (page.ocrMode === "qr" && data.url) page.pendingUrl = String(data.url)
           } else {
             page.status = data.error || "nothing found"
           }
@@ -97,373 +273,217 @@ Item {
     }
   }
 
-  Column {
-    width: parent.width
-    spacing: page.rowGap
-
-    // Screenshot rows
-    Repeater {
-      model: page.showScreenshot ? page.actions : []
-
-      Rectangle {
-        id: row
-        required property var modelData
-        readonly property bool hovered: rowMouse.containsMouse
-        width: parent.width
-        height: page.rowHeight
-        radius: 12
-        color: row.hovered
-          ? Config.color("islandSurfaceHover", "#1affffff")
-          : Config.color("islandSurface", "#12ffffff")
-        border.width: 1
-        border.color: row.hovered
-          ? Config.color("islandHairlineStrong", "#40ffffff")
-          : Config.color("islandHairline", "#1fffffff")
-        Behavior on color { ColorAnimation { duration: 120 } }
-
-        RowLayout {
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.leftMargin: 12
-          anchors.rightMargin: 12
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: 10
-
-          Text {
-            text: row.modelData.glyph
-            color: row.hovered
-              ? Config.color("accent", "#f04a32")
-              : Config.color("foreground", "#ffffff")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 15
-          }
-
-          Text {
-            text: row.modelData.title
-            color: Config.color("foreground", "#ffffff")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 11
-          }
-
-          Text {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            text: row.modelData.hint
-            color: Config.color("muted", "#9a9a9a")
-            elide: Text.ElideRight
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 9
-          }
-
-          Text {
-            text: "›"
-            color: Config.color("muted", "#9a9a9a")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 13
-          }
-        }
-
-        MouseArea {
-          id: rowMouse
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: page.run(row.modelData.id)
+  property Process recentProc: Process {
+    command: [Config.platformDir + "/screenshot", "recent", "1"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.lastFile = Array.isArray(data.files) && data.files.length > 0 ? String(data.files[0].path) : ""
+        } catch (e) {
+          page.lastFile = ""
         }
       }
     }
+  }
 
-    // Colour picker
-    Rectangle {
-      visible: page.showColor
-      id: colorRow
-      readonly property bool hovered: colorMouse.containsMouse
+  property Process colorGetProc: Process {
+    command: [Config.platformDir + "/color-pick", "config", "get"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          if (data.format) page.colorFormat = String(data.format)
+        } catch (e) {}
+      }
+    }
+  }
+
+  property Process colorSetProc: Process {
+    command: []
+    stdout: StdioCollector { onStreamFinished: {} }
+  }
+
+  property Process cameraListProc: Process {
+    command: [Config.platformDir + "/camera", "list"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.cameras = Array.isArray(data.devices) ? data.devices : []
+          page.cameraSelected = String(data.selected || "")
+        } catch (e) {}
+      }
+    }
+  }
+
+  property Process cameraSetProc: Process {
+    command: []
+    stdout: StdioCollector { onStreamFinished: {} }
+  }
+
+  Flickable {
+    anchors.fill: parent
+    clip: true
+    contentWidth: width
+    contentHeight: cards.implicitHeight
+    boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
+    interactive: contentHeight > height
+
+    Column {
+      id: cards
       width: parent.width
-      height: visible ? page.rowHeight : 0
-      radius: 12
-      color: colorRow.hovered
-        ? Config.color("islandSurfaceHover", "#1affffff")
-        : Config.color("islandSurface", "#12ffffff")
-      border.width: 1
-      border.color: colorRow.hovered
-        ? Config.color("islandHairlineStrong", "#40ffffff")
-        : Config.color("islandHairline", "#1fffffff")
-      Behavior on color { ColorAnimation { duration: 120 } }
+      spacing: 6
 
-      RowLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 10
+      Repeater {
+        model: page.showScreenshot ? page.actions : []
 
-        Text {
-          text: "◐"
-          color: colorRow.hovered ? Config.color("accent", "#f04a32") : Config.color("foreground", "#ffffff")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 15
-        }
-
-        Text {
-          text: "Colour picker"
-          color: Config.color("foreground", "#ffffff")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 11
-        }
-
-        Text {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          text: "pick a pixel, hex to clipboard"
-          color: Config.color("muted", "#9a9a9a")
-          elide: Text.ElideRight
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-        }
-
-        Text {
-          text: "›"
-          color: Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 13
+        ActionRow {
+          required property var modelData
+          glyph: modelData.glyph
+          title: modelData.title
+          hint: modelData.hint
+          onTriggered: page.run(modelData.id)
         }
       }
 
-      MouseArea {
-        id: colorMouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
+      ActionRow {
+        visible: page.showScreenshot && page.lastFile !== ""
+        glyph: "󰒅"
+        title: "Edit last capture"
+        hint: page.lastFile.split("/").pop()
+        onTriggered: Config.ipc("auspex", "editor", page.lastFile)
+      }
+
+      ActionRow {
+        visible: page.showColor
+        glyph: "◐"
+        title: "Colour picker"
+        hint: "pick a pixel → " + page.colorFormat
+        badge: page.colorFormat
+        onTriggered: {
           page.status = ""
           page.pickColor()
         }
+        onBadgeTriggered: page.cycleColorFormat()
       }
-    }
 
-    // OCR rows
-    Repeater {
-      model: page.showOcr ? [
-        { id: "text", title: "Text from screen", hint: "region → clipboard", glyph: "▤" },
-        { id: "qr", title: "QR code from screen", hint: "scan a code → clipboard", glyph: "▥" }
-      ] : []
+      Repeater {
+        model: page.showOcr ? [
+          { id: "text", title: "Text from screen", hint: "region → clipboard", glyph: "▤" },
+          { id: "qr", title: "QR code from screen", hint: "scan a code → clipboard", glyph: "▥" }
+        ] : []
+
+        ActionRow {
+          required property var modelData
+          glyph: modelData.glyph
+          title: modelData.title
+          hint: modelData.hint
+          onTriggered: page.runOcr(modelData.id)
+        }
+      }
 
       Rectangle {
-        id: ocrRow
-        required property var modelData
-        readonly property bool hovered: ocrMouse.containsMouse
+        visible: page.pendingUrl !== ""
         width: parent.width
-        height: visible ? page.rowHeight : 0
+        height: visible ? 38 : 0
         radius: 12
-        color: ocrRow.hovered
-          ? Config.color("islandSurfaceHover", "#1affffff")
-          : Config.color("islandSurface", "#12ffffff")
+        color: Config.color("islandSurface", "#12ffffff")
         border.width: 1
-        border.color: ocrRow.hovered
-          ? Config.color("islandHairlineStrong", "#40ffffff")
-          : Config.color("islandHairline", "#1fffffff")
-        Behavior on color { ColorAnimation { duration: 120 } }
+        border.color: Config.color("islandHairlineStrong", "#4df04a32")
 
         RowLayout {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.leftMargin: 12
-          anchors.rightMargin: 12
+          anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
-          spacing: 10
-
-          Text {
-            text: ocrRow.modelData.glyph
-            color: ocrRow.hovered
-              ? Config.color("accent", "#f04a32")
-              : Config.color("foreground", "#ffffff")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 15
-          }
-
-          Text {
-            text: ocrRow.modelData.title
-            color: Config.color("foreground", "#ffffff")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 11
-          }
+          spacing: 8
 
           Text {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            text: ocrRow.modelData.hint
-            color: Config.color("muted", "#9a9a9a")
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle
+            text: "link: " + page.pendingUrl
+            color: Config.color("foreground", "#ffffff")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 9
           }
 
-          Text {
-            text: "›"
-            color: Config.color("muted", "#9a9a9a")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 13
+          HubButton {
+            label: "open"
+            selected: true
+            implicitHeight: 24
+            onClicked: page.openPendingLink()
+          }
+
+          HubButton {
+            label: "later"
+            implicitHeight: 24
+            onClicked: page.pendingUrl = ""
           }
         }
-
-        MouseArea {
-          id: ocrMouse
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: page.runOcr(ocrRow.modelData.id)
-        }
-      }
-    }
-
-    // Camera preview
-    Rectangle {
-      visible: page.showCamera
-      id: cameraRow
-      readonly property bool hovered: cameraMouse.containsMouse
-      width: parent.width
-      height: visible ? page.rowHeight : 0
-      radius: 12
-      color: cameraRow.hovered
-        ? Config.color("islandSurfaceHover", "#1affffff")
-        : Config.color("islandSurface", "#12ffffff")
-      border.width: 1
-      border.color: cameraRow.hovered
-        ? Config.color("islandHairlineStrong", "#40ffffff")
-        : Config.color("islandHairline", "#1fffffff")
-      Behavior on color { ColorAnimation { duration: 120 } }
-
-      RowLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 10
-
-        Text {
-          text: "◘"
-          color: cameraRow.hovered ? Config.color("accent", "#f04a32") : Config.color("foreground", "#ffffff")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 15
-        }
-
-        Text {
-          text: "Camera preview"
-          color: Config.color("foreground", "#ffffff")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 11
-        }
-
-        Text {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          text: "floating mirror of your camera"
-          color: Config.color("muted", "#9a9a9a")
-          elide: Text.ElideRight
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-        }
-
-        Text {
-          text: "›"
-          color: Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 13
-        }
       }
 
-      MouseArea {
-        id: cameraMouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
+      ActionRow {
+        visible: page.showCamera
+        glyph: "◘"
+        title: "Camera preview"
+        hint: "floating mirror · " + page.cameraName()
+        badge: page.cameras.length > 1 ? "next cam" : ""
+        onTriggered: {
           page.status = ""
           page.camera()
         }
-      }
-    }
-
-    // Screen recorder
-    Rectangle {
-      visible: page.showRecorder
-      id: recordRow
-      readonly property bool hovered: recordMouse.containsMouse
-      width: parent.width
-      height: visible ? page.rowHeight : 0
-      radius: 12
-      color: recordRow.hovered
-        ? Config.color("islandSurfaceHover", "#1affffff")
-        : Config.color("islandSurface", "#12ffffff")
-      border.width: 1
-      border.color: page.recording
-        ? Config.color("islandHairlineStrong", "#4df04a32")
-        : (recordRow.hovered
-          ? Config.color("islandHairlineStrong", "#40ffffff")
-          : Config.color("islandHairline", "#1fffffff"))
-      Behavior on color { ColorAnimation { duration: 120 } }
-
-      RowLayout {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 10
-
-        Text {
-          text: "●"
-          color: page.recording
-            ? Config.color("accent", "#f04a32")
-            : (recordRow.hovered ? Config.color("accent", "#f04a32") : Config.color("foreground", "#ffffff"))
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 13
-        }
-
-        Text {
-          text: page.recording ? "Stop recording" : "Record screen"
-          color: Config.color("foreground", "#ffffff")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 11
-        }
-
-        Text {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          text: page.recording ? "save and finish" : "pick a region, save to ~/Videos"
-          color: Config.color("muted", "#9a9a9a")
-          elide: Text.ElideRight
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-        }
-
-        Text {
-          text: "›"
-          color: Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 13
-        }
+        onBadgeTriggered: page.cycleCamera()
       }
 
-      MouseArea {
-        id: recordMouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: page.toggleRecording()
+      ActionRow {
+        visible: page.showRecorder && page.recording
+        glyph: "●"
+        accent: true
+        title: "Stop recording"
+        hint: page.recorderFile !== "" ? page.recorderFile.split("/").pop() : "save and finish"
+        onTriggered: page.runRecording("region")
       }
-    }
 
-    Text {
-      visible: page.status !== ""
-      width: parent.width
-      elide: Text.ElideRight
-      text: page.status
-      color: Config.color("accent", "#f04a32")
-      font.family: Config.value(Config.font, "family", "monospace")
-      font.pixelSize: 9
+      ActionRow {
+        visible: page.showRecorder && !page.recording
+        glyph: "●"
+        title: "Record region"
+        hint: page.recorderAudio ? "pick a region · with audio" : "pick a region, save to ~/Videos"
+        onTriggered: page.runRecording("region")
+      }
+
+      ActionRow {
+        visible: page.showRecorder && !page.recording
+        glyph: "▣"
+        title: "Record full screen"
+        hint: "whole monitor, save to ~/Videos"
+        onTriggered: page.runRecording("screen")
+      }
+
+      ActionRow {
+        visible: page.showRecorder && !page.recording
+        glyph: "♪"
+        title: "Record audio"
+        hint: "include system sound in the recording"
+        badge: page.recorderAudio ? "on" : "off"
+        badgeSelected: page.recorderAudio
+        onTriggered: page.toggleAudio()
+        onBadgeTriggered: page.toggleAudio()
+      }
+
+      Text {
+        visible: page.status !== ""
+        width: parent.width
+        elide: Text.ElideRight
+        text: page.status
+        color: Config.color("accent", "#f04a32")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 9
+      }
     }
   }
 }

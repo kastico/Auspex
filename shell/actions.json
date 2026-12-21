@@ -11,11 +11,10 @@
           "label": "Screenshot Screen",
           "glyph": "󰹑",
           "hint": "Whole monitor",
-          "exec": [
-            "hyprshot",
-            "-m",
-            "output",
-            "-s"
+          "adapter": "screenshot",
+          "args": [
+            "capture",
+            "screen"
           ]
         },
         {
@@ -23,11 +22,10 @@
           "label": "Screenshot Region",
           "glyph": "󰒅",
           "hint": "Select an area",
-          "exec": [
-            "hyprshot",
-            "-m",
-            "region",
-            "-s"
+          "adapter": "screenshot",
+          "args": [
+            "capture",
+            "region"
           ]
         },
         {
@@ -35,11 +33,10 @@
           "label": "Screenshot Window",
           "glyph": "󰖯",
           "hint": "Click a window",
-          "exec": [
-            "hyprshot",
-            "-m",
-            "window",
-            "-s"
+          "adapter": "screenshot",
+          "args": [
+            "capture",
+            "window"
           ]
         },
         {
@@ -47,13 +44,10 @@
           "label": "Screenshot Active Window",
           "glyph": "󰖲",
           "hint": "The focused window",
-          "exec": [
-            "hyprshot",
-            "-m",
-            "window",
-            "-m",
-            "active",
-            "-s"
+          "adapter": "screenshot",
+          "args": [
+            "capture",
+            "active"
           ]
         },
         {
@@ -61,11 +55,10 @@
           "label": "Screenshot to Clipboard",
           "glyph": "󰅌",
           "hint": "Region, clipboard only",
-          "exec": [
-            "hyprshot",
-            "-m",
-            "region",
-            "--clipboard-only"
+          "adapter": "screenshot",
+          "args": [
+            "capture",
+            "clipboard"
           ]
         }
       ]

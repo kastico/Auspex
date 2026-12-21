@@ -15,6 +15,10 @@ QtObject {
   property bool radialOpen: false
   property bool cleaningOpen: false
   property bool switcherOpen: false
+  property bool editorOpen: false
+  property string editorPath: ""
+  property int editorRevision: 0
+  property var pins: []
   property var island: null
   property var workbench: null
   readonly property bool popupOpen: root.popup !== ""
@@ -35,6 +39,10 @@ QtObject {
 
   function closePopup() {
     root.popup = ""
+  }
+
+  function unpin(path) {
+    root.pins = root.pins.filter(function(item) { return item !== path })
   }
 
   function toggleIsland() {

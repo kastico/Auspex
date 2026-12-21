@@ -1,26 +1,167 @@
 #!/usr/bin/env python3
-# Pick a colour anywhere on screen with hyprpicker; the hex lands on the
-# clipboard automatically (-a). Prints {"ok": bool, "hex": "#rrggbb"|""}.
+# Pick a colour anywhere on screen. Uses hyprpicker when available, otherwise
+# slurp + grim (Wayland). Prints the picked colour in hex, rgb and hsl, copies
+# the configured format to the clipboard.
+#   color-pick [hex|rgb|hsl]
+#   color-pick config get|set format <hex|rgb|hsl>
+# Prints {"ok", "hex", "rgb", "hsl", "value", "format", "error"}.
+
+import colorsys
 import json
+import os
 import re
 import shutil
+import struct
 import subprocess
+import sys
+import zlib
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "color.json")
+FORMATS = ("hex", "rgb", "hsl")
 
 
-def main():
-    if not shutil.which("hyprpicker"):
-        print(json.dumps({"ok": False, "hex": "", "error": "hyprpicker missing"}))
+def read_format():
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and data.get("format") in FORMATS:
+            return data["format"]
+    except (OSError, ValueError):
+        pass
+    return "hex"
+
+
+def write_format(fmt):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump({"format": fmt}, f)
+        f.write("\n")
+
+
+def copy(text):
+    if not shutil.which("wl-copy"):
+        return False
+    try:
+        result = subprocess.run(["wl-copy"], input=text.encode("utf-8"), timeout=3)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def notify(value):
+    if not shutil.which("notify-send"):
         return
+    try:
+        subprocess.Popen(["notify-send", "-a", "Auspex", "Colour copied", value],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def parse_png(data):
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    idat = b""
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if kind == b"IHDR":
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", body[:10])
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"IEND":
+            break
+    if width != 1 or height != 1 or bit_depth != 8 or color_type not in (2, 6):
+        return None
+    raw = zlib.decompress(idat)
+    channels = 3 if color_type == 2 else 4
+    if len(raw) < 1 + channels:
+        return None
+    return raw[1], raw[2], raw[3]
+
+
+def from_hyprpicker():
+    if not shutil.which("hyprpicker"):
+        return None
     try:
         result = subprocess.run(["hyprpicker", "-a"], capture_output=True, text=True, timeout=180)
     except (OSError, subprocess.SubprocessError):
-        print(json.dumps({"ok": False, "hex": "", "error": "picker failed"}))
-        return
-    match = re.search(r"#[0-9a-fA-F]{6,8}", result.stdout)
-    ok = result.returncode == 0 and match is not None
-    print(json.dumps({"ok": ok, "hex": match.group(0) if match else "",
-                      "error": "" if ok else "no colour picked"}))
+        return None
+    match = re.search(r"#[0-9a-fA-F]{6}", result.stdout)
+    if result.returncode != 0 or not match:
+        return None
+    value = match.group(0)
+    return int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16)
+
+
+def from_grim():
+    if not shutil.which("slurp") or not shutil.which("grim"):
+        return None
+    try:
+        point = subprocess.run(["slurp", "-f", "%x %y"], capture_output=True, text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if point.returncode != 0:
+        return None
+    parts = point.stdout.split()
+    if len(parts) != 2 or not all(p.lstrip("-").isdigit() for p in parts):
+        return None
+    try:
+        shot = subprocess.run(
+            ["grim", "-g", "%s,%s 1x1" % (parts[0], parts[1]), "-"],
+            capture_output=True, timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if shot.returncode != 0:
+        return None
+    return parse_png(shot.stdout)
+
+
+def formats(r, g, b):
+    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+    hex_value = "#%02x%02x%02x" % (r, g, b)
+    rgb_value = "rgb(%d, %d, %d)" % (r, g, b)
+    hsl_value = "hsl(%d, %d%%, %d%%)" % (round(h * 360) % 360, round(s * 100), round(l * 100))
+    return hex_value, rgb_value, hsl_value
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        args = ["pick"]
+    if args[0] == "config":
+        if len(args) >= 2 and args[1] == "get":
+            print(json.dumps({"format": read_format()}))
+            return 0
+        if len(args) >= 4 and args[1] == "set" and args[2] == "format" and args[3] in FORMATS:
+            write_format(args[3])
+            print(json.dumps({"format": args[3]}))
+            return 0
+        raise SystemExit("color-pick: config get | config set format hex|rgb|hsl")
+
+    wanted = args[1] if args[0] == "pick" and len(args) > 1 and args[1] in FORMATS else read_format()
+    pixel = from_hyprpicker()
+    if pixel is None:
+        pixel = from_grim()
+    if pixel is None:
+        print(json.dumps({"ok": False, "hex": "", "rgb": "", "hsl": "", "value": "",
+                          "format": wanted, "error": "no colour picked"}))
+        return 0
+    hex_value, rgb_value, hsl_value = formats(*pixel)
+    value = {"hex": hex_value, "rgb": rgb_value, "hsl": hsl_value}[wanted]
+    copy(value)
+    notify(value)
+    print(json.dumps({"ok": True, "hex": hex_value, "rgb": rgb_value, "hsl": hsl_value,
+                      "value": value, "format": wanted, "error": ""}))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

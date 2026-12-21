@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+# Screenshot capture with save, clipboard, recent list and config.
+#   screenshot capture screen|region|window|active|clipboard
+#   screenshot recent [count]
+#   screenshot clipboard <file>      copy an existing png to the clipboard
+#   screenshot config get|set <key> <value>
+# Saves to $XDG_PICTURES_DIR/Screenshots (or config dir) as auspex-YYYYmmdd-HHMMSS.png
+# Prints {"ok", "file", "mode", "copied", "editor", "cancelled", "error"}.
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "screenshot.json")
+SHELL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shell")
+
+DEFAULTS = {"copyPath": True, "openEditor": True, "dir": "", "watermark": ""}
+BOOL_KEYS = ("copyPath", "openEditor")
+
+
+def read_config():
+    cfg = dict(DEFAULTS)
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            for key in DEFAULTS:
+                if key in data:
+                    cfg[key] = data[key]
+    except (OSError, ValueError):
+        pass
+    for key in BOOL_KEYS:
+        cfg[key] = bool(cfg[key])
+    for key in ("dir", "watermark"):
+        cfg[key] = str(cfg[key] or "")
+    return cfg
+
+
+def write_config(cfg):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    tmp = CONFIG + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, CONFIG)
+
+
+def picture_dir():
+    base = ("")
+    try:
+        with open(os.path.join(CONFIG_DIR, "user-dirs.dirs"), "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("XDG_PICTURES_DIR="):
+                    base = line.split("=", 1)[1].strip().strip('"').replace("$HOME", HOME)
+                    break
+    except OSError:
+        pass
+    return base or os.path.join(HOME, "Pictures")
+
+
+def shoot_dir(cfg):
+    configured = cfg.get("dir") or ""
+    if configured:
+        return os.path.abspath(os.path.expanduser(configured))
+    return os.path.join(picture_dir(), "Screenshots")
+
+
+def unique_path(directory, stamp=None):
+    os.makedirs(directory, exist_ok=True)
+    stem = "auspex-" + (stamp or time.strftime("%Y%m%d-%H%M%S"))
+    path = os.path.join(directory, stem + ".png")
+    n = 2
+    while os.path.exists(path):
+        path = os.path.join(directory, "%s-%d.png" % (stem, n))
+        n += 1
+    return path
+
+
+def run(argv, **kwargs):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, **kwargs)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def copy_path(path):
+    if not shutil.which("wl-copy"):
+        return False
+    result = run(["wl-copy"], input=path, timeout=3)
+    return result is not None and result.returncode == 0
+
+
+def copy_image(path):
+    if not shutil.which("wl-copy"):
+        return False
+    try:
+        with open(path, "rb") as f:
+            result = subprocess.run(["wl-copy", "--type", "image/png"], stdin=f,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def focused_output():
+    if not shutil.which("hyprctl"):
+        return ""
+    result = run(["hyprctl", "-j", "monitors"], timeout=3)
+    if result is None or result.returncode != 0:
+        return ""
+    try:
+        monitors = json.loads(result.stdout)
+    except ValueError:
+        return ""
+    for monitor in monitors:
+        if isinstance(monitor, dict) and monitor.get("focused") and monitor.get("name"):
+            return str(monitor["name"])
+    return ""
+
+
+def pick_region():
+    if not shutil.which("slurp"):
+        return None
+    result = run(["slurp"], timeout=90)
+    if result is None:
+        return ""
+    if result.returncode != 0:
+        return ""
+    return result.stdout.strip()
+
+
+def grim_grab(path, geometry="", output=""):
+    if not shutil.which("grim"):
+        return False
+    argv = ["grim"]
+    if output:
+        argv += ["-o", output]
+    elif geometry:
+        argv += ["-g", geometry]
+    argv.append(path)
+    result = run(argv, timeout=10)
+    return result is not None and result.returncode == 0
+
+
+def hyprshot_grab(path, mode):
+    if not shutil.which("hyprshot"):
+        return False
+    directory = os.path.dirname(path)
+    name = os.path.basename(path)
+    argv = ["hyprshot", "-m", mode, "-o", directory, "-f", name, "-s"]
+    if mode == "active":
+        argv = ["hyprshot", "-m", "window", "-m", "active", "-o", directory, "-f", name, "-s"]
+    result = run(argv, timeout=90)
+    return result is not None and result.returncode == 0 and os.path.isfile(path)
+
+
+def open_editor(path):
+    qs = shutil.which("qs")
+    if not qs:
+        return False
+    try:
+        subprocess.Popen(
+            [qs, "-p", SHELL_DIR, "ipc", "call", "auspex", "editor", path],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return True
+    except OSError:
+        return False
+
+
+def result(ok=True, path="", mode="", copied=False, editor=False, cancelled=False, error=""):
+    return {"ok": ok, "file": path, "mode": mode, "copied": copied, "editor": editor,
+            "cancelled": cancelled, "error": error}
+
+
+def capture(mode):
+    cfg = read_config()
+    directory = shoot_dir(cfg)
+    if mode == "clipboard":
+        if not shutil.which("slurp") or not shutil.which("grim"):
+            return result(False, mode=mode, error="slurp or grim missing")
+        geometry = pick_region()
+        if geometry is None:
+            return result(False, mode=mode, error="slurp missing")
+        if geometry == "":
+            return result(False, mode=mode, cancelled=True, error="cancelled")
+        temp = unique_path(directory)
+        if not grim_grab(temp, geometry):
+            return result(False, mode=mode, error="capture failed")
+        ok = copy_image(temp)
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        return result(ok, mode=mode, copied=ok, error="" if ok else "clipboard copy failed")
+
+    path = unique_path(directory)
+    if mode == "screen":
+        output = focused_output()
+        ok = grim_grab(path, output=output)
+        if not ok and not output:
+            ok = grim_grab(path)
+    elif mode == "region":
+        geometry = pick_region()
+        if geometry is None:
+            return result(False, mode=mode, error="slurp missing")
+        if geometry == "":
+            return result(False, mode=mode, cancelled=True, error="cancelled")
+        ok = grim_grab(path, geometry)
+    elif mode == "window":
+        ok = hyprshot_grab(path, "window")
+        if not ok:
+            return result(False, mode=mode, error="window capture needs hyprshot on Hyprland")
+    elif mode == "active":
+        ok = hyprshot_grab(path, "active")
+        if not ok:
+            return result(False, mode=mode, error="active window capture needs hyprshot on Hyprland")
+    else:
+        return result(False, mode=mode, error="unknown mode: " + mode)
+    if not ok:
+        return result(False, mode=mode, error="capture failed")
+
+    copied = copy_path(path) if cfg["copyPath"] else False
+    opened = open_editor(path) if cfg["openEditor"] else False
+    return result(True, path=path, mode=mode, copied=copied, editor=opened)
+
+
+def recent(count):
+    cfg = read_config()
+    directory = shoot_dir(cfg)
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        names = []
+    files = []
+    for name in names:
+        if not name.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        files.append({"path": path, "name": name, "mtime": int(st.st_mtime), "size": st.st_size})
+    files.sort(key=lambda item: item["mtime"], reverse=True)
+    return {"ok": True, "dir": directory, "files": files[:max(1, min(count, 50))]}
+
+
+def clipboard_file(path):
+    path = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(path):
+        return result(False, path=path, error="file not found")
+    ok = copy_image(path)
+    return result(ok, path=path, copied=ok, error="" if ok else "clipboard copy failed")
+
+
+def config_set(key, value):
+    cfg = read_config()
+    if key in BOOL_KEYS:
+        if value not in ("on", "off", "true", "false", "1", "0"):
+            raise SystemExit("screenshot: %s must be on or off" % key)
+        cfg[key] = value in ("on", "true", "1")
+    elif key == "dir":
+        cfg[key] = value
+    elif key == "watermark":
+        cfg[key] = value
+    else:
+        raise SystemExit("screenshot: unknown setting %s" % key)
+    write_config(cfg)
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print("usage: screenshot capture screen|region|window|active|clipboard | recent [count] | clipboard <file> | config get|set <key> <value>")
+        return 0
+    cmd = args[0]
+    if cmd == "capture":
+        if len(args) < 2:
+            raise SystemExit("screenshot: capture needs a mode")
+        data = capture(args[1])
+    elif cmd == "recent":
+        count = int(args[1]) if len(args) > 1 and args[1].isdigit() else 8
+        data = recent(count)
+    elif cmd == "clipboard":
+        if len(args) < 2:
+            raise SystemExit("screenshot: clipboard needs a file")
+        data = clipboard_file(args[1])
+    elif cmd == "config":
+        if len(args) < 2:
+            raise SystemExit("screenshot: config get|set <key> <value>")
+        if args[1] == "get":
+            cfg = read_config()
+            cfg["dir"] = shoot_dir(cfg)
+            data = cfg
+        elif args[1] == "set" and len(args) >= 4:
+            config_set(args[2], " ".join(args[3:]))
+            data = read_config()
+        else:
+            raise SystemExit("screenshot: config get|set <key> <value>")
+    else:
+        raise SystemExit("screenshot: unknown command %s" % cmd)
+    print(json.dumps(data))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

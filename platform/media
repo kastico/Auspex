@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 # Local media conversions with ffmpeg.
-#   media video <path> -> compress a video to <stem>.compressed.mp4
-#   media image <path> -> compress an image to <stem>.compressed.jpg
-#   media gif <path>   -> turn a video into a GIF at <stem>.gif
-# Prints {"ok", "output", "error"}.
+#   media video <path>                  compress a video to <stem>.compressed.mp4
+#   media image <path>                  compress an image to <stem>.compressed.jpg
+#   media gif <path> [fps] [width]      video to GIF at <stem>.gif (default 12 fps, 480 wide)
+#   media trim <path> <start> <end>     cut a clip to <stem>.trimmed.mp4 (seconds or mm:ss)
+#   media watermark <path> <text>       stamp text bottom-right (<stem>.watermarked.<ext>)
+#   media extract <image>               OCR an image with tesseract, copy text
+#   media batch <path...>               compress several images at once
+# Prints {"ok", "output", "error"} (batch adds "results").
 
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
+
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
 
 def run_ffmpeg(args):
@@ -28,16 +35,61 @@ def run_ffmpeg(args):
     return True, ""
 
 
+def parse_clock(value):
+    parts = value.split(":")
+    try:
+        numbers = [float(part) for part in parts]
+    except ValueError:
+        return None
+    if not 1 <= len(numbers) <= 3 or any(n < 0 for n in numbers):
+        return None
+    total = 0.0
+    for number in numbers:
+        total = total * 60 + number
+    return total
+
+
+def compress_image(path):
+    stem = os.path.splitext(path)[0]
+    output = stem + ".compressed.jpg"
+    ok, error = run_ffmpeg(["-i", path, "-q:v", "4", output])
+    return ok, output, error
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 2:
-        raise SystemExit("usage: media video|image|gif <path>")
+        raise SystemExit("usage: media video|image|gif|trim|watermark|batch ...")
     mode = args[0]
-    path = os.path.expanduser(" ".join(args[1:]).strip())
+
+    if mode == "batch":
+        results = []
+        for raw in args[1:]:
+            path = os.path.expanduser(raw)
+            if not os.path.isfile(path):
+                results.append({"ok": False, "path": path, "output": "", "error": "file not found"})
+                continue
+            ok, output, error = compress_image(path)
+            results.append({"ok": ok, "path": path, "output": output if ok else "", "error": error})
+        failed = sum(1 for item in results if not item["ok"])
+        print(json.dumps({"ok": failed == 0, "output": "", "error": "" if failed == 0 else "%d failed" % failed,
+                          "results": results}))
+        return
+
+    path = os.path.expanduser(args[1] if mode != "watermark" else args[1])
+    if mode == "trim":
+        if len(args) < 4:
+            raise SystemExit("usage: media trim <path> <start> <end>")
+    if mode == "watermark":
+        if len(args) < 3:
+            raise SystemExit("usage: media watermark <path> <text>")
+
+    path = os.path.expanduser(args[1])
     if not os.path.isfile(path):
         print(json.dumps({"ok": False, "output": "", "error": "file not found"}))
         return
     stem = os.path.splitext(path)[0]
+
     if mode == "video":
         output = stem + ".compressed.mp4"
         ok, error = run_ffmpeg([
@@ -48,17 +100,77 @@ def main():
             output,
         ])
     elif mode == "image":
-        output = stem + ".compressed.jpg"
-        ok, error = run_ffmpeg(["-i", path, "-q:v", "4", output])
+        ok, output, error = compress_image(path)
     elif mode == "gif":
+        fps = args[2] if len(args) > 2 and args[2].isdigit() else "12"
+        width = args[3] if len(args) > 3 and args[3].isdigit() else "480"
+        fps = str(max(1, min(60, int(fps))))
+        width = str(max(64, min(1920, int(width))))
         output = stem + ".gif"
         ok, error = run_ffmpeg([
             "-i", path,
-            "-vf", "fps=12,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+            "-vf", "fps=%s,scale=%s:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" % (fps, width),
             output,
         ])
+    elif mode == "trim":
+        start = parse_clock(args[2])
+        end = parse_clock(args[3])
+        if start is None or end is None or end <= start:
+            print(json.dumps({"ok": False, "output": "", "error": "invalid time range"}))
+            return
+        output = stem + ".trimmed.mp4"
+        ok, error = run_ffmpeg([
+            "-ss", str(start), "-to", str(end), "-i", path,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "160k",
+            output,
+        ])
+    elif mode == "extract":
+        if not shutil.which("tesseract"):
+            print(json.dumps({"ok": False, "output": "", "text": "", "error": "tesseract missing"}))
+            return
+        try:
+            result = subprocess.run(["tesseract", path, "stdout"], capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            result = None
+        text = result.stdout.strip() if result is not None else ""
+        ok = bool(text)
+        if ok and shutil.which("wl-copy"):
+            try:
+                subprocess.run(["wl-copy"], input=text.encode("utf-8"), timeout=3)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        print(json.dumps({"ok": ok, "output": "", "text": text[:2000],
+                          "error": "" if ok else "no text found"}))
+        return
+    elif mode == "watermark":
+        text = " ".join(args[2:])
+        ext = os.path.splitext(path)[1].lower()
+        is_image = ext in IMAGE_EXT
+        output = stem + ".watermarked" + (ext if not is_image else ".png")
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+                f.write(text)
+                tmp = f.name
+            font = "fontsize=24"
+            argv = ["-i", path, "-vf",
+                    "drawtext=textfile='%s':x=w-tw-24:y=h-th-24:%s:fontcolor=white@0.9:"
+                    "box=1:boxcolor=black@0.45:boxborderw=8" % (tmp.replace("'", ""), font)]
+            if is_image:
+                argv += ["-frames:v", "1"]
+            else:
+                argv += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "copy"]
+            argv.append(output)
+            ok, error = run_ffmpeg(argv)
+        finally:
+            if tmp:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
     else:
-        raise SystemExit("usage: media video|image|gif <path>")
+        raise SystemExit("usage: media video|image|gif|trim|watermark|extract|batch ...")
     print(json.dumps({"ok": ok, "output": output if ok else "", "error": error}))
 
 

@@ -63,6 +63,21 @@ ShellRoot {
     ui: shell.ui
   }
 
+  CaptureEditorWindow {
+    ui: shell.ui
+  }
+
+  Variants {
+    model: shell.ui ? shell.ui.pins : []
+
+    PinWindow {
+      required property var modelData
+      ui: shell.ui
+      path: String(modelData)
+      index: shell.ui ? shell.ui.pins.indexOf(String(modelData)) : 0
+    }
+  }
+
   IpcHandler {
     target: "auspex"
 
@@ -86,6 +101,17 @@ ShellRoot {
     function cleaning(): void { shell.ui.cleaningOpen = !shell.ui.cleaningOpen }
     function switcher(): void { shell.ui.switcherOpen = !shell.ui.switcherOpen }
     function maximize(): void { Quickshell.execDetached([Config.platformDir + "/windows", "maximize"]) }
+    function editor(path: string): void {
+      shell.ui.editorPath = path
+      shell.ui.editorOpen = true
+      shell.ui.editorRevision = shell.ui.editorRevision + 1
+    }
+    function pin(path: string): void {
+      shell.ui.pins = shell.ui.pins.concat([path])
+    }
+    function unpin(path: string): void {
+      shell.ui.pins = shell.ui.pins.filter(function(item) { return item !== path })
+    }
     function page(id: string): void {
       if (!shell.ui.island) return
       shell.ui.island.page = id

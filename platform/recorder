@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 # Screen recording toggle with wf-recorder.
-#   recorder toggle -> {"ok", "recording", "file", "error"}
-# State: ~/.config/auspex/recorder.json {"pid": N, "file": "..."}.
-# Output: $XDG_VIDEOS_DIR or ~/Videos, auspex-YYYYmmdd-HHMMSS.mp4.
+#   recorder toggle [region|screen] -> {"ok", "recording", "file", "error"}
+#   recorder status
+#   recorder config get|set audio|audioDevice|fps|codec <value>
+# Settings: ~/.config/auspex/recorder.json {"audio": false, "audioDevice": "", "fps": 30, "codec": "libx264"}.
+# State: ~/.config/auspex/recorder-state.json {"pid": N, "file": "..."}.
+# Output: $XDG_VIDEOS_DIR or ~/Videos, auspex-YYYYmmdd-HHMMSS.<ext>.
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -14,12 +18,14 @@ import time
 
 HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
-STATE = os.path.join(CONFIG_DIR, "auspex", "recorder.json")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "recorder.json")
+STATE = os.path.join(CONFIG_DIR, "auspex", "recorder-state.json")
+DEFAULTS = {"audio": False, "audioDevice": "", "fps": 30, "codec": "libx264"}
 
 
-def read_state():
+def load_json(path):
     try:
-        with open(STATE, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
             if isinstance(data, dict):
                 return data
@@ -28,25 +34,60 @@ def read_state():
     return {}
 
 
-def write_state(state):
+def save_json(path, data):
     try:
-        directory = os.path.dirname(STATE)
-        os.makedirs(directory, exist_ok=True)
-        tmp = STATE + ".tmp"
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
+            json.dump(data, f, indent=2)
             f.write("\n")
-        os.replace(tmp, STATE)
+        os.replace(tmp, path)
     except OSError:
         pass
+
+
+def read_config():
+    data = load_json(CONFIG)
+    cfg = dict(DEFAULTS)
+    for key in DEFAULTS:
+        if key in data:
+            cfg[key] = data[key]
+    cfg["audio"] = bool(cfg["audio"])
+    cfg["audioDevice"] = str(cfg["audioDevice"] or "")
+    try:
+        cfg["fps"] = max(15, min(120, int(cfg["fps"])))
+    except (TypeError, ValueError):
+        cfg["fps"] = 30
+    if not re.fullmatch(r"[a-z0-9_-]+", str(cfg["codec"] or "")):
+        cfg["codec"] = "libx264"
+    return cfg
+
+
+def write_config(cfg):
+    save_json(CONFIG, cfg)
+
+
+def read_state():
+    # Older builds kept the recorder pid in recorder.json; migrate once.
+    data = load_json(STATE)
+    if not data:
+        old = load_json(CONFIG)
+        if "pid" in old or "file" in old:
+            data = {"pid": old.get("pid", 0), "file": old.get("file", "")}
+            save_json(STATE, data)
+            write_config(read_config())
+    return data
+
+
+def write_state(state):
+    save_json(STATE, state)
 
 
 def out_dir():
     base = os.environ.get("XDG_VIDEOS_DIR")
     if not base:
-        config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
         try:
-            with open(os.path.join(config, "user-dirs.dirs"), "r", encoding="utf-8") as f:
+            with open(os.path.join(CONFIG_DIR, "user-dirs.dirs"), "r", encoding="utf-8") as f:
                 for line in f:
                     if line.startswith("XDG_VIDEOS_DIR="):
                         base = line.split("=", 1)[1].strip().strip('"').replace("$HOME", HOME)
@@ -70,11 +111,12 @@ def alive(pid):
         return False
 
 
-def start():
+def start(mode="region"):
     if not shutil.which("wf-recorder"):
         return {"ok": False, "recording": False, "file": "", "error": "wf-recorder missing"}
+    cfg = read_config()
     geometry = ""
-    if shutil.which("slurp"):
+    if mode != "screen" and shutil.which("slurp"):
         try:
             region = subprocess.run(["slurp"], capture_output=True, text=True, timeout=90)
             geometry = region.stdout.strip()
@@ -82,8 +124,14 @@ def start():
             return {"ok": False, "recording": False, "file": "", "error": "region picker failed"}
         if geometry == "":
             return {"ok": False, "recording": False, "file": "", "error": "cancelled"}
-    path = os.path.join(out_dir(), "auspex-%s.mp4" % time.strftime("%Y%m%d-%H%M%S"))
-    command = ["wf-recorder", "-f", path]
+    ext = "webm" if cfg["codec"].startswith("libvpx") else "mp4"
+    path = os.path.join(out_dir(), "auspex-%s.%s" % (time.strftime("%Y%m%d-%H%M%S"), ext))
+    command = ["wf-recorder", "-f", path, "-c", cfg["codec"], "-r", str(cfg["fps"])]
+    if cfg["audio"]:
+        if cfg["audioDevice"]:
+            command.append("--audio=" + cfg["audioDevice"])
+        else:
+            command.append("-a")
     if geometry:
         command += ["-g", geometry]
     try:
@@ -91,7 +139,7 @@ def start():
                                 start_new_session=True)
     except OSError as error:
         return {"ok": False, "recording": False, "file": "", "error": str(error)}
-    write_state({"pid": proc.pid, "file": path})
+    write_state({"pid": proc.pid, "file": path, "mode": mode})
     return {"ok": True, "recording": True, "file": path, "error": ""}
 
 
@@ -115,21 +163,56 @@ def stop(state):
     return {"ok": True, "recording": False, "file": file_path, "error": ""}
 
 
+def set_config(key, value):
+    cfg = read_config()
+    if key in ("audio", "audioDevice", "fps", "codec"):
+        if key == "audio":
+            if value not in ("on", "off", "true", "false", "1", "0"):
+                raise SystemExit("recorder: audio must be on or off")
+            cfg["audio"] = value in ("on", "true", "1")
+        elif key == "audioDevice":
+            cfg["audioDevice"] = "" if value in ("", "default", "auto") else value
+        elif key == "fps":
+            if not value.isdigit() or not 15 <= int(value) <= 120:
+                raise SystemExit("recorder: fps must be 15-120")
+            cfg["fps"] = int(value)
+        else:
+            if not re.fullmatch(r"[a-z0-9_-]+", value):
+                raise SystemExit("recorder: invalid codec")
+            cfg["codec"] = value
+    else:
+        raise SystemExit("recorder: unknown setting %s" % key)
+    write_config(cfg)
+
+
 def main():
-    command = sys.argv[1] if len(sys.argv) > 1 else "status"
+    args = sys.argv[1:]
+    command = args[0] if args else "status"
+    if command == "config":
+        if len(args) >= 2 and args[1] == "get":
+            print(json.dumps(read_config()))
+            return 0
+        if len(args) >= 4 and args[1] == "set":
+            set_config(args[2], " ".join(args[3:]))
+            print(json.dumps(read_config()))
+            return 0
+        raise SystemExit("recorder: config get | config set audio|audioDevice|fps|codec <value>")
     if command not in ("toggle", "status"):
-        raise SystemExit("usage: recorder [toggle | status]")
+        raise SystemExit("recorder [toggle [region|screen] | status | config get|set]")
     state = read_state()
     recording = alive(state.get("pid"))
     if command == "status":
         print(json.dumps({"ok": recording, "recording": recording,
-                          "file": str(state.get("file") or ""), "error": ""}))
-        return
+                          "file": str(state.get("file") or ""),
+                          "mode": str(state.get("mode") or ""), "error": ""}))
+        return 0
     if recording:
         print(json.dumps(stop(state)))
     else:
-        print(json.dumps(start()))
+        mode = args[1] if len(args) > 1 and args[1] in ("region", "screen") else "region"
+        print(json.dumps(start(mode)))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
