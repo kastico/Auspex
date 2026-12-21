@@ -43,6 +43,14 @@ ShellRoot {
     ui: shell.ui
   }
 
+  QuickPanelWindow {
+    ui: shell.ui
+  }
+
+  RadialWindow {
+    ui: shell.ui
+  }
+
   IpcHandler {
     target: "auspex"
 
@@ -61,6 +69,8 @@ ShellRoot {
     function settings(): void { shell.ui.settingsOpen = !shell.ui.settingsOpen }
     function command(): void { shell.ui.commandOpen = !shell.ui.commandOpen }
     function scratchpad(): void { shell.ui.scratchpadOpen = !shell.ui.scratchpadOpen }
+    function quick(): void { shell.ui.quickOpen = !shell.ui.quickOpen }
+    function radial(): void { shell.ui.radialOpen = !shell.ui.radialOpen }
     function page(id: string): void {
       if (!shell.ui.island) return
       shell.ui.island.page = id

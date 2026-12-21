@@ -124,6 +124,10 @@ Item {
     if (Features.isInstalled("packages")) utilities.push({ id: "packages", title: "Packages", glyph: "◆", page: "packages" })
     if (Features.isInstalled("commandBar")) utilities.push({ id: "command", title: "Command", glyph: "▸", window: "commandOpen" })
     if (Features.isInstalled("scratchpad")) utilities.push({ id: "scratchpad", title: "Scratchpad", glyph: "▫", window: "scratchpadOpen" })
+    if (Features.isInstalled("quitApps")) utilities.push({ id: "apps", title: "Open apps", glyph: "■", page: "apps" })
+    if (Features.isInstalled("mediaTools")) utilities.push({ id: "media", title: "Media", glyph: "▶", page: "media" })
+    if (Features.isInstalled("quickLauncher")) utilities.push({ id: "quick", title: "Quick", glyph: "◑", window: "quickOpen" })
+    if (Features.isInstalled("radialMenu")) utilities.push({ id: "radial", title: "Radial", glyph: "◠", window: "radialOpen" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -172,6 +176,8 @@ Item {
     case "updates": return "Updates"
     case "wallpaper": return "Wallpaper"
     case "packages": return "Packages"
+    case "apps": return "Open apps"
+    case "media": return "Media tools"
     case "caffeine": return "Caffeine"
     case "nightlight": return "Night light"
     case "settings": return "Settings"
@@ -234,6 +240,8 @@ Item {
     case "updates": return updatesLoader.item ? updatesLoader.item.contentHeight : 0
     case "wallpaper": return wallpaperLoader.item ? wallpaperLoader.item.contentHeight : 0
     case "packages": return packagesLoader.item ? packagesLoader.item.contentHeight : 0
+    case "apps": return appsLoader.item ? appsLoader.item.contentHeight : 0
+    case "media": return mediaLoader.item ? mediaLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
     }
@@ -1503,6 +1511,24 @@ Item {
             sourceComponent: packagesComponent
           }
 
+          // ----- Open apps -----
+          Loader {
+            id: appsLoader
+            anchors.fill: parent
+            active: Features.isInstalled("quitApps")
+            visible: active && root.extension === "" && root.page === "apps"
+            sourceComponent: appsComponent
+          }
+
+          // ----- Media tools -----
+          Loader {
+            id: mediaLoader
+            anchors.fill: parent
+            active: Features.isInstalled("mediaTools")
+            visible: active && root.extension === "" && root.page === "media"
+            sourceComponent: mediaComponent
+          }
+
           // ----- Shelf -----
           Loader {
             id: shelfLoader
@@ -1733,6 +1759,20 @@ Item {
           Component {
             id: packagesComponent
             PackagesPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: appsComponent
+            QuitAppsPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: mediaComponent
+            MediaPage {
               anchors.fill: parent
             }
           }

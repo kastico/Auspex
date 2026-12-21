@@ -11,6 +11,8 @@ QtObject {
   property bool settingsOpen: false
   property bool commandOpen: false
   property bool scratchpadOpen: false
+  property bool quickOpen: false
+  property bool radialOpen: false
   property var island: null
   property var workbench: null
   readonly property bool popupOpen: root.popup !== ""

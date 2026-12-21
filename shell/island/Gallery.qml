@@ -3,6 +3,7 @@ import ".."
 
 // The Island's home: grouped grids of module tiles. Auspex-style gallery,
 // but purely presentational: the Island decides what each tile opens.
+// Scrolls when the sections are taller than the panel.
 Item {
   id: gallery
 
@@ -12,6 +13,7 @@ Item {
   property int tileHeight: 62
   property int gap: 8
   property int selected: 0
+  property var tileYs: ({})
   signal open(string id)
 
   readonly property int headerHeight: 20
@@ -62,8 +64,31 @@ Item {
 
   implicitHeight: gallery.contentHeight
 
-  onFilteredChanged: if (gallery.selected >= gallery.filtered.length) {
-    gallery.selected = Math.max(0, gallery.filtered.length - 1)
+  onFilteredChanged: {
+    if (gallery.selected >= gallery.filtered.length) {
+      gallery.selected = Math.max(0, gallery.filtered.length - 1)
+    }
+    gallery.tileYs = ({})
+    Qt.callLater(gallery.ensureVisible)
+  }
+
+  onSelectedChanged: gallery.ensureVisible()
+
+  function track(tile, index) {
+    gallery.tileYs[index] = tile.mapToItem(sectionColumn, 0, 0).y
+  }
+
+  function ensureVisible() {
+    var y = gallery.tileYs[gallery.selected]
+    if (y === undefined) return
+    var top = flick.contentY
+    var bottom = top + flick.height
+    if (y - 6 < top) {
+      flick.contentY = Math.max(0, y - 6)
+    } else if (y + gallery.tileHeight + 6 > bottom) {
+      var maxY = Math.max(0, flick.contentHeight - flick.height)
+      flick.contentY = Math.min(maxY, y + gallery.tileHeight + 6 - flick.height)
+    }
   }
 
   function move(dx, dy) {
@@ -79,97 +104,111 @@ Item {
     }
   }
 
-  Column {
-    id: sectionColumn
-    anchors.left: parent.left
-    anchors.right: parent.right
-    anchors.top: parent.top
-    spacing: gallery.sectionGap
+  Flickable {
+    id: flick
+    anchors.fill: parent
+    clip: true
+    contentWidth: width
+    contentHeight: sectionColumn.implicitHeight
+    boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
+    interactive: contentHeight > height
 
-    Repeater {
-      model: gallery.visibleSections
+    Column {
+      id: sectionColumn
+      x: 0
+      y: 0
+      width: flick.width
+      spacing: gallery.sectionGap
 
-      Column {
-        required property var modelData
-        width: sectionColumn.width
-        spacing: 6
+      Repeater {
+        model: gallery.visibleSections
 
-        Text {
-          visible: modelData.label !== ""
-          height: 14
-          text: modelData.label
-          color: Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-          font.bold: true
-          font.letterSpacing: 0.6
-        }
+        Column {
+          required property var modelData
+          width: sectionColumn.width
+          spacing: 6
 
-        Grid {
-          width: parent.width
-          columns: gallery.columns
-          spacing: gallery.gap
-          rowSpacing: gallery.gap
+          Text {
+            visible: modelData.label !== ""
+            height: 14
+            text: modelData.label
+            color: Config.color("muted", "#9a9a9a")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 9
+            font.bold: true
+            font.letterSpacing: 0.6
+          }
 
-          Repeater {
-            model: modelData.items
+          Grid {
+            width: parent.width
+            columns: gallery.columns
+            spacing: gallery.gap
+            rowSpacing: gallery.gap
 
-            Rectangle {
-              id: tile
-              required property var modelData
-              readonly property var entry: tile.modelData.tile
-              readonly property bool hovered: tileMouse.containsMouse
-              readonly property bool current: gallery.selected === tile.modelData.index
-              width: (parent.width - (gallery.columns - 1) * gallery.gap) / gallery.columns
-              height: gallery.tileHeight
-              radius: 16
-              color: tile.hovered || tile.current
-                ? Config.color("islandSurfaceHover", "#1affffff")
-                : Config.color("islandSurface", "#12ffffff")
-              border.width: 1
-              border.color: tile.current
-                ? Config.color("accent", "#f04a32")
-                : (tile.hovered
-                  ? Config.color("islandHairlineStrong", "#40ffffff")
-                  : Config.color("islandHairline", "#1fffffff"))
+            Repeater {
+              model: modelData.items
 
-              Behavior on color { ColorAnimation { duration: 120 } }
-              Behavior on border.color { ColorAnimation { duration: 120 } }
+              Rectangle {
+                id: tile
+                required property var modelData
+                readonly property var entry: tile.modelData.tile
+                readonly property bool hovered: tileMouse.containsMouse
+                readonly property bool current: gallery.selected === tile.modelData.index
+                width: (parent.width - (gallery.columns - 1) * gallery.gap) / gallery.columns
+                height: gallery.tileHeight
+                radius: 16
+                color: tile.hovered || tile.current
+                  ? Config.color("islandSurfaceHover", "#1affffff")
+                  : Config.color("islandSurface", "#12ffffff")
+                border.width: 1
+                border.color: tile.current
+                  ? Config.color("accent", "#f04a32")
+                  : (tile.hovered
+                    ? Config.color("islandHairlineStrong", "#40ffffff")
+                    : Config.color("islandHairline", "#1fffffff"))
 
-              Column {
-                anchors.centerIn: parent
-                width: parent.width - 12
-                spacing: 5
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on border.color { ColorAnimation { duration: 120 } }
 
-                Text {
-                  anchors.horizontalCenter: parent.horizontalCenter
-                  text: tile.entry.glyph || "◆"
-                  color: tile.hovered || tile.current
-                    ? Config.color("accent", "#f04a32")
-                    : Config.color("foreground", "#ffffff")
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 19
+                Component.onCompleted: gallery.track(tile, tile.modelData.index)
+                onYChanged: gallery.track(tile, tile.modelData.index)
+
+                Column {
+                  anchors.centerIn: parent
+                  width: parent.width - 12
+                  spacing: 5
+
+                  Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: tile.entry.glyph || "◆"
+                    color: tile.hovered || tile.current
+                      ? Config.color("accent", "#f04a32")
+                      : Config.color("foreground", "#ffffff")
+                    font.family: Config.value(Config.font, "family", "monospace")
+                    font.pixelSize: 19
+                  }
+
+                  Text {
+                    width: parent.width
+                    text: tile.entry.title || tile.entry.id
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    color: Config.color("muted", "#9a9a9a")
+                    font.family: Config.value(Config.font, "family", "monospace")
+                    font.pixelSize: 9
+                  }
                 }
 
-                Text {
-                  width: parent.width
-                  text: tile.entry.title || tile.entry.id
-                  horizontalAlignment: Text.AlignHCenter
-                  elide: Text.ElideRight
-                  color: Config.color("muted", "#9a9a9a")
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 9
-                }
-              }
-
-              MouseArea {
-                id: tileMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  gallery.selected = tile.modelData.index
-                  gallery.open(tile.entry.id)
+                MouseArea {
+                  id: tileMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    gallery.selected = tile.modelData.index
+                    gallery.open(tile.entry.id)
+                  }
                 }
               }
             }

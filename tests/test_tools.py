@@ -116,6 +116,31 @@ esac''')
         self.assertFalse(data["ok"])
         self.assertIn("wf-recorder", data["error"])
 
+    def test_windows_lists_clients_and_hides_own_windows(self):
+        self.fake("hyprctl", '''case "$1" in
+  clients) printf '[{"address":"0x1","pid":1234,"class":"zen","title":"A page"},{"address":"0x2","pid":5678,"class":"qs","title":"Auspex"}]' ;;
+  activewindow) printf '{"address":"0x1"}' ;;
+  *) exit 1 ;;
+esac''')
+        env = dict(self.env, XDG_CONFIG_HOME=str(self.base / "config"))
+        data = self.run_adapter("windows", "list", env=env)
+        self.assertTrue(data["available"])
+        self.assertEqual(len(data["windows"]), 1)
+        self.assertEqual(data["windows"][0]["class"], "zen")
+        self.assertTrue(data["windows"][0]["active"])
+
+    def test_media_compresses_with_ffmpeg(self):
+        self.fake("ffmpeg", 'for last; do :; done; touch "$last"')
+        source = self.base / "clip.mp4"
+        source.write_bytes(b"x")
+        env = dict(self.env, XDG_CONFIG_HOME=str(self.base / "config"))
+        data = self.run_adapter("media", "video", str(source), env=env)
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["output"].endswith("clip.compressed.mp4"))
+        self.assertTrue(Path(data["output"]).exists())
+        missing = self.run_adapter("media", "video", str(self.base / "nope.mp4"), env=env)
+        self.assertFalse(missing["ok"])
+
     def test_toggles_empty_trash_falls_back_without_gio(self):
         self.fake("gio", "exit 1")
         data_home = self.base / "data"

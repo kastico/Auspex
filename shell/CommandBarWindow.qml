@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import "pages.js" as Pages
 
 // The Command Bar: one field that finds installed Island pages, shell commands
 // and desktop applications. Enter runs the selected result, Esc closes.
@@ -11,30 +12,7 @@ FloatingWindow {
   property int selected: 0
   property var results: []
 
-  readonly property var pages: [
-    { id: "home", title: "Island gallery", features: ["island"] },
-    { id: "timer", title: "Timer", features: ["notchTimer"] },
-    { id: "notifications", title: "Notifications", features: ["notchNotifications"] },
-    { id: "downloads", title: "Downloads", features: ["notchDownloads"] },
-    { id: "companion", title: "Companion", features: ["notchMascot"] },
-    { id: "calendar", title: "Calendar", features: ["notchCalendar"] },
-    { id: "queue", title: "Up next", features: ["notchQueue"] },
-    { id: "accessories", title: "Accessories", features: ["notchAccessories"] },
-    { id: "watch", title: "Watch", features: ["notchWatch"] },
-    { id: "monitor", title: "Monitor", features: ["monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower", "connectedDevices", "fanControl"] },
-    { id: "mixer", title: "Sound", features: ["mixer", "soundOutputSwitcher", "audioPriority", "micMute"] },
-    { id: "clipboard", title: "Clipboard", features: ["clipboardHistory"] },
-    { id: "shelf", title: "Shelf", features: ["shelf"] },
-    { id: "toggles", title: "Toggles", features: ["quickToggles"] },
-    { id: "processes", title: "Processes", features: ["killProcess"] },
-    { id: "ports", title: "Ports", features: ["portManager"] },
-    { id: "cleaner", title: "Cleaner", features: ["cleaner"] },
-    { id: "updates", title: "Updates", features: ["appUpdates"] },
-    { id: "wallpaper", title: "Wallpaper", features: ["wallpaper"] },
-    { id: "packages", title: "Packages", features: ["packages"] },
-    { id: "capture", title: "Capture", features: ["screenshot", "colorPicker", "screenOCR", "cameraPreview", "screenRecorder"] },
-    { id: "settings", title: "Island settings", features: ["island"] }
-  ]
+  readonly property var pages: Pages.list
 
   visible: window.ui ? window.ui.commandOpen : false
   title: "Auspex Command"

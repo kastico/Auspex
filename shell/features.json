@@ -479,6 +479,42 @@
       "chip": "Records with wf-recorder",
       "summary": "Record a screen region to a video file, start and stop from Capture.",
       "default": true
+    },
+    {
+      "id": "quickLauncher",
+      "title": "Quick launcher",
+      "group": "tools",
+      "glyph": "◑",
+      "chip": "Floating palette",
+      "summary": "A floating palette of your installed tools and pages.",
+      "default": true
+    },
+    {
+      "id": "quitApps",
+      "title": "Quit apps",
+      "group": "tools",
+      "glyph": "■",
+      "chip": "Open windows",
+      "summary": "See open windows and quit them one by one, all at once or all but the front one.",
+      "default": true
+    },
+    {
+      "id": "mediaTools",
+      "title": "Media tools",
+      "group": "tools",
+      "glyph": "▶",
+      "chip": "ffmpeg conversions",
+      "summary": "Compress videos and images or turn a video into a GIF, locally.",
+      "default": true
+    },
+    {
+      "id": "radialMenu",
+      "title": "Radial menu",
+      "group": "tools",
+      "glyph": "◠",
+      "chip": "Wheel around the pointer",
+      "summary": "Open a wheel of quick actions around your pointer.",
+      "default": true
     }
   ]
 }

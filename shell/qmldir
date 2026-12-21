@@ -24,3 +24,5 @@ singleton Clipboard 1.0 Clipboard.qml
 singleton Shelf 1.0 Shelf.qml
 CommandBarWindow 1.0 CommandBarWindow.qml
 ScratchpadWindow 1.0 ScratchpadWindow.qml
+QuickPanelWindow 1.0 QuickPanelWindow.qml
+RadialWindow 1.0 RadialWindow.qml

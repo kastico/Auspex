@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+# Open windows (Hyprland) for the Quit apps Feature.
+#   windows list                       -> {"available", "windows": [{address, pid, class, title, active}]}
+#   windows quit <pid>                 -> {"ok", "error"}
+#   windows quit-all [--except <pid>]  -> {"ok", "closed"}
+# Auspex's own windows (the Quickshell process) are never listed or quit.
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+
+def hypr(*args):
+    try:
+        result = subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=2)
+        if result.returncode != 0:
+            return None
+        return result.stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def active_address():
+    raw = hypr("activewindow", "-j")
+    if raw:
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return str(data.get("address") or "")
+        except ValueError:
+            pass
+    return ""
+
+
+def list_windows():
+    raw = hypr("clients", "-j")
+    if not raw:
+        return {"available": False, "windows": []}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {"available": False, "windows": []}
+    if not isinstance(data, list):
+        return {"available": False, "windows": []}
+    active = active_address()
+    own = os.getppid()
+    out = []
+    for client in data:
+        if not isinstance(client, dict):
+            continue
+        try:
+            pid = int(client.get("pid") or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        if pid <= 0 or pid == own:
+            continue
+        klass = str(client.get("class") or "")
+        if klass in ("qs", "quickshell"):
+            continue
+        address = str(client.get("address") or "")
+        out.append({
+            "address": address,
+            "pid": pid,
+            "class": klass or "window",
+            "title": str(client.get("title") or "") or klass or "window",
+            "active": address == active,
+        })
+    return {"available": True, "windows": out}
+
+
+def quit_pid(pid):
+    if pid <= 1 or pid in (os.getpid(), os.getppid()):
+        return False, "refusing"
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return False, "no such process"
+    except PermissionError:
+        return False, "permission denied"
+    except OSError as error:
+        return False, str(error)
+    deadline = time.time() + 0.4
+    while time.time() < deadline:
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, PermissionError):
+            return True, ""
+        time.sleep(0.05)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        return False, "could not quit"
+    return True, ""
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+
+    if command == "list":
+        print(json.dumps(list_windows(), separators=(",", ":")))
+        return
+
+    if command == "quit" and len(args) >= 2:
+        try:
+            pid = int(args[1])
+        except ValueError:
+            raise SystemExit("windows: pid must be a number")
+        ok, error = quit_pid(pid)
+        print(json.dumps({"ok": ok, "error": error}))
+        return
+
+    if command == "quit-all":
+        except_pid = 0
+        if "--except" in args:
+            index = args.index("--except")
+            if index + 1 < len(args):
+                try:
+                    except_pid = int(args[index + 1])
+                except ValueError:
+                    except_pid = 0
+        pids = []
+        for item in list_windows()["windows"]:
+            pid = int(item.get("pid") or 0)
+            if pid > 0 and pid != except_pid and pid not in pids:
+                pids.append(pid)
+        closed = 0
+        for pid in pids:
+            ok, _error = quit_pid(pid)
+            if ok:
+                closed += 1
+        print(json.dumps({"ok": True, "closed": closed}))
+        return
+
+    raise SystemExit("usage: windows [list | quit <pid> | quit-all [--except <pid>]]")
+
+
+if __name__ == "__main__":
+    main()
