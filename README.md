@@ -36,9 +36,6 @@ Everything lives under `~/.config/auspex/`:
 - `~/.config/auspex/extensions/<id>/` - extensions (`manifest.json` +
   `BarWidget.qml`, optional `Panel.qml`).
 
-## Living with Numen
+## License
 
-Auspex never depends on Numen, and Numen never depends on Auspex. When Numen's
-tokens exist, Auspex may borrow its palette, fonts, bar height and widget
-directories read-only. Control it with `integration.numen` in tokens:
-`"auto"` (default), `"on"` or `"off"`.
+Auspex is free software, licensed under GPL-3.0-or-later. See `LICENSE`.
