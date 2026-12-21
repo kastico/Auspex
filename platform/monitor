@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+# System monitor snapshot as JSON.
+#   monitor [sections]  comma list of: cpu,gpu,memory,network,disk,power,devices,fans
+# Prints only the requested sections (all when omitted). CPU and network
+# rates keep their previous sample in $XDG_RUNTIME_DIR/auspex.
+
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+STATE_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "auspex")
+
+
+def read(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def read_float(path):
+    try:
+        return float(read(path).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def write_state(name, text):
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(os.path.join(STATE_DIR, name), "w", encoding="utf-8") as f:
+            f.write(text)
+    except OSError:
+        pass
+
+
+def cpu():
+    parts = read("/proc/stat").splitlines()
+    values = []
+    if parts:
+        try:
+            values = [int(value) for value in parts[0].split()[1:]]
+        except ValueError:
+            values = []
+    idle = (values[3] if len(values) > 3 else 0) + (values[4] if len(values) > 4 else 0)
+    total = sum(values)
+    percent = 0
+    prev = read(os.path.join(STATE_DIR, "monitor-cpu")).split()
+    if len(prev) == 2 and total > 0:
+        try:
+            prev_total, prev_idle = int(prev[0]), int(prev[1])
+            if 0 < prev_total < total:
+                delta = total - prev_total
+                idle_delta = max(0, idle - prev_idle)
+                percent = round((delta - idle_delta) * 100 / delta)
+        except ValueError:
+            pass
+    write_state("monitor-cpu", "%d %d" % (total, idle))
+
+    temp = None
+    for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        name = read(os.path.join(hw, "name")).strip()
+        if name not in ("k10temp", "zenpower", "coretemp", "cpu_thermal", "it87", "nct6775"):
+            continue
+        for sensor in sorted(glob.glob(os.path.join(hw, "temp*_input"))):
+            value = read_float(sensor)
+            if value is not None:
+                temp = round(value / 1000.0, 1) if value > 200 else round(value, 1)
+                break
+        if temp is not None:
+            break
+
+    try:
+        load = [round(x, 2) for x in os.getloadavg()]
+    except OSError:
+        load = [0, 0, 0]
+    return {"percent": percent, "cores": os.cpu_count() or 0, "temp": temp, "load": load}
+
+
+def memory():
+    info = {}
+    for line in read("/proc/meminfo").splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            try:
+                info[parts[0].rstrip(":")] = int(parts[1])
+            except ValueError:
+                pass
+    total = info.get("MemTotal", 0)
+    available = info.get("MemAvailable", 0)
+    used = max(0, total - available)
+    swap_total = info.get("SwapTotal", 0)
+    swap_free = info.get("SwapFree", 0)
+    pressure = None
+    lines = read("/proc/pressure/memory").splitlines()
+    if lines:
+        for token in lines[0].split():
+            if token.startswith("avg10="):
+                try:
+                    pressure = float(token.split("=", 1)[1])
+                except ValueError:
+                    pass
+    return {
+        "percent": round(used * 100 / total) if total else 0,
+        "usedMb": used // 1024,
+        "totalMb": total // 1024,
+        "swapPercent": round((swap_total - swap_free) * 100 / swap_total) if swap_total else 0,
+        "pressure": pressure,
+    }
+
+
+def gpu():
+    percent = None
+    used = None
+    total = None
+    temp = None
+    if shutil.which("nvidia-smi"):
+        try:
+            out = subprocess.run(
+                ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu",
+                 "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=2,
+            ).stdout.strip().splitlines()
+            if out:
+                fields = [part.strip() for part in out[0].split(",")]
+                percent = int(float(fields[0]))
+                used = int(float(fields[1]))
+                total = int(float(fields[2]))
+                temp = round(float(fields[3]), 1)
+        except (ValueError, IndexError, OSError, subprocess.SubprocessError):
+            pass
+    if percent is None:
+        for card in sorted(glob.glob("/sys/class/drm/card*/device")):
+            busy = read_float(os.path.join(card, "gpu_busy_percent"))
+            if busy is None:
+                continue
+            percent = round(busy)
+            used_bytes = read_float(os.path.join(card, "mem_info_vram_used"))
+            total_bytes = read_float(os.path.join(card, "mem_info_vram_total"))
+            if used_bytes is not None:
+                used = int(used_bytes / 1048576)
+            if total_bytes is not None:
+                total = int(total_bytes / 1048576)
+            for hw in sorted(glob.glob(os.path.join(card, "hwmon/hwmon*"))):
+                value = read_float(os.path.join(hw, "temp1_input"))
+                if value is not None:
+                    temp = round(value / 1000.0, 1)
+                    break
+            break
+    return {"percent": percent, "usedMb": used, "totalMb": total, "temp": temp}
+
+
+def network():
+    rx = 0
+    tx = 0
+    for line in read("/proc/net/dev").splitlines()[2:]:
+        if ":" not in line:
+            continue
+        name, rest = line.split(":", 1)
+        if name.strip() == "lo":
+            continue
+        cols = rest.split()
+        if len(cols) >= 9:
+            try:
+                rx += int(cols[0])
+                tx += int(cols[8])
+            except ValueError:
+                pass
+    now = time.time()
+    path = os.path.join(STATE_DIR, "monitor-net")
+    rx_bps = tx_bps = 0
+    prev = read(path).split()
+    if len(prev) == 3:
+        try:
+            prev_time, prev_rx, prev_tx = float(prev[0]), int(prev[1]), int(prev[2])
+            elapsed = now - prev_time
+            if 0 < elapsed < 60:
+                rx_bps = max(0, int((rx - prev_rx) / elapsed))
+                tx_bps = max(0, int((tx - prev_tx) / elapsed))
+        except (ValueError, ZeroDivisionError):
+            pass
+    write_state("monitor-net", "%.3f %d %d" % (now, rx, tx))
+
+    ip = ""
+    if shutil.which("ip"):
+        try:
+            out = subprocess.run(
+                ["ip", "-4", "addr", "show", "scope", "global"],
+                capture_output=True, text=True, timeout=2,
+            ).stdout
+            for line in out.splitlines():
+                text = line.strip()
+                if text.startswith("inet "):
+                    ip = text.split()[1].split("/")[0]
+                    break
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return {"rxBps": rx_bps, "txBps": tx_bps, "rxTotal": rx, "txTotal": tx, "ip": ip}
+
+
+def disk():
+    out = []
+    seen = set()
+    for mount in ("/", HOME):
+        try:
+            usage = shutil.disk_usage(mount)
+        except OSError:
+            continue
+        key = (usage.total, usage.used)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "mount": mount,
+            "usedGb": round(usage.used / 1073741824, 1),
+            "totalGb": round(usage.total / 1073741824, 1),
+            "percent": round(usage.used * 100 / usage.total) if usage.total else 0,
+        })
+    return out
+
+
+def power():
+    for entry in sorted(glob.glob("/sys/class/power_supply/*")):
+        if read(os.path.join(entry, "type")).strip() != "Battery":
+            continue
+        capacity = read_float(os.path.join(entry, "capacity"))
+        if capacity is None:
+            continue
+        status = read(os.path.join(entry, "status")).strip() or "unknown"
+        health = None
+        full = read_float(os.path.join(entry, "energy_full"))
+        design = read_float(os.path.join(entry, "energy_full_design"))
+        if full and design and design > 0:
+            health = round(full * 100 / design)
+        time_left = None
+        now = read_float(os.path.join(entry, "energy_now"))
+        rate = read_float(os.path.join(entry, "power_now"))
+        if now is not None and rate and rate > 0:
+            if status == "Discharging":
+                time_left = int(now / rate * 3600)
+            elif status == "Charging" and full:
+                time_left = int(max(0.0, full - now) / rate * 3600)
+        return {"present": True, "percent": round(capacity), "status": status,
+                "timeLeft": time_left, "health": health}
+    return {"present": False}
+
+
+def devices():
+    names = []
+    base = "/sys/bus/usb/devices"
+    try:
+        entries = sorted(os.listdir(base))
+    except OSError:
+        entries = []
+    for entry in entries:
+        if ":" in entry:
+            continue
+        path = os.path.join(base, entry)
+        if not os.path.exists(os.path.join(path, "idVendor")):
+            continue
+        product = read(os.path.join(path, "product")).strip()
+        vendor = read(os.path.join(path, "manufacturer")).strip()
+        names.append(product or vendor or entry)
+    return {"count": len(names), "names": names[:8]}
+
+
+def fans():
+    out = []
+    for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        name = read(os.path.join(hw, "name")).strip() or "fan"
+        for fan_in in sorted(glob.glob(os.path.join(hw, "fan*_input"))):
+            rpm = read_float(fan_in)
+            if rpm is None:
+                continue
+            label = read(fan_in.replace("_input", "_label")).strip() or name
+            out.append({"name": label, "rpm": int(rpm)})
+    return out
+
+
+SECTIONS = {
+    "cpu": cpu,
+    "gpu": gpu,
+    "memory": memory,
+    "network": network,
+    "disk": disk,
+    "power": power,
+    "devices": devices,
+    "fans": fans,
+}
+
+
+def main():
+    wanted = [part.strip() for part in sys.argv[1].split(",")] if len(sys.argv) > 1 else list(SECTIONS)
+    out = {}
+    for name in wanted:
+        collect = SECTIONS.get(name)
+        if collect is None:
+            continue
+        try:
+            out[name] = collect()
+        except Exception:
+            out[name] = None
+    print(json.dumps(out, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

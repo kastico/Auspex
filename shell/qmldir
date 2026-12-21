@@ -18,3 +18,4 @@ singleton Timers 1.0 Timers.qml
 singleton Companion 1.0 Companion.qml
 Mascot 1.0 Mascot.qml
 singleton AudioLevel 1.0 AudioLevel.qml
+singleton Watch 1.0 Watch.qml

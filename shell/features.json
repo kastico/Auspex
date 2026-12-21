@@ -14,6 +14,11 @@
       "id": "tools",
       "title": "Tools",
       "glyph": "▦"
+    },
+    {
+      "id": "monitor",
+      "title": "Monitor",
+      "glyph": "󰍛"
     }
   ],
   "presets": [
@@ -160,6 +165,15 @@
       "default": true
     },
     {
+      "id": "notchWatch",
+      "title": "Watch",
+      "group": "island",
+      "glyph": "◉",
+      "chip": "Watches a screen region",
+      "summary": "Turn a screen region into a live activity with an alert when it changes.",
+      "default": true
+    },
+    {
       "id": "keepAwake",
       "title": "Keep awake",
       "group": "display",
@@ -193,6 +207,78 @@
       "glyph": "󰹑",
       "chip": "Compositor capture",
       "summary": "Capture the screen, a region or a window.",
+      "default": true
+    },
+    {
+      "id": "monitorCPU",
+      "title": "CPU",
+      "group": "monitor",
+      "glyph": "󰍛",
+      "chip": "Usage and temperature",
+      "summary": "Processor usage, load average and package temperature.",
+      "default": true
+    },
+    {
+      "id": "monitorGPU",
+      "title": "GPU",
+      "group": "monitor",
+      "glyph": "◈",
+      "chip": "Usage and temperature",
+      "summary": "Graphics usage, VRAM and temperature when sensors exist.",
+      "default": true
+    },
+    {
+      "id": "monitorMemory",
+      "title": "Memory",
+      "group": "monitor",
+      "glyph": "▤",
+      "chip": "RAM, swap and pressure",
+      "summary": "Memory use, swap and pressure stall information.",
+      "default": true
+    },
+    {
+      "id": "monitorNetwork",
+      "title": "Network",
+      "group": "monitor",
+      "glyph": "󰖟",
+      "chip": "Traffic and address",
+      "summary": "Live transfer rates, session totals and local IP address.",
+      "default": true
+    },
+    {
+      "id": "monitorDisk",
+      "title": "Disk",
+      "group": "monitor",
+      "glyph": "▥",
+      "chip": "Space per mount",
+      "summary": "Used and total space for your root and home filesystems.",
+      "default": true
+    },
+    {
+      "id": "monitorPower",
+      "title": "Power",
+      "group": "monitor",
+      "glyph": "󰁹",
+      "chip": "Battery and health",
+      "summary": "Battery charge, charging state, time left and health.",
+      "default": true
+    },
+    {
+      "id": "connectedDevices",
+      "title": "Devices",
+      "group": "monitor",
+      "glyph": "▣",
+      "chip": "USB peripherals",
+      "summary": "Count and names of connected USB devices.",
+      "default": true
+    },
+    {
+      "id": "fanControl",
+      "title": "Fans",
+      "group": "monitor",
+      "glyph": "≡",
+      "chip": "Fan speeds",
+      "summary": "Fan speeds reported by hardware sensor monitors.",
       "default": true
     }
   ]

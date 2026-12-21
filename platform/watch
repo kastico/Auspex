@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# Watch a screen region as a live activity.
+#   watch get | pick | clear | set <geometry> | match <text> | check
+# State in ~/.config/auspex/watch.json: {"geometry": "x,y wxh", "match": "",
+# "hash": ""}. `check` captures the region with grim and reports whether it
+# changed; when tesseract is installed and a match string is set, it reports
+# whether the region's text contains it.
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "watch.json")
+
+
+def read_state():
+    try:
+        with open(STATE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                return {
+                    "geometry": str(data.get("geometry") or ""),
+                    "match": str(data.get("match") or ""),
+                    "hash": str(data.get("hash") or ""),
+                }
+    except (OSError, ValueError):
+        pass
+    return {"geometry": "", "match": "", "hash": ""}
+
+
+def write_state(state):
+    directory = os.path.dirname(STATE)
+    os.makedirs(directory, exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"geometry": state["geometry"], "match": state["match"], "hash": state["hash"]}, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, STATE)
+
+
+def public(state):
+    return {
+        "geometry": state["geometry"],
+        "match": state["match"],
+        "available": shutil.which("grim") is not None,
+        "ocr": shutil.which("tesseract") is not None,
+    }
+
+
+def capture(geometry):
+    try:
+        result = subprocess.run(["grim", "-g", geometry, "-"], capture_output=True, timeout=4)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0 or not result.stdout:
+        return None
+    return result.stdout
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "get"
+    state = read_state()
+
+    if command == "get":
+        print(json.dumps(public(state)))
+        return
+
+    if command == "clear":
+        state["geometry"] = ""
+        state["hash"] = ""
+        write_state(state)
+        print(json.dumps(public(state)))
+        return
+
+    if command == "set" and len(args) >= 2:
+        state["geometry"] = args[1].strip()
+        state["hash"] = ""
+        write_state(state)
+        print(json.dumps(public(state)))
+        return
+
+    if command == "match":
+        state["match"] = " ".join(args[1:]).strip() if len(args) >= 2 else ""
+        write_state(state)
+        print(json.dumps(public(state)))
+        return
+
+    if command == "pick":
+        info = public(state)
+        if not shutil.which("slurp"):
+            info["error"] = "slurp missing"
+            print(json.dumps(info))
+            return
+        try:
+            result = subprocess.run(["slurp"], capture_output=True, text=True, timeout=60)
+            geometry = result.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            geometry = ""
+        if geometry:
+            state["geometry"] = geometry
+            state["hash"] = ""
+            write_state(state)
+        print(json.dumps(public(state)))
+        return
+
+    if command == "check":
+        info = public(state)
+        if state["geometry"] == "" or not info["available"]:
+            print(json.dumps({"changed": False, "matched": False, "text": "", **info}))
+            return
+        data = capture(state["geometry"])
+        if data is None:
+            print(json.dumps({"changed": False, "matched": False, "text": "", "error": "capture failed", **info}))
+            return
+        digest = hashlib.sha1(data).hexdigest()
+        changed = state["hash"] != "" and digest != state["hash"]
+        state["hash"] = digest
+        write_state(state)
+        text = ""
+        matched = False
+        if state["match"] != "" and info["ocr"]:
+            with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
+                tmp.write(data)
+                tmp.flush()
+                try:
+                    out = subprocess.run(
+                        ["tesseract", tmp.name, "stdout", "--psm", "6"],
+                        capture_output=True, text=True, timeout=8,
+                    ).stdout
+                    text = " ".join(out.split())
+                except (OSError, subprocess.SubprocessError):
+                    text = ""
+            matched = state["match"].lower() in text.lower()
+        print(json.dumps({"changed": changed, "matched": matched, "text": text[:200], **info}))
+        return
+
+    raise SystemExit("usage: watch [get | pick | clear | set <geometry> | match <text> | check]")
+
+
+if __name__ == "__main__":
+    main()

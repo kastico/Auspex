@@ -97,6 +97,13 @@ Item {
     if (Features.isInstalled("keepAwake")) utilities.push({ id: "caffeine", title: "Caffeine", glyph: "☕", page: "caffeine" })
     if (Features.isInstalled("nightLight")) utilities.push({ id: "nightlight", title: "Night light", glyph: "☾", page: "nightlight" })
     if (Features.isInstalled("brightness")) utilities.push({ id: "monitors", title: "Monitors", glyph: "󰍹", ext: "Display" })
+    if (Features.isInstalled("notchWatch")) utilities.push({ id: "watch", title: "Watch", glyph: "◉", page: "watch" })
+    var monitorIds = ["monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower", "connectedDevices", "fanControl"]
+    var hasMonitor = false
+    for (var mi = 0; mi < monitorIds.length; mi++) {
+      if (Features.isInstalled(monitorIds[mi])) hasMonitor = true
+    }
+    if (hasMonitor) utilities.push({ id: "monitor", title: "Monitor", glyph: "󰍛", page: "monitor" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -131,6 +138,8 @@ Item {
     case "calendar": return "Calendar"
     case "queue": return "Up next"
     case "accessories": return "Accessories"
+    case "watch": return "Watch"
+    case "monitor": return "Monitor"
     case "tools": return "Tools"
     case "capture": return "Screenshot"
     case "caffeine": return "Caffeine"
@@ -182,6 +191,8 @@ Item {
     case "calendar": return calendarLoader.item ? calendarLoader.item.contentHeight : 0
     case "queue": return queueLoader.item ? queueLoader.item.contentHeight : 0
     case "accessories": return accessoriesLoader.item ? accessoriesLoader.item.contentHeight : 0
+    case "watch": return watchLoader.item ? watchLoader.item.contentHeight : 0
+    case "monitor": return monitorLoader.item ? monitorLoader.item.contentHeight : 0
     case "capture": return captureLoader.item ? captureLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
@@ -215,22 +226,26 @@ Item {
   readonly property string timerText: Timers.display
   readonly property real timerWidth: root.showTimer ? Math.ceil(timerMetrics.advanceWidth) + 2 : 0
   readonly property bool showMascot: Features.isInstalled("notchMascot") && !root.titleMode
+  readonly property bool watchAlert: Features.isInstalled("notchWatch") && Watch.geometry !== "" && (Watch.changed || Watch.matched)
+  readonly property real watchWidth: root.watchAlert ? 10 : 0
   readonly property real rightContentWidth: {
     var content = 0
     if (root.hasBadges) content += root.badgesWidth
     if (root.showMusic) content += (content > 0 ? 5 : 0) + 10
     if (root.showTimer) content += (content > 0 ? 5 : 0) + root.timerWidth
+    if (root.watchAlert) content += (content > 0 ? 5 : 0) + root.watchWidth
     return content
   }
   readonly property bool titleMode: root.showMusic && root.musicStyle === "title"
   readonly property real leftWingWidth: (root.showMusic || root.showMascot) && !root.titleMode ? 34 : 0
-  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer) ? 9 + root.rightContentWidth + 3 : 0
+  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert) ? 9 + root.rightContentWidth + 3 : 0
   readonly property real titleMaxWidth: Config.value(root.cfg, "titleWidth", 180)
   readonly property real titleTextWidth: Math.max(24, Math.min(Math.ceil(titleMetrics.advanceWidth), root.titleMaxWidth))
   readonly property real titleClockWidth: Math.max(28, Math.ceil(titleClock.implicitWidth))
   readonly property real titleContentWidth: 10 + 5 + root.titleTextWidth + 5 + root.titleClockWidth
     + (root.hasBadges ? 5 + root.badgesWidth : 0)
-    + (root.showTimer ? 5 + root.timerWidth : 0) + 5 + 10
+    + (root.showTimer ? 5 + root.timerWidth : 0)
+    + (root.watchAlert ? 5 + root.watchWidth : 0) + 5 + 10
   readonly property real compactTarget: root.titleMode
     ? 28 + root.titleContentWidth
     : root.leftWingWidth + root.clockZone + root.rightWingWidth
@@ -780,7 +795,7 @@ Item {
             clip: true
 
             Row {
-              visible: root.hasBadges || root.showMusic || root.showTimer
+              visible: root.hasBadges || root.showMusic || root.showTimer || root.watchAlert
               anchors.right: parent.right
               anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
@@ -790,6 +805,15 @@ Item {
                 visible: root.showTimer
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.timerText
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
+
+              Text {
+                visible: root.watchAlert
+                anchors.verticalCenter: parent.verticalCenter
+                text: "◉"
                 color: Config.color("accent", "#f04a32")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 10
@@ -928,6 +952,15 @@ Item {
             visible: root.showTimer
             anchors.verticalCenter: parent.verticalCenter
             text: root.timerText
+            color: Config.color("accent", "#f04a32")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 10
+          }
+
+          Text {
+            visible: root.watchAlert
+            anchors.verticalCenter: parent.verticalCenter
+            text: "◉"
             color: Config.color("accent", "#f04a32")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 10
@@ -1291,6 +1324,27 @@ Item {
             sourceComponent: accessoriesComponent
           }
 
+          // ----- Watch -----
+          Loader {
+            id: watchLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchWatch")
+            visible: active && root.extension === "" && root.page === "watch"
+            sourceComponent: watchComponent
+          }
+
+          // ----- Monitor -----
+          Loader {
+            id: monitorLoader
+            anchors.fill: parent
+            active: Features.isInstalled("monitorCPU") || Features.isInstalled("monitorGPU")
+              || Features.isInstalled("monitorMemory") || Features.isInstalled("monitorNetwork")
+              || Features.isInstalled("monitorDisk") || Features.isInstalled("monitorPower")
+              || Features.isInstalled("connectedDevices") || Features.isInstalled("fanControl")
+            visible: active && root.extension === "" && root.page === "monitor"
+            sourceComponent: monitorComponent
+          }
+
           // ----- Tools: live widgets hosted by the Island -----
           ToolsPage {
             id: toolsPage
@@ -1420,6 +1474,20 @@ Item {
           Component {
             id: accessoriesComponent
             AccessoriesPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: watchComponent
+            WatchPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: monitorComponent
+            MonitorPage {
               anchors.fill: parent
             }
           }
