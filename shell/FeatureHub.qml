@@ -15,6 +15,7 @@ Item {
   property string query: ""
   property var caps: []
   property var capFeatures: []
+  property var featureMissing: ({})
   property var shortcuts: []
   property bool shortcutHyprland: false
   property bool shortcutAutostart: false
@@ -130,9 +131,14 @@ Item {
     else if (hub.tab === "shortcuts") hub.refreshShortcuts()
   }
 
+  function missingFor(id) {
+    var list = hub.featureMissing[String(id)]
+    return Array.isArray(list) ? list : []
+  }
+
   Component.onCompleted: {
-    if (hub.tab === "access") hub.refreshAccess()
-    else if (hub.tab === "shortcuts") hub.refreshShortcuts()
+    hub.refreshAccess()
+    if (hub.tab === "shortcuts") hub.refreshShortcuts()
   }
 
   property Process accessProc: Process {
@@ -143,6 +149,12 @@ Item {
           var data = JSON.parse(text)
           hub.caps = Array.isArray(data.capabilities) ? data.capabilities : []
           hub.capFeatures = Array.isArray(data.features) ? data.features : []
+          var map = {}
+          var list = Array.isArray(data.allFeatures) ? data.allFeatures : []
+          for (var i = 0; i < list.length; i++) {
+            if (Array.isArray(list[i].missing) && list[i].missing.length) map[String(list[i].id)] = list[i].missing
+          }
+          hub.featureMissing = map
         } catch (e) {}
       }
     }
@@ -666,7 +678,7 @@ Item {
                     return Features.isInstalled(featureRow.modelData.id)
                   }
                   width: groupCol.width
-                  height: 66
+                  height: 66 + (hub.missingFor(featureRow.modelData.id).length > 0 ? 14 : 0)
 
                   HoverHandler { id: rowHover }
 
@@ -758,6 +770,16 @@ Item {
                       color: Config.color("muted", "#8b918f")
                       font.family: Config.value(Config.font, "family", "monospace")
                       font.pixelSize: 10
+                    }
+
+                    Text {
+                      width: parent.width
+                      visible: hub.missingFor(featureRow.modelData.id).length > 0
+                      elide: Text.ElideRight
+                      text: "needs: " + hub.missingFor(featureRow.modelData.id).join(" · ")
+                      color: Config.color("accent", "#f04a32")
+                      font.family: Config.value(Config.font, "family", "monospace")
+                      font.pixelSize: 9
                     }
                   }
 

@@ -57,6 +57,8 @@ class AccessTest(unittest.TestCase):
         self.assertIn("screenOCR", needed)
         self.assertIn("ocr-text", [cap["id"] for cap in needed["screenOCR"]["capabilities"]])
         self.assertIn("ocr-text", data["missing"])
+        missing_by_feature = {item["id"]: item["missing"] for item in data["allFeatures"]}
+        self.assertIn("Text OCR", missing_by_feature["screenOCR"])
 
 
 class ShortcutsTest(unittest.TestCase):

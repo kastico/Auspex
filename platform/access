@@ -210,10 +210,27 @@ def build_report():
                 missing_set.add(cid)
         features.append({"id": fid, "title": str(item.get("title") or fid), "capabilities": entries})
 
+    all_features = []
+    for item in catalog.get("features", []):
+        if not isinstance(item, dict):
+            continue
+        fid = str(item.get("id") or "")
+        needed = FEATURE_CAPS.get(fid)
+        if not needed:
+            continue
+        missing_titles = []
+        for cid in needed:
+            cap = by_cap.get(cid)
+            if cap is not None and not cap["available"]:
+                missing_titles.append(cap["title"])
+        all_features.append({"id": fid, "title": str(item.get("title") or fid),
+                             "missing": missing_titles})
+
     return {
         "distro": d,
         "capabilities": caps,
         "features": features,
+        "allFeatures": all_features,
         "missing": sorted(missing_set),
     }
 

@@ -116,6 +116,15 @@ FloatingWindow {
     if (Features.isInstalled("cleaningMode") && matches("cleaning mode")) {
       add({ kind: "command", id: "cleaning", title: "Cleaning mode", detail: "lock keyboard and screen" })
     }
+    if (Features.isInstalled("scratchpad") && matches("scratchpad")) {
+      add({ kind: "command", id: "scratchpad", title: "Scratchpad", detail: "quick notes window" })
+    }
+    if (Features.isInstalled("quickLauncher") && matches("quick launcher")) {
+      add({ kind: "command", id: "quick", title: "Quick launcher", detail: "floating palette" })
+    }
+    if (Features.isInstalled("radialMenu") && matches("radial menu")) {
+      add({ kind: "command", id: "radial", title: "Radial menu", detail: "wheel around the pointer" })
+    }
     if (Features.isInstalled("switcher") && Config.hyprland && matches("switch windows")) {
       add({ kind: "command", id: "switcher", title: "Switch windows", detail: "searchable window list" })
     }
@@ -128,6 +137,19 @@ FloatingWindow {
       if (!window.pageAvailable(page)) continue
       if (!matches(page.title) && !matches("page " + page.id)) continue
       add({ kind: "command", id: "page:" + page.id, title: page.title, detail: "island page" })
+    }
+
+    if (q.length >= 2 && Features.isInstalled("clipboardHistory")) {
+      var entries = Clipboard.entries || []
+      var found = 0
+      for (var ci = 0; ci < entries.length && found < 3; ci++) {
+        var text = String(entries[ci].text || "")
+        if (text.toLowerCase().indexOf(q) >= 0) {
+          add({ kind: "clipboard", id: "clip:" + String(entries[ci].id),
+                title: text.replace(/\n/g, " ").slice(0, 80), detail: "clipboard", value: text })
+          found += 1
+        }
+      }
     }
 
     var apps = DesktopEntries.applications && DesktopEntries.applications.values
@@ -146,6 +168,11 @@ FloatingWindow {
 
   function runResult(item) {
     if (!item) return
+    if (item.kind === "clipboard") {
+      window.closeWindow()
+      Quickshell.clipboardText = String(item.value || "")
+      return
+    }
     if (item.kind === "app") {
       window.closeWindow()
       var command = Config.cleanCommand(item.command || [])
@@ -158,6 +185,9 @@ FloatingWindow {
       Quickshell.clipboardText = String(item.value || "")
       return
     }
+    if (item.id === "scratchpad") { Config.ipc("auspex", "scratchpad"); return }
+    if (item.id === "quick") { Config.ipc("auspex", "quick"); return }
+    if (item.id === "radial") { Config.ipc("auspex", "radial"); return }
     if (item.id === "hub") Config.ipc("auspex", "settings")
     else if (item.id === "island") Config.ipc("auspex", "toggle")
     else if (item.id === "cleaning") Config.ipc("auspex", "cleaning")

@@ -27,7 +27,8 @@ import time
 HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 USER_DIR = os.path.join(CONFIG_DIR, "auspex")
-STATE = os.path.join(USER_DIR, "input.json")
+CONFIG_FILE = os.path.join(USER_DIR, "input.json")
+STATE = os.path.join(USER_DIR, "input-state.json")
 SNIPPETS = os.path.join(USER_DIR, "snippets.json")
 FEATURES_USER = os.path.join(USER_DIR, "features.json")
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
@@ -122,7 +123,7 @@ def feature_installed(feature_id, defaults=None):
 
 
 def load_config():
-    return read_json(os.path.join(USER_DIR, "input.json"), {})
+    return read_json(CONFIG_FILE, {})
 
 
 def load_snippets():
@@ -229,7 +230,7 @@ class InputEngine:
         if (self.enabled("keyboardDebounce") and value == 1 and code not in GENERIC_MODIFIERS):
             last = self.last_key_press.get(code)
             self.last_key_press[code] = now
-            if last is not None and now - last < 0.030:
+            if last is not None and now - last < float(self.config.get("keyboardDebounceMs", 30)) / 1000.0:
                 self.suppressed_keys.add(code)
                 return []
         if code in self.suppressed_keys:
@@ -319,7 +320,7 @@ class InputEngine:
         if self.enabled("mouseClickDebounce") and code in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE) and value == 1:
             last = self.last_click.get(code)
             self.last_click[code] = now
-            if last is not None and now - last < 0.045:
+            if last is not None and now - last < float(self.config.get("mouseClickDebounceMs", 45)) / 1000.0:
                 self.suppressed_clicks.add(code)
                 return []
         if code in self.suppressed_clicks:
@@ -449,6 +450,14 @@ def eval_config(input_table):
 
 def sync_compositor():
     state = read_json(STATE, {})
+    if not state:
+        legacy = read_json(CONFIG_FILE, {})
+        if isinstance(legacy.get("original"), dict) or isinstance(legacy.get("changed"), dict):
+            state = {"original": legacy.get("original") or {}, "changed": legacy.get("changed") or {}}
+            legacy.pop("original", None)
+            legacy.pop("changed", None)
+            write_json(STATE, state)
+            write_json(CONFIG_FILE, legacy)
     original = state.get("original") if isinstance(state.get("original"), dict) else {}
     changed = state.get("changed") if isinstance(state.get("changed"), dict) else {}
     defaults = read_json(FEATURES_CATALOG, {})
@@ -624,6 +633,33 @@ def watch():
     if not features:
         return
     engine = InputEngine(features, load_snippets(), load_config())
+    mtimes = {path: 0.0 for path in (SNIPPETS, CONFIG_FILE, FEATURES_USER, FEATURES_CATALOG)}
+    last_mtime_check = 0.0
+
+    def mtime(path):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            return 0.0
+
+    def reload_if_changed(now):
+        nonlocal last_mtime_check
+        if now - last_mtime_check < 1.0:
+            return
+        last_mtime_check = now
+        changed = False
+        for path in mtimes:
+            current = mtime(path)
+            if current != mtimes[path]:
+                mtimes[path] = current
+                changed = True
+        if not changed:
+            return
+        defaults = read_json(FEATURES_CATALOG, {})
+        engine.features = {name for name in HELPER_FEATURES if feature_installed(name, defaults)}
+        engine.snippets = load_snippets()
+        engine.config = load_config()
+
     uinput_fd = create_uinput()
     opened = {}
     running = [True]
@@ -657,6 +693,7 @@ def watch():
             except (OSError, ValueError):
                 break
             now = time.monotonic()
+            reload_if_changed(now)
             for fd in ready:
                 kind = opened.get(fd)
                 try:
@@ -796,10 +833,49 @@ def main():
     if command == "watch":
         watch()
         return
+    if command == "config":
+        if len(sys.argv) > 2 and sys.argv[2] == "get":
+            print(json.dumps(load_config()))
+            return
+        if len(sys.argv) > 4 and sys.argv[2] == "set":
+            key = sys.argv[3]
+            value = " ".join(sys.argv[4:]).strip()
+            config = load_config()
+            if key == "scrollSpeed":
+                try:
+                    number = float(value)
+                except ValueError:
+                    raise SystemExit("input: scrollSpeed needs a number")
+                config[key] = max(0.25, min(4.0, number))
+            elif key in ("superKey", "scrollHorizontalKey"):
+                name = value.upper()
+                if name not in KEY_NAMES:
+                    raise SystemExit("input: unknown key %r" % value)
+                config[key] = name
+            elif key in ("keyboardDebounceMs", "mouseClickDebounceMs"):
+                try:
+                    number = int(float(value))
+                except ValueError:
+                    raise SystemExit("input: %s needs a number" % key)
+                config[key] = max(5, min(200, number))
+            elif key == "mouseButtonShortcuts":
+                try:
+                    parsed = json.loads(value)
+                except ValueError:
+                    raise SystemExit("input: mouseButtonShortcuts needs JSON")
+                if not isinstance(parsed, dict):
+                    raise SystemExit("input: mouseButtonShortcuts needs a JSON object")
+                config[key] = {str(k): str(v) for k, v in parsed.items()}
+            else:
+                raise SystemExit("input: unknown setting %r" % key)
+            write_json(CONFIG_FILE, config)
+            print(json.dumps(config))
+            return
+        raise SystemExit("usage: input config [get | set <key> <value>]")
     if command == "selftest":
         selftest()
         return
-    raise SystemExit("usage: input [status | sync | watch | selftest]")
+    raise SystemExit("usage: input [status | sync | watch | selftest | config get|set]")
 
 
 if __name__ == "__main__":
