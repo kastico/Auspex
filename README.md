@@ -1,8 +1,9 @@
 # Auspex
 
-A dynamic island for Linux desktops: a compact pill at the top edge that
-morphs into a panel for agents, music and tools. Built with Quickshell and
-Qt Quick/QML. It runs on its own - no bar required.
+A dynamic island and desktop utility suite for Linux: a pill at the top edge
+that morphs into a panel for music, agents, timers, monitor cards, capture and
+quick tools, plus a Feature hub with 73 installable Features. Built with
+Quickshell and Qt Quick/QML. Runs on its own - no desktop shell required.
 
 Named for the Roman diviner who read signs from the sky: the thing at the top
 that shows you what is happening.
@@ -14,30 +15,59 @@ that shows you what is happening.
 auspex                # or: qs -p ./shell
 ```
 
-Requires Quickshell and a Wayland compositor with layer-shell (Hyprland, sway,
-KDE, ...). Music needs an MPRIS player; agent badges read local pi/opencode
-session files.
+Needs Quickshell. Hyprland gives full parity (windows, layout, switcher,
+compositor input settings); other layer-shell Wayland compositors get the
+island, panels and all system features. X11/GNOME fallback is not built yet.
 
 ## Using it
 
-- Hover the pill to expand it, click to pin, `Esc` or moving away to close.
-- The gallery opens pages: AI agents, now playing, tools, settings, screenshot,
-  caffeine, night light, monitors and any installed extension.
-- IPC: `auspex ipc call auspex toggle|open|close|extension <id>|settings`.
-- `auspex ipc call auspex settings` opens the Feature hub window, where
-  Features are installed and uninstalled.
+- Hover the pill to expand, click to pin, `Esc` or moving away to close.
+- The gallery opens pages: agents, now playing, timer, notifications,
+  downloads, companion, calendar, queue, accessories, watch, monitor, sound,
+  clipboard, shelf, toggles, apps, media, capture, plus tool windows
+  (switcher, command bar, quick launcher, radial menu, scratchpad).
+- `auspex ipc call auspex <method>`: `toggle`, `open`, `close`, `settings`,
+  `command`, `quick`, `radial`, `scratchpad`, `cleaning`, `switcher`,
+  `maximize`, `page <id>`, `extension <id>`.
+- The settings window has three tabs: **Features** (install/uninstall, presets),
+  **Access** (system capabilities and fixes), **Shortcuts** (bindings and
+  autostart).
 
 ## Configure
 
 Everything lives under `~/.config/auspex/`:
 
-- `tokens.json` - any subset of `shell/tokens.json` (palette,
-  fonts, island size, timing, enabled widgets).
-- `features.json` - which Features are installed (managed by the hub via
-  `platform/features`).
-- `~/.config/auspex/widgets/*.qml` - bar widgets to host in the island.
-- `~/.config/auspex/extensions/<id>/` - extensions (`manifest.json` +
-  `BarWidget.qml`, optional `Panel.qml`).
+- `tokens.json` - overrides for `shell/tokens.json` (palette, fonts, island
+  size, timing, island widgets).
+- `features.json` - which Features are installed (managed by the hub).
+- `hyprland-binds.lua` - generated shortcuts; add
+  `dofile(os.getenv("HOME") .. "/.config/auspex/hyprland-binds.lua")` to
+  `hyprland.lua` to persist them across config reloads.
+- `snippets.json` (text snippet triggers), `input.json` (mouse button combos,
+  thresholds), `autoquit.json`, `layout.json`, `scratchpad.md`, `audio.json`,
+  `shelf.json`, `clipboard.json`, `watch.json`, `wallpaper.json`.
+
+Extensions: `~/.config/auspex/widgets/*.qml` and
+`~/.config/auspex/extensions/<id>/` (`manifest.json` + `BarWidget.qml`,
+optional `Panel.qml`).
+
+## Input features
+
+The Input group is off by default so nothing changes until you install it.
+Four Features apply through the compositor (focus follows mouse, disable mouse
+acceleration, scroll speed, Super key). The other twelve (scroll tricks, mouse
+buttons, three-finger middle click, debouncing, snippets, quit protection)
+need the `auspex-input` helper, which requires read access to
+`/dev/input/event*` and write access to `/dev/uinput`:
+
+```sh
+sudo usermod -aG input "$USER"
+# udev rule, e.g. /etc/udev/rules.d/60-auspex-input.rules:
+# KERNEL=="uinput", TAG+="uaccess"
+```
+
+Then log out and back in. The Access tab in the hub shows exactly what is
+missing and how to fix it.
 
 ## License
 

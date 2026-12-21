@@ -15,9 +15,9 @@ AUDIO = ROOT / "platform" / "audio"
 FAKE_PACTL = """#!/bin/sh
 echo "$@" >> "$FAKE_PACTL_LOG"
 case "$*" in
-  *"--format=json list sinks"*) echo '[{"index":56,"name":"speaker","description":"Speakers","mute":false,"volume":{"front-left":{"value_percent":"50%"}}}]' ;;
+  *"--format=json list sinks"*) echo '[{"index":56,"name":"speaker","description":"Speakers","mute":false,"volume":{"front-left":{"value_percent":"50%"}}},{"index":57,"name":"speaker2","description":"Speakers 2","mute":false,"volume":{"front-left":{"value_percent":"100%"}}}]' ;;
   *"--format=json list sources"*) echo '[{"index":60,"name":"mic","description":"Mic","mute":false,"volume":{"mono":{"value_percent":"80%"}}},{"index":61,"name":"spk.monitor","description":"Monitor","mute":false,"volume":{"mono":{"value_percent":"100%"}}}]' ;;
-  *"--format=json list sink-inputs"*) echo '[]' ;;
+  *"--format=json list sink-inputs"*) echo '[{"index":340,"sink":56,"mute":false,"volume":{"front-left":{"value_percent":"100%"}},"properties":{"application.name":"music","media.name":"song"}}]' ;;
   *"get-default-sink"*) echo speaker ;;
   *"get-default-source"*) echo mic ;;
   *) exit 0 ;;
@@ -74,6 +74,11 @@ class AudioTest(unittest.TestCase):
         self.assertFalse(unmuted["micMuted"])
         self.assertIn("set-source-mute 60 0", self.calls())
         self.assertIn("set-source-volume 60 80%", self.calls())
+
+    def test_stream_sink_next_moves_stream_to_next_output(self):
+        data = self.audio("stream", "340", "sink", "next")
+        self.assertIn("move-sink-input 340 speaker2", self.calls())
+        self.assertEqual(data["streams"][0]["app"], "music")
 
     def test_prefer_and_pin_toggle_in_state_file(self):
         self.assertEqual(self.audio("prefer", "speaker")["priority"], ["speaker"])

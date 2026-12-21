@@ -105,5 +105,6 @@ ShellRoot {
     AutoQuit.ensure()
     Input.sync()
     Tray.check()
+    MonitorAlerts.ensure()
   }
 }

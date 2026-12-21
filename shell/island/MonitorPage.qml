@@ -24,6 +24,7 @@ Item {
     + (page.showMemory ? 1 : 0) + (page.showNetwork ? 1 : 0) + (page.showDisk ? 1 : 0)
     + (page.showPower ? 1 : 0) + (page.showDevices ? 1 : 0) + (page.showFans ? 1 : 0)
   readonly property int totalHeight: page.cardCount * 58 + Math.max(0, page.cardCount - 1) * 6
+    + (MonitorAlerts.alerts.length > 0 ? 18 : 0)
   readonly property int contentHeight: Math.min(342, Math.max(58, page.totalHeight))
 
   implicitHeight: page.contentHeight
@@ -225,6 +226,17 @@ Item {
       id: cards
       width: parent.width
       spacing: 6
+
+      Text {
+        visible: MonitorAlerts.alerts.length > 0
+        width: parent.width
+        elide: Text.ElideRight
+        text: "alert: " + MonitorAlerts.alerts.map(function(item) { return item.text }).join(" · ")
+        color: Config.color("accent", "#f04a32")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 9
+        font.bold: true
+      }
 
       Repeater {
         model: page.rows

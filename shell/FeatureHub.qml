@@ -119,6 +119,12 @@ Item {
     shortcutsProc.running = true
   }
 
+  function applyShortcuts() {
+    if (shortcutsProc.running) return
+    shortcutsProc.command = [Config.platformDir + "/shortcuts", "apply"]
+    shortcutsProc.running = true
+  }
+
   onTabChanged: {
     if (hub.tab === "access") hub.refreshAccess()
     else if (hub.tab === "shortcuts") hub.refreshShortcuts()
@@ -998,6 +1004,11 @@ Item {
             label: hub.shortcutAutostart ? "autostart on" : "autostart off"
             selected: hub.shortcutAutostart
             onClicked: hub.toggleAutostart()
+          }
+
+          HubButton {
+            label: "apply"
+            onClicked: hub.applyShortcuts()
           }
 
           HubButton {

@@ -2,7 +2,7 @@
 # PipeWire/pulse audio state and controls through pactl, plus the Sound
 # Features' small state file (~/.config/auspex/audio.json).
 #   audio state
-#   audio stream <index> volume <pct> | mute <on|off|toggle>
+#   audio stream <index> volume <pct> | mute <on|off|toggle> | sink next
 #   audio sink <index> volume <pct> | mute <on|off|toggle>
 #   audio source <index> volume <pct> | mute <on|off|toggle>
 #   audio default-sink <index>
@@ -208,6 +208,16 @@ def main():
         elif field == "mute":
             target = parse_onoff(value, muted)
             run(prefix + "-mute", str(index), "1" if target else "0")
+        elif field == "sink" and command == "stream":
+            list_sinks = sinks()
+            if len(list_sinks) >= 2:
+                current = item.get("sink") if isinstance(item, dict) else None
+                position = None
+                for position_index, sink in enumerate(list_sinks):
+                    if current is not None and str(sink["index"]) == str(current):
+                        position = position_index
+                nxt = list_sinks[((position if position is not None else 0) + 1) % len(list_sinks)]
+                run("move-sink-input", str(index), nxt["name"])
         else:
             raise SystemExit("audio: unknown field %r" % field)
         print_state()

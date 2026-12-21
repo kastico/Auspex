@@ -44,6 +44,8 @@ Item {
   property int nightLightTemperature: 4000
   property bool nightLightAvailable: true
   property string captureAction: ""
+  property bool notifFlash: false
+  property int lastNotifCount: 0
 
   readonly property bool home: root.page === "home" && root.extension === ""
 
@@ -301,6 +303,9 @@ Item {
   readonly property real watchWidth: root.watchAlert ? 10 : 0
   readonly property bool micMuted: Features.isInstalled("micMute") && Sound.micMuted
   readonly property real micWidth: root.micMuted ? Math.ceil(micMetrics.advanceWidth) + 2 : 0
+  readonly property bool monitorAlert: MonitorAlerts.alerts.length > 0
+  readonly property bool notifPing: Features.isInstalled("notchNotifications") && root.notifFlash
+  readonly property real iconChipWidth: 10
   readonly property real rightContentWidth: {
     var content = 0
     if (root.hasBadges) content += root.badgesWidth
@@ -308,11 +313,13 @@ Item {
     if (root.showTimer) content += (content > 0 ? 5 : 0) + root.timerWidth
     if (root.watchAlert) content += (content > 0 ? 5 : 0) + root.watchWidth
     if (root.micMuted) content += (content > 0 ? 5 : 0) + root.micWidth
+    if (root.monitorAlert) content += (content > 0 ? 5 : 0) + root.iconChipWidth
+    if (root.notifPing) content += (content > 0 ? 5 : 0) + root.iconChipWidth
     return content
   }
   readonly property bool titleMode: root.showMusic && root.musicStyle === "title"
   readonly property real leftWingWidth: (root.showMusic || root.showMascot) && !root.titleMode ? 34 : 0
-  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted) ? 9 + root.rightContentWidth + 3 : 0
+  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted || root.monitorAlert || root.notifPing) ? 9 + root.rightContentWidth + 3 : 0
   readonly property real titleMaxWidth: Config.value(root.cfg, "titleWidth", 180)
   readonly property real titleTextWidth: Math.max(24, Math.min(Math.ceil(titleMetrics.advanceWidth), root.titleMaxWidth))
   readonly property real titleClockWidth: Math.max(28, Math.ceil(titleClock.implicitWidth))
@@ -320,7 +327,9 @@ Item {
     + (root.hasBadges ? 5 + root.badgesWidth : 0)
     + (root.showTimer ? 5 + root.timerWidth : 0)
     + (root.watchAlert ? 5 + root.watchWidth : 0)
-    + (root.micMuted ? 5 + root.micWidth : 0) + 5 + 10
+    + (root.micMuted ? 5 + root.micWidth : 0)
+    + (root.monitorAlert ? 5 + root.iconChipWidth : 0)
+    + (root.notifPing ? 5 + root.iconChipWidth : 0) + 5 + 10
   readonly property real compactTarget: root.titleMode
     ? 28 + root.titleContentWidth
     : root.leftWingWidth + root.clockZone + root.rightWingWidth
@@ -650,6 +659,21 @@ Item {
     }
   }
 
+  Timer {
+    id: notifFlashTimer
+    interval: 5000
+    onTriggered: root.notifFlash = false
+  }
+
+  readonly property int notifCount: root.notifier ? (root.notifier.count || 0) : 0
+  onNotifCountChanged: {
+    if (root.notifCount > root.lastNotifCount && !root.open && Features.isInstalled("notchNotifications")) {
+      root.notifFlash = true
+      notifFlashTimer.restart()
+    }
+    root.lastNotifCount = root.notifCount
+  }
+
   TextMetrics {
     id: titleMetrics
     font.family: Config.value(Config.font, "family", "monospace")
@@ -883,6 +907,7 @@ Item {
 
             Row {
               visible: root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted
+                || root.monitorAlert || root.notifPing
               anchors.right: parent.right
               anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
@@ -910,6 +935,24 @@ Item {
                 visible: root.micMuted
                 anchors.verticalCenter: parent.verticalCenter
                 text: "mic off"
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
+
+              Text {
+                visible: root.monitorAlert
+                anchors.verticalCenter: parent.verticalCenter
+                text: "▲"
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
+
+              Text {
+                visible: root.notifPing
+                anchors.verticalCenter: parent.verticalCenter
+                text: "󰂚"
                 color: Config.color("accent", "#f04a32")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 10
@@ -1066,6 +1109,24 @@ Item {
             visible: root.micMuted
             anchors.verticalCenter: parent.verticalCenter
             text: "mic off"
+            color: Config.color("accent", "#f04a32")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 10
+          }
+
+          Text {
+            visible: root.monitorAlert
+            anchors.verticalCenter: parent.verticalCenter
+            text: "▲"
+            color: Config.color("accent", "#f04a32")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 10
+          }
+
+          Text {
+            visible: root.notifPing
+            anchors.verticalCenter: parent.verticalCenter
+            text: "󰂚"
             color: Config.color("accent", "#f04a32")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 10

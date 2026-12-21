@@ -49,6 +49,10 @@ QtObject {
     root.run(["stream", String(stream.index), "mute", stream.muted ? "off" : "on"])
   }
 
+  function cycleStreamSink(stream) {
+    root.run(["stream", String(stream.index), "sink", "next"])
+  }
+
   function setSinkVolume(index, percent) {
     root.run(["sink", String(index), "volume", String(Math.max(0, Math.min(150, Math.round(percent))))])
   }

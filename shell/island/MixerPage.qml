@@ -308,6 +308,11 @@ Item {
                   }
 
                   HubButton {
+                    label: "out"
+                    onClicked: Sound.cycleStreamSink(appRow.modelData)
+                  }
+
+                  HubButton {
                     label: appRow.modelData.muted ? "unmute" : "mute"
                     selected: appRow.modelData.muted
                     onClicked: Sound.toggleStreamMute(appRow.modelData)
