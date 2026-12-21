@@ -110,6 +110,8 @@ Item {
       if (Features.isInstalled(soundIds[snd])) hasSound = true
     }
     if (hasSound) utilities.push({ id: "mixer", title: "Mixer", glyph: "󰕾", page: "mixer" })
+    if (Features.isInstalled("clipboardHistory")) utilities.push({ id: "clipboard", title: "Clipboard", glyph: "▣", page: "clipboard" })
+    if (Features.isInstalled("shelf")) utilities.push({ id: "shelf", title: "Shelf", glyph: "▧", page: "shelf" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -147,6 +149,8 @@ Item {
     case "watch": return "Watch"
     case "monitor": return "Monitor"
     case "mixer": return "Sound"
+    case "clipboard": return "Clipboard"
+    case "shelf": return "Shelf"
     case "tools": return "Tools"
     case "capture": return "Screenshot"
     case "caffeine": return "Caffeine"
@@ -201,6 +205,8 @@ Item {
     case "watch": return watchLoader.item ? watchLoader.item.contentHeight : 0
     case "monitor": return monitorLoader.item ? monitorLoader.item.contentHeight : 0
     case "mixer": return mixerLoader.item ? mixerLoader.item.contentHeight : 0
+    case "clipboard": return clipboardLoader.item ? clipboardLoader.item.contentHeight : 0
+    case "shelf": return shelfLoader.item ? shelfLoader.item.contentHeight : 0
     case "capture": return captureLoader.item ? captureLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
@@ -1392,6 +1398,24 @@ Item {
             sourceComponent: mixerComponent
           }
 
+          // ----- Clipboard -----
+          Loader {
+            id: clipboardLoader
+            anchors.fill: parent
+            active: Features.isInstalled("clipboardHistory")
+            visible: active && root.extension === "" && root.page === "clipboard"
+            sourceComponent: clipboardComponent
+          }
+
+          // ----- Shelf -----
+          Loader {
+            id: shelfLoader
+            anchors.fill: parent
+            active: Features.isInstalled("shelf")
+            visible: active && root.extension === "" && root.page === "shelf"
+            sourceComponent: shelfComponent
+          }
+
           // ----- Tools: live widgets hosted by the Island -----
           ToolsPage {
             id: toolsPage
@@ -1542,6 +1566,20 @@ Item {
           Component {
             id: mixerComponent
             MixerPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: clipboardComponent
+            ClipboardPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: shelfComponent
+            ShelfPage {
               anchors.fill: parent
             }
           }

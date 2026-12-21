@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+# Shelf: parked files, links and text.
+#   shelf list
+#   shelf add <text...>
+#   shelf park-clipboard      (adds the current clipboard text)
+#   shelf remove <id>
+#   shelf clear
+# State: ~/.config/auspex/shelf.json. At most 30 items, newest first.
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "shelf.json")
+MAX_ITEMS = 30
+
+
+def load():
+    try:
+        with open(STATE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            items = data.get("items") if isinstance(data, dict) else None
+            if isinstance(items, list):
+                return [item for item in items if isinstance(item, dict) and item.get("value")]
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def save(items):
+    directory = os.path.dirname(STATE)
+    os.makedirs(directory, exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"items": items}, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, STATE)
+
+
+def emit(items=None):
+    print(json.dumps({"items": items if items is not None else load()}, separators=(",", ":")))
+
+
+def classify(value):
+    value = str(value or "").strip()
+    if value == "":
+        return None
+    expanded = os.path.expanduser(value)
+    if os.path.exists(expanded):
+        return {"kind": "file", "value": expanded, "name": os.path.basename(expanded.rstrip("/")) or expanded}
+    if re.match(r"^(https?://|mailto:)\S+$", value):
+        return {"kind": "link", "value": value, "name": value}
+    return {"kind": "text", "value": value, "name": value}
+
+
+def add(value):
+    item = classify(value)
+    if item is None:
+        return
+    item["id"] = hashlib.sha1(item["value"].encode("utf-8", "ignore")).hexdigest()[:12]
+    item["at"] = int(time.time())
+    items = [existing for existing in load() if existing.get("value") != item["value"]]
+    items.insert(0, item)
+    save(items[:MAX_ITEMS])
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+
+    if command == "list":
+        emit()
+        return
+
+    if command == "add":
+        value = " ".join(args[1:]).strip() if len(args) > 1 else ""
+        add(value)
+        emit()
+        return
+
+    if command == "park-clipboard":
+        try:
+            result = subprocess.run(["wl-paste", "-n"], capture_output=True, timeout=2)
+            text = result.stdout.decode("utf-8", "ignore") if result.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            text = ""
+        add(text)
+        emit()
+        return
+
+    if command == "remove" and len(args) >= 2:
+        save([item for item in load() if item.get("id") != args[1]])
+        emit()
+        return
+
+    if command == "clear":
+        save([])
+        emit()
+        return
+
+    raise SystemExit("usage: shelf [list | add <text> | park-clipboard | remove <id> | clear]")
+
+
+if __name__ == "__main__":
+    main()

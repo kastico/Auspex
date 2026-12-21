@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+# Clipboard history (text), URL cleaning and paste as plain text.
+#   clipboard list
+#   clipboard watch                 keeps watching the clipboard (wl-paste --watch)
+#   clipboard ingest [clean-only]   records the current clipboard; cleans URLs
+#                                    when urlCleaner is installed
+#   clipboard ingest-stdin          same, with the new text on stdin
+#   clipboard pin <id>
+#   clipboard delete <id>
+#   clipboard clear                (unpinned entries)
+#   clipboard plain                (replace the clipboard with its plain text)
+#   clipboard clean                (clean the clipboard URL on demand)
+# State: ~/.config/auspex/clipboard.json.
+# shortcut: text only (no images or files), entries up to 20000 characters,
+# at most 50 unpinned entries.
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "clipboard.json")
+FEATURES = os.path.join(CONFIG_DIR, "auspex", "features.json")
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+CATALOG = os.path.join(REPO, "shell", "features.json")
+
+MAX_LEN = 20000
+MAX_ENTRIES = 50
+TRACKING = {
+    "fbclid", "gclid", "dclid", "msclkid", "twclid", "igshid",
+    "mc_cid", "mc_eid", "_hsenc", "_hsmi", "yclid", "mkt_tok",
+    "ref_src", "ref_url",
+}
+YOUTUBE_TRACKING = {"si"}
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def write_json(path, data):
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def feature_installed(feature_id):
+    defaults = read_json(CATALOG, {})
+    default_value = True
+    for item in defaults.get("features", []):
+        if isinstance(item, dict) and item.get("id") == feature_id:
+            default_value = item.get("default") is not False
+            break
+    user = read_json(FEATURES, {})
+    installed = user.get("installed") if isinstance(user.get("installed"), dict) else {}
+    value = installed.get(feature_id)
+    return default_value if value is None else bool(value)
+
+
+def read_clipboard():
+    try:
+        result = subprocess.run(["wl-paste", "-n"], capture_output=True, timeout=2)
+        if result.returncode == 0:
+            return result.stdout.decode("utf-8", "ignore")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def write_clipboard(text):
+    try:
+        subprocess.run(["wl-copy"], input=text.encode("utf-8"), timeout=3)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def is_url(text):
+    return bool(re.match(r"^https?://\S+$", text.strip()))
+
+
+def clean_url(text):
+    url = text.strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return url
+    host = (parts.hostname or "").lower()
+    drop = set(TRACKING)
+    if host.endswith("youtube.com") or host == "youtu.be":
+        drop |= YOUTUBE_TRACKING
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    kept = [(key, value) for (key, value) in query
+            if key.lower() not in drop and not key.lower().startswith("utm_")]
+    new_query = urlencode(kept, doseq=True)
+    if new_query == parts.query:
+        return url
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, new_query, parts.fragment))
+
+
+def load_entries():
+    state = read_json(STATE, {})
+    raw = state.get("entries") if isinstance(state.get("entries"), list) else []
+    out = []
+    for item in raw:
+        if isinstance(item, dict) and isinstance(item.get("text"), str):
+            out.append({
+                "id": str(item.get("id") or ""),
+                "text": item["text"],
+                "pinned": bool(item.get("pinned")),
+                "at": float(item.get("at") or 0),
+            })
+    return out
+
+
+def sorted_entries(entries):
+    return sorted(entries, key=lambda entry: (0 if entry["pinned"] else 1, -entry["at"]))
+
+
+def trim(entries):
+    pinned = [entry for entry in entries if entry["pinned"]]
+    unpinned = sorted([entry for entry in entries if not entry["pinned"]],
+                      key=lambda entry: entry["at"], reverse=True)[:MAX_ENTRIES]
+    return pinned + unpinned
+
+
+def save_entries(entries):
+    write_json(STATE, {"entries": trim(entries)})
+
+
+def entry_id(text):
+    return hashlib.sha1(text.encode("utf-8", "ignore")).hexdigest()[:12]
+
+
+def emit(entries=None, **extra):
+    out = {"entries": sorted_entries(entries if entries is not None else load_entries())}
+    out.update(extra)
+    print(json.dumps(out, separators=(",", ":")))
+
+
+def store(text):
+    entries = load_entries()
+    existing = next((entry for entry in entries if entry["text"] == text), None)
+    if existing is not None:
+        existing["at"] = int(time.time())
+    else:
+        entries.append({
+            "id": entry_id(text),
+            "text": text,
+            "pinned": False,
+            "at": time.time(),
+        })
+    save_entries(entries)
+
+
+def sanitize(text):
+    if text.strip() == "" or not feature_installed("urlCleaner") or not is_url(text):
+        return text
+    cleaned = clean_url(text)
+    if cleaned != text.strip():
+        write_clipboard(cleaned)
+        return cleaned
+    return text
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+
+    if command == "list":
+        emit()
+        return
+
+    if command == "watch":
+        if not shutil.which("wl-paste"):
+            return
+        script = os.path.realpath(__file__)
+        try:
+            subprocess.run(["wl-paste", "--watch", script, "ingest-stdin"])
+        except (OSError, KeyboardInterrupt, subprocess.SubprocessError):
+            pass
+        return
+
+    if command == "ingest":
+        text = sanitize(read_clipboard())
+        if text.strip() != "" and len(text) <= MAX_LEN and "clean-only" not in args[1:] \
+                and feature_installed("clipboardHistory"):
+            store(text)
+        emit()
+        return
+
+    if command == "ingest-stdin":
+        try:
+            raw = sys.stdin.buffer.read().decode("utf-8", "ignore")
+        except Exception:
+            raw = ""
+        text = sanitize(raw)
+        if text.strip() != "" and len(text) <= MAX_LEN and feature_installed("clipboardHistory"):
+            store(text)
+        if raw != "":
+            emit()
+        return
+
+    if command == "pin" and len(args) >= 2:
+        entries = load_entries()
+        for entry in entries:
+            if entry["id"] == args[1]:
+                entry["pinned"] = not entry["pinned"]
+        save_entries(entries)
+        emit()
+        return
+
+    if command == "delete" and len(args) >= 2:
+        entries = [entry for entry in load_entries() if entry["id"] != args[1]]
+        save_entries(entries)
+        emit()
+        return
+
+    if command == "clear":
+        entries = [entry for entry in load_entries() if entry["pinned"]]
+        save_entries(entries)
+        emit()
+        return
+
+    if command == "plain":
+        text = read_clipboard()
+        if text == "":
+            emit(ok=False)
+            return
+        ok = write_clipboard(text)
+        emit(ok=ok)
+        return
+
+    if command == "clean":
+        sanitize(read_clipboard())
+        emit()
+        return
+
+    raise SystemExit("usage: clipboard [list | watch | ingest | ingest-stdin | pin <id> | delete <id> | clear | plain | clean]")
+
+
+if __name__ == "__main__":
+    main()

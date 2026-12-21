@@ -24,6 +24,11 @@
       "id": "sound",
       "title": "Sound",
       "glyph": "󰕾"
+    },
+    {
+      "id": "files",
+      "title": "Files",
+      "glyph": "▤"
     }
   ],
   "presets": [
@@ -320,6 +325,42 @@
       "glyph": "◌",
       "chip": "Mute every input",
       "summary": "One switch mutes every microphone input and zeroes its volume.",
+      "default": true
+    },
+    {
+      "id": "clipboardHistory",
+      "title": "Clipboard history",
+      "group": "files",
+      "glyph": "▣",
+      "chip": "Local text history",
+      "summary": "Keep a local history of what you copy, pin favorites and copy them back.",
+      "default": true
+    },
+    {
+      "id": "pastePlain",
+      "title": "Paste as plain text",
+      "group": "files",
+      "glyph": "◇",
+      "chip": "Strips formatting",
+      "summary": "Replace the clipboard with its plain text so the next paste has no formatting.",
+      "default": true
+    },
+    {
+      "id": "shelf",
+      "title": "Shelf",
+      "group": "files",
+      "glyph": "▧",
+      "chip": "Parked files and links",
+      "summary": "Park files, links and text in the Shelf to drop or copy them later.",
+      "default": true
+    },
+    {
+      "id": "urlCleaner",
+      "title": "Clean URL",
+      "group": "files",
+      "glyph": "→",
+      "chip": "Strips tracking params",
+      "summary": "Copied links lose their tracking junk automatically.",
       "default": true
     }
   ]

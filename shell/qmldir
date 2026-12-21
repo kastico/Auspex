@@ -20,3 +20,5 @@ Mascot 1.0 Mascot.qml
 singleton AudioLevel 1.0 AudioLevel.qml
 singleton Watch 1.0 Watch.qml
 singleton Sound 1.0 Sound.qml
+singleton Clipboard 1.0 Clipboard.qml
+singleton Shelf 1.0 Shelf.qml
