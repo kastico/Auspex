@@ -132,8 +132,8 @@ Item {
     if (Features.isInstalled("radialMenu")) utilities.push({ id: "radial", title: "Radial", glyph: "◠", window: "radialOpen" })
     if (Features.isInstalled("cleaningMode")) utilities.push({ id: "cleaning", title: "Cleaning", glyph: "◌", window: "cleaningOpen" })
     if (Features.isInstalled("uninstaller")) utilities.push({ id: "uninstaller", title: "Uninstaller", glyph: "□", page: "uninstaller" })
-    if (Features.isInstalled("switcher")) utilities.push({ id: "switcher", title: "Switcher", glyph: "▥", window: "switcherOpen" })
-    if (Features.isInstalled("windowMaximizer") || Features.isInstalled("windowLayout")) {
+    if (Features.isInstalled("switcher") && Config.hyprland) utilities.push({ id: "switcher", title: "Switcher", glyph: "▥", window: "switcherOpen" })
+    if ((Features.isInstalled("windowMaximizer") || Features.isInstalled("windowLayout")) && Config.hyprland) {
       utilities.push({ id: "layout", title: "Windows", glyph: "▤", page: "layout" })
     }
     if (Features.isInstalled("autoQuit")) utilities.push({ id: "autoquit", title: "Auto quit", glyph: "◁", page: "autoquit" })

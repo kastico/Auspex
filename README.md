@@ -29,9 +29,9 @@ island, panels and all system features. X11/GNOME fallback is not built yet.
 - `auspex ipc call auspex <method>`: `toggle`, `open`, `close`, `settings`,
   `command`, `quick`, `radial`, `scratchpad`, `cleaning`, `switcher`,
   `maximize`, `page <id>`, `extension <id>`.
-- The settings window has three tabs: **Features** (install/uninstall, presets),
-  **Access** (system capabilities and fixes), **Shortcuts** (bindings and
-  autostart).
+- The settings window has three tabs: **Features** (install/uninstall, presets;
+  Install all only installs the recommended Features), **Access** (system
+  capabilities and fixes), **Shortcuts** (bindings and autostart).
 
 ## Configure
 

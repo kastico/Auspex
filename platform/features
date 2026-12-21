@@ -98,7 +98,16 @@ def main():
         value = args[1]
         if value not in ("on", "off"):
             raise SystemExit("features: all on|off")
-        state = set_installed({identifier: value == "on" for identifier in feature_ids()})
+        if value == "on":
+            # "Install all" installs the recommended Features; Features marked
+            # default:false (the Input group) stay off until enabled by hand.
+            changes = {}
+            for item in catalog().get("features", []):
+                if isinstance(item, dict) and item.get("id") and item.get("default") is not False:
+                    changes[str(item["id"])] = True
+        else:
+            changes = {identifier: False for identifier in feature_ids()}
+        state = set_installed(changes)
         print(json.dumps(state, separators=(",", ":")))
         return
 

@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 // Shared timer state: one countdown, one stopwatch and focused work sessions,
 // so the compact pill and the Timer page always show the same time.
@@ -38,11 +39,48 @@ QtObject {
       root.focusBreak = false
       root.timerLeft = root.focusMinutes * 60
     }
+    root.save()
   }
 
-  function toggle() { root.running = !root.running }
-  function start() { root.running = true }
-  function pause() { root.running = false }
+  function toggle() { root.running = !root.running; root.save() }
+  function start() { root.running = true; root.save() }
+  function pause() { root.running = false; root.save() }
+
+  function save() {
+    root.timerFile.setText(JSON.stringify({
+      mode: root.mode, timerTotal: root.timerTotal, timerLeft: root.timerLeft,
+      stopwatchElapsed: root.stopwatchElapsed, focusBreak: root.focusBreak,
+      focusMinutes: root.focusMinutes, breakMinutes: root.breakMinutes,
+      running: root.running, at: Date.now()
+    }))
+  }
+
+  function load() {
+    try {
+      var data = JSON.parse(root.timerFile.text())
+      if (!data || typeof data !== "object") return
+      root.mode = ["timer", "stopwatch", "focus"].indexOf(String(data.mode)) >= 0 ? String(data.mode) : "timer"
+      root.timerTotal = Math.max(60, Number(data.timerTotal) || 300)
+      root.timerLeft = Math.max(0, Number(data.timerLeft) || root.timerTotal)
+      root.stopwatchElapsed = Math.max(0, Number(data.stopwatchElapsed) || 0)
+      root.focusBreak = !!data.focusBreak
+      root.focusMinutes = Math.max(1, Number(data.focusMinutes) || 25)
+      root.breakMinutes = Math.max(1, Number(data.breakMinutes) || 5)
+      root.running = false
+      if (data.running && root.mode !== "stopwatch") {
+        var elapsed = Math.max(0, (Date.now() - Number(data.at || Date.now())) / 1000)
+        root.timerLeft = Math.max(0, root.timerLeft - elapsed)
+      }
+      if (data.running) root.running = true
+    } catch (e) {}
+  }
+
+  property FileView timerFile: FileView {
+    path: Config.userDir + "/timer.json"
+    blockLoading: true
+    printErrors: false
+    onLoaded: root.load()
+  }
 
   function reset() {
     root.running = false
@@ -54,6 +92,7 @@ QtObject {
     } else {
       root.timerLeft = root.timerTotal
     }
+    root.save()
   }
 
   function setTimerMinutes(minutes) {
@@ -62,6 +101,7 @@ QtObject {
     root.timerLeft = root.timerTotal
     root.running = false
     root.lastDone = ""
+    root.save()
   }
 
   function setFocusMinutes(minutes) {
@@ -69,6 +109,7 @@ QtObject {
     if (root.mode === "focus" && !root.focusBreak && !root.running) {
       root.timerLeft = root.focusMinutes * 60
     }
+    root.save()
   }
 
   function setBreakMinutes(minutes) {
@@ -76,6 +117,7 @@ QtObject {
     if (root.mode === "focus" && root.focusBreak && !root.running) {
       root.timerLeft = root.breakMinutes * 60
     }
+    root.save()
   }
 
   function finish() {
@@ -96,6 +138,7 @@ QtObject {
       root.running = false
       root.lastDone = "timer finished"
     }
+    root.save()
     Quickshell.execDetached([
       "sh", "-c",
       "canberra-gtk-play -i alarm-clock-elapsed >/dev/null 2>&1 || paplay /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga >/dev/null 2>&1"

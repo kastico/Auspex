@@ -44,11 +44,68 @@ FloatingWindow {
     return false
   }
 
+  function calc(input) {
+    var tokens = String(input).match(/\d+(?:\.\d+)?|[()+\-*/%]/g)
+    if (!tokens) return null
+    var pos = 0
+    function peek() { return tokens[pos] }
+    function next() { return tokens[pos++] }
+    function parseExpr() {
+      var value = parseTerm()
+      while (peek() === "+" || peek() === "-") {
+        var op = next()
+        var right = parseTerm()
+        value = op === "+" ? value + right : value - right
+      }
+      return value
+    }
+    function parseTerm() {
+      var value = parseFactor()
+      while (peek() === "*" || peek() === "/" || peek() === "%") {
+        var op = next()
+        var right = parseFactor()
+        if (op === "*") value *= right
+        else if (op === "/") value /= right
+        else value %= right
+      }
+      return value
+    }
+    function parseFactor() {
+      var token = peek()
+      if (token === "-") { next(); return -parseFactor() }
+      if (token === "+") { next(); return parseFactor() }
+      if (token === "(") {
+        next()
+        var value = parseExpr()
+        if (next() !== ")") throw new Error("paren")
+        return value
+      }
+      var number = parseFloat(next())
+      if (isNaN(number)) throw new Error("number")
+      return number
+    }
+    try {
+      var result = parseExpr()
+      if (pos !== tokens.length || !isFinite(result)) return null
+      return result
+    } catch (e) {
+      return null
+    }
+  }
+
   function rebuild() {
     var q = String(window.query || "").trim().toLowerCase()
     var out = []
     function add(item) { if (out.length < 14) out.push(item) }
     function matches(text) { return q === "" || String(text).toLowerCase().indexOf(q) >= 0 }
+
+    if (q !== "" && /^[0-9+\-*/(). %]+$/.test(q) && /[+\-*/%]/.test(q)) {
+      var value = window.calc(q)
+      if (value !== null) {
+        var rounded = Math.round(value * 1e10) / 1e10
+        add({ kind: "command", id: "calc", title: "= " + String(rounded), detail: "copy result to clipboard", value: String(rounded) })
+      }
+    }
 
     if (matches("feature hub") || matches("settings")) {
       add({ kind: "command", id: "hub", title: "Feature hub", detail: "install and remove Features" })
@@ -59,14 +116,15 @@ FloatingWindow {
     if (Features.isInstalled("cleaningMode") && matches("cleaning mode")) {
       add({ kind: "command", id: "cleaning", title: "Cleaning mode", detail: "lock keyboard and screen" })
     }
-    if (Features.isInstalled("switcher") && matches("switch windows")) {
+    if (Features.isInstalled("switcher") && Config.hyprland && matches("switch windows")) {
       add({ kind: "command", id: "switcher", title: "Switch windows", detail: "searchable window list" })
     }
-    if (Features.isInstalled("windowMaximizer") && matches("maximize")) {
+    if (Features.isInstalled("windowMaximizer") && Config.hyprland && matches("maximize")) {
       add({ kind: "command", id: "maximize", title: "Maximize window", detail: "maximize or restore the active window" })
     }
     for (var i = 0; i < window.pages.length; i++) {
       var page = window.pages[i]
+      if (page.id === "layout" && !Config.hyprland) continue
       if (!window.pageAvailable(page)) continue
       if (!matches(page.title) && !matches("page " + page.id)) continue
       add({ kind: "command", id: "page:" + page.id, title: page.title, detail: "island page" })
@@ -96,6 +154,10 @@ FloatingWindow {
       return
     }
     window.closeWindow()
+    if (item.id === "calc") {
+      Quickshell.clipboardText = String(item.value || "")
+      return
+    }
     if (item.id === "hub") Config.ipc("auspex", "settings")
     else if (item.id === "island") Config.ipc("auspex", "toggle")
     else if (item.id === "cleaning") Config.ipc("auspex", "cleaning")

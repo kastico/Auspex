@@ -39,11 +39,17 @@ class FeaturesTest(unittest.TestCase):
         self.assertTrue(installed["notchAgents"])
         self.assertFalse(installed["screenshot"])
 
-    def test_all_toggles_every_feature(self):
+    def test_all_toggles_recommended_features(self):
         self.assertEqual(self.run_features("all", "off").returncode, 0)
         self.assertFalse(any(self.state()["installed"].values()))
         self.assertEqual(self.run_features("all", "on").returncode, 0)
-        self.assertTrue(all(self.state()["installed"].values()))
+        catalog = json.loads((ROOT / "shell" / "features.json").read_text(encoding="utf-8"))
+        installed = self.state()["installed"]
+        for item in catalog["features"]:
+            if item.get("default") is not False:
+                self.assertTrue(installed.get(item["id"]), item["id"])
+            else:
+                self.assertFalse(installed.get(item["id"], False), item["id"])
 
     def test_unknown_feature_rejected(self):
         self.assertNotEqual(self.run_features("set", "nope", "on").returncode, 0)

@@ -12,6 +12,7 @@ Item {
 
   readonly property string userDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/auspex"
   readonly property string platformDir: Quickshell.env("AUSPEX_PLATFORM_DIR") || Quickshell.shellPath("../platform")
+  readonly property bool hyprland: (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "") !== ""
 
   readonly property var bar: root.tokens.bar || ({})
   readonly property var colors: root.tokens.colors || ({})

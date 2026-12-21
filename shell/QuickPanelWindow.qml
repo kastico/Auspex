@@ -14,6 +14,7 @@ FloatingWindow {
     for (var i = 0; i < Pages.list.length; i++) {
       var page = Pages.list[i]
       if (page.id === "home" || page.id === "settings") continue
+      if (page.id === "layout" && !Config.hyprland) continue
       for (var j = 0; j < page.features.length; j++) {
         if (Features.isInstalled(page.features[j])) {
           out.push(page)
