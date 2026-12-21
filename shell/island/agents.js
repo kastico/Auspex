@@ -7,6 +7,7 @@ var providers = {
   codex: { name: "Codex", glyph: "</>", tint: "#7D99FF" },
   gemini: { name: "Gemini", glyph: "✦", tint: "#8E9BFF" },
   copilot: { name: "Copilot", glyph: "∞", tint: "#4DC7AD" },
+  cursor: { name: "Cursor", glyph: "▰", tint: "#A78BFA" },
   aider: { name: "Aider", glyph: "A", tint: "#C7A6FF" },
   goose: { name: "Goose", glyph: "G", tint: "#9A9A9A" },
   agy: { name: "Agy", glyph: "A", tint: "#9A9A9A" }

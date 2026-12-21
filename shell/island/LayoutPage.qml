@@ -60,6 +60,8 @@ Item {
             : data.maximized !== undefined ? (data.maximized ? "maximized" : "restored")
             : data.saved !== undefined ? "saved " + data.saved + " window(s)"
             : data.restored !== undefined ? "restored " + data.restored + " window(s)"
+            : data.preset !== undefined ? (data.saved !== undefined ? "saved preset " + data.preset
+              : "restored preset " + data.preset)
             : data.workspace !== undefined ? "moved to workspace " + data.workspace
             : "done"
           else page.status = data.error || "could not do that"
@@ -168,6 +170,8 @@ Item {
 
           HubButton { label: "left"; enabled: page.active !== null; onClicked: page.run(["layout", "snap", "left"]) }
           HubButton { label: "right"; enabled: page.active !== null; onClicked: page.run(["layout", "snap", "right"]) }
+          HubButton { label: "top"; enabled: page.active !== null; onClicked: page.run(["layout", "snap", "top"]) }
+          HubButton { label: "bottom"; enabled: page.active !== null; onClicked: page.run(["layout", "snap", "bottom"]) }
           HubButton { label: "center"; enabled: page.active !== null; onClicked: page.run(["layout", "snap", "center"]) }
           HubButton { label: "cycle layout"; onClicked: page.cycleMode() }
         }
@@ -195,6 +199,8 @@ Item {
           HubButton { label: "restore window"; enabled: page.active !== null; onClicked: page.run(["layout", "restore", "active"]) }
           HubButton { label: "save layout"; onClicked: page.run(["layout", "save-all"]) }
           HubButton { label: "restore layout"; onClicked: page.run(["layout", "restore-all"]) }
+          HubButton { label: "save preset"; onClicked: page.run(["layout", "preset", "save", "layout"]) }
+          HubButton { label: "load preset"; onClicked: page.run(["layout", "preset", "restore", "layout"]) }
         }
       }
 

@@ -1,30 +1,40 @@
 #!/usr/bin/env python3
-# Clipboard history (text), URL cleaning and paste as plain text.
+# Clipboard history (text, images, files), URL cleaning, paste as plain text.
 #   clipboard list
 #   clipboard ingest [clean-only]   records the current clipboard; cleans URLs
-#                                    when urlCleaner is installed
-#   clipboard ingest-stdin          same, with the new text on stdin
+#                                   when urlCleaner is installed
+#   clipboard ingest-stdin          same, with the new content on stdin
+#   clipboard copy <id>             put an entry back on the clipboard
 #   clipboard pin <id>
 #   clipboard delete <id>
-#   clipboard clear                (unpinned entries)
-#   clipboard plain                (replace the clipboard with its plain text)
-#   clipboard clean                (clean the clipboard URL on demand)
-# State: ~/.config/auspex/clipboard.json.
-# shortcut: text only (no images or files), entries up to 20000 characters,
-# at most 50 unpinned entries.
+#   clipboard clear                 (unpinned entries)
+#   clipboard plain                 (replace the clipboard with its plain text)
+#   clipboard clean                 (clean the clipboard URL on demand)
+#   clipboard prune                 (retention, auto-clear and max entries)
+#   clipboard auto-clear lock|sleep|timer
+#   clipboard watch-events          (lock/sleep watcher)
+#   clipboard config get|set <key> <value>
+# State: ~/.config/auspex/clipboard.json. Settings: clipboard-settings.json.
 
 import hashlib
 import json
 import os
 import re
+import select
+import shutil
+import signal
+import socket
 import subprocess
 import sys
+import threading
 import time
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 STATE = os.path.join(CONFIG_DIR, "auspex", "clipboard.json")
+SETTINGS = os.path.join(CONFIG_DIR, "auspex", "clipboard-settings.json")
+IMAGES = os.path.join(CONFIG_DIR, "auspex", "clipboard-images")
 FEATURES = os.path.join(CONFIG_DIR, "auspex", "features.json")
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 CATALOG = os.path.join(REPO, "shell", "features.json")
@@ -37,6 +47,18 @@ TRACKING = {
     "ref_src", "ref_url",
 }
 YOUTUBE_TRACKING = {"si"}
+DEFAULT_SETTINGS = {
+    "retentionDays": 0,
+    "autoClearMinutes": 0,
+    "clearOnLock": True,
+    "clearOnSleep": True,
+    "ignoredApps": [],
+    "imageHistory": True,
+    "maxEntries": 50,
+    "urlCleanerAuto": True,
+    "trackingParams": sorted(TRACKING),
+}
+BOOL_SETTINGS = ("clearOnLock", "clearOnSleep", "imageHistory", "urlCleanerAuto")
 
 
 def read_json(path, fallback):
@@ -58,6 +80,40 @@ def write_json(path, data):
     os.replace(tmp, path)
 
 
+def read_config():
+    raw = read_json(SETTINGS, {})
+    cfg = dict(DEFAULT_SETTINGS)
+    for key in DEFAULT_SETTINGS:
+        if key in raw:
+            cfg[key] = raw[key]
+    for key in BOOL_SETTINGS:
+        cfg[key] = bool(cfg[key])
+    for key, lo, hi in (("retentionDays", 0, 3650), ("autoClearMinutes", 0, 10080), ("maxEntries", 5, 500)):
+        try:
+            cfg[key] = max(lo, min(hi, int(cfg[key])))
+        except (TypeError, ValueError):
+            cfg[key] = DEFAULT_SETTINGS[key]
+    apps = cfg.get("ignoredApps")
+    if isinstance(apps, str):
+        apps = [part.strip() for part in apps.split(",") if part.strip()]
+    if not isinstance(apps, list):
+        apps = []
+    cfg["ignoredApps"] = [str(app).strip() for app in apps if str(app).strip()]
+    tracking = cfg.get("trackingParams")
+    if isinstance(tracking, str):
+        tracking = [part.strip() for part in tracking.split(",") if part.strip()]
+    if not isinstance(tracking, list):
+        tracking = sorted(TRACKING)
+    cfg["trackingParams"] = [str(part).strip() for part in tracking if str(part).strip()]
+    return cfg
+
+
+def write_config(cfg):
+    out = dict(cfg)
+    out["ignoredApps"] = list(cfg.get("ignoredApps") or [])
+    write_json(SETTINGS, out)
+
+
 def feature_installed(feature_id):
     defaults = read_json(CATALOG, {})
     default_value = True
@@ -71,14 +127,18 @@ def feature_installed(feature_id):
     return default_value if value is None else bool(value)
 
 
-def read_clipboard():
+def paste_bytes(args):
     try:
-        result = subprocess.run(["wl-paste", "-n"], capture_output=True, timeout=2)
+        result = subprocess.run(["wl-paste", *args], capture_output=True, timeout=3)
         if result.returncode == 0:
-            return result.stdout.decode("utf-8", "ignore")
+            return result.stdout
     except (OSError, subprocess.SubprocessError):
         pass
-    return ""
+    return b""
+
+
+def read_clipboard():
+    return paste_bytes(["-n"]).decode("utf-8", "ignore")
 
 
 def write_clipboard(text):
@@ -89,12 +149,59 @@ def write_clipboard(text):
         return False
 
 
+def write_clipboard_bytes(data, mime):
+    try:
+        subprocess.run(["wl-copy", "--type", mime], input=data, timeout=3)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def clear_system_clipboard():
+    if shutil.which("wl-copy"):
+        try:
+            subprocess.run(["wl-copy", "--clear"], input=b"", capture_output=True, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def clipboard_types():
+    raw = paste_bytes(["--list-types"]).decode("utf-8", "ignore")
+    if raw.isascii() and raw.strip() and all(line.strip() and "/" in line for line in raw.splitlines()):
+        return [line.strip().lower() for line in raw.splitlines()]
+    return []
+
+
+def active_app():
+    if not shutil.which("hyprctl"):
+        return ""
+    try:
+        result = subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True, timeout=2)
+        data = json.loads(result.stdout)
+        if isinstance(data, dict):
+            return str(data.get("class") or data.get("initialClass") or "").strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def ignored_now(cfg):
+    apps = cfg.get("ignoredApps") or []
+    if not apps:
+        return False
+    current = active_app().lower()
+    if not current:
+        return False
+    return any(str(app).lower() in current for app in apps if str(app).strip())
+
+
 def is_url(text):
     return bool(re.match(r"^https?://\S+$", text.strip()))
 
 
-def clean_url(text):
+def clean_url(text, tracking=None):
     url = text.strip()
+    tracking_set = set(tracking) if tracking is not None else set(TRACKING)
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -102,7 +209,7 @@ def clean_url(text):
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return url
     host = (parts.hostname or "").lower()
-    drop = set(TRACKING)
+    drop = set(tracking_set)
     if host.endswith("youtube.com") or host == "youtu.be":
         drop |= YOUTUBE_TRACKING
     query = parse_qsl(parts.query, keep_blank_values=True)
@@ -119,64 +226,403 @@ def load_entries():
     raw = state.get("entries") if isinstance(state.get("entries"), list) else []
     out = []
     for item in raw:
-        if isinstance(item, dict) and isinstance(item.get("text"), str):
-            out.append({
-                "id": str(item.get("id") or ""),
-                "text": item["text"],
-                "pinned": bool(item.get("pinned")),
-                "at": float(item.get("at") or 0),
-            })
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "text")
+        entry = {
+            "id": str(item.get("id") or ""),
+            "kind": kind,
+            "text": str(item.get("text") or ""),
+            "pinned": bool(item.get("pinned")),
+            "at": float(item.get("at") or 0),
+            "app": str(item.get("app") or ""),
+        }
+        if kind == "image":
+            entry["file"] = str(item.get("file") or "")
+        elif kind == "file":
+            files = item.get("files") if isinstance(item.get("files"), list) else []
+            entry["files"] = [str(f) for f in files if str(f)]
+            if not entry["text"]:
+                entry["text"] = "\n".join(entry["files"])
+        elif kind != "text":
+            continue
+        out.append(entry)
     return out
 
 
 def sorted_entries(entries):
-    return sorted(entries, key=lambda entry: (0 if entry["pinned"] else 1, -entry["at"]))
+    return sorted(entries, key=lambda entry: (0 if entry.get("pinned") else 1, -entry.get("at", 0)))
 
 
-def trim(entries):
-    pinned = [entry for entry in entries if entry["pinned"]]
-    unpinned = sorted([entry for entry in entries if not entry["pinned"]],
-                      key=lambda entry: entry["at"], reverse=True)[:MAX_ENTRIES]
-    return pinned + unpinned
+def prune_entries(entries, cfg, now=None):
+    now = time.time() if now is None else now
+    kept = []
+    for entry in entries:
+        if entry.get("pinned"):
+            kept.append(entry)
+            continue
+        age = now - float(entry.get("at") or 0)
+        if cfg["retentionDays"] > 0 and age > cfg["retentionDays"] * 86400:
+            continue
+        if cfg["autoClearMinutes"] > 0 and age > cfg["autoClearMinutes"] * 60:
+            continue
+        kept.append(entry)
+    kept.sort(key=lambda entry: entry.get("at", 0), reverse=True)
+    pinned = [entry for entry in kept if entry.get("pinned")]
+    unpinned = [entry for entry in kept if not entry.get("pinned")][:cfg["maxEntries"]]
+    result = pinned + unpinned
+    result.sort(key=lambda entry: (0 if entry.get("pinned") else 1, -entry.get("at", 0)))
+    return result
 
 
-def save_entries(entries):
-    write_json(STATE, {"entries": trim(entries)})
+def cleanup_images(entries):
+    try:
+        names = set(os.listdir(IMAGES))
+    except OSError:
+        return
+    referenced = {os.path.basename(entry.get("file", "")) for entry in entries if entry.get("kind") == "image"}
+    for name in names:
+        if name not in referenced:
+            try:
+                os.unlink(os.path.join(IMAGES, name))
+            except OSError:
+                pass
 
 
-def entry_id(text):
-    return hashlib.sha1(text.encode("utf-8", "ignore")).hexdigest()[:12]
+def save_entries(entries, cfg=None):
+    entries = prune_entries(entries, cfg or read_config())
+    write_json(STATE, {"entries": entries})
+    cleanup_images(entries)
+
+
+def entry_id(value):
+    data = value if isinstance(value, bytes) else str(value).encode("utf-8", "ignore")
+    return hashlib.sha1(data).hexdigest()[:12]
 
 
 def emit(entries=None, **extra):
-    out = {"entries": sorted_entries(entries if entries is not None else load_entries())}
-    out.update(extra)
+    cfg = read_config()
+    out = {"entries": sorted_entries(entries if entries is not None else prune_entries(load_entries(), cfg))}
+    if extra.get("config") is not None:
+        out["config"] = cfg
+    out.update({k: v for k, v in extra.items() if k != "config"})
     print(json.dumps(out, separators=(",", ":")))
 
 
-def store(text):
+def store_entry(entry, cfg):
     entries = load_entries()
-    existing = next((entry for entry in entries if entry["text"] == text), None)
+    match = None
+    for existing in entries:
+        if existing["id"] == entry["id"]:
+            match = existing
+            break
+        if entry["kind"] == "text" and existing["kind"] == "text" and existing["text"] == entry["text"]:
+            match = existing
+            break
+        if entry["kind"] == "image" and existing.get("file") == entry.get("file"):
+            match = existing
+            break
+    if match is not None:
+        match["at"] = time.time()
+        match["app"] = entry.get("app", match.get("app", ""))
+    else:
+        entries.append(entry)
+    save_entries(entries, cfg)
+    return entries
+
+
+def store(text, cfg=None, app=""):
+    cfg = cfg or read_config()
+    entries = load_entries()
+    existing = next((entry for entry in entries if entry["kind"] == "text" and entry["text"] == text), None)
     if existing is not None:
         existing["at"] = int(time.time())
+        if app:
+            existing["app"] = app
     else:
         entries.append({
             "id": entry_id(text),
+            "kind": "text",
             "text": text,
             "pinned": False,
             "at": time.time(),
+            "app": app,
         })
-    save_entries(entries)
+    save_entries(entries, cfg)
 
 
-def sanitize(text):
+def store_image(data, app="", cfg=None):
+    cfg = cfg or read_config()
+    if not cfg["imageHistory"]:
+        return False
+    ext = "png" if data.startswith(b"\x89PNG") else ("jpg" if data.startswith(b"\xff\xd8\xff") else "")
+    if not ext:
+        return False
+    try:
+        os.makedirs(IMAGES, exist_ok=True)
+        ident = entry_id(data)
+        path = os.path.join(IMAGES, ident + "." + ext)
+        with open(path, "wb") as f:
+            f.write(data)
+    except OSError:
+        return False
+    store_entry({
+        "id": ident,
+        "kind": "image",
+        "text": "",
+        "file": path,
+        "pinned": False,
+        "at": time.time(),
+        "app": app,
+    }, cfg)
+    return True
+
+
+def uri_list_paths(raw):
+    paths = []
+    for line in raw.decode("utf-8", "ignore").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            parts = urlsplit(line)
+        except ValueError:
+            continue
+        if parts.scheme != "file":
+            continue
+        path = unquote(parts.path)
+        if parts.netloc and parts.netloc not in ("", "localhost"):
+            path = "//" + parts.netloc + path
+        if path:
+            paths.append(path)
+    return paths
+
+
+def store_files(paths, app="", cfg=None):
+    cfg = cfg or read_config()
+    if not paths:
+        return False
+    key = "\n".join(paths)
+    store_entry({
+        "id": entry_id(key),
+        "kind": "file",
+        "text": key,
+        "files": paths,
+        "pinned": False,
+        "at": time.time(),
+        "app": app,
+    }, cfg)
+    return True
+
+
+def sanitize(text, cfg=None, force=False):
+    cfg = cfg or read_config()
     if text.strip() == "" or not feature_installed("urlCleaner") or not is_url(text):
         return text
-    cleaned = clean_url(text)
+    if not force and not cfg.get("urlCleanerAuto", True):
+        return text
+    cleaned = clean_url(text, cfg.get("trackingParams"))
     if cleaned != text.strip():
         write_clipboard(cleaned)
         return cleaned
     return text
+
+
+def ingest_current(clean_only=False):
+    cfg = read_config()
+    if ignored_now(cfg):
+        emit()
+        return
+    app = active_app()
+    types = clipboard_types()
+    if any(t.startswith("image/") for t in types) and not any(t == "text/plain" for t in types):
+        data = paste_bytes(["-t", "image/png"])
+        if data and feature_installed("clipboardHistory") and not clean_only:
+            store_image(data, app, cfg)
+        emit()
+        return
+    if "text/uri-list" in types and not clean_only and feature_installed("clipboardHistory"):
+        paths = uri_list_paths(paste_bytes(["-t", "text/uri-list"]))
+        if paths:
+            store_files(paths, app, cfg)
+            emit()
+            return
+    text = sanitize(paste_bytes(["-n"]).decode("utf-8", "ignore"), cfg)
+    if text.strip() != "" and len(text) <= MAX_LEN and not clean_only and feature_installed("clipboardHistory"):
+        store(text, cfg, app)
+    emit()
+
+
+def copy_entry(ident):
+    entries = load_entries()
+    entry = next((item for item in entries if item["id"] == ident), None)
+    if entry is None:
+        emit(ok=False, error="entry not found")
+        return
+    ok = False
+    if entry["kind"] == "image":
+        path = entry.get("file", "")
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            mime = "image/png" if path.endswith(".png") else "image/jpeg"
+            ok = write_clipboard_bytes(data, mime)
+        except OSError:
+            ok = False
+    elif entry["kind"] == "file":
+        uri_list = "\r\n".join("file://" + quote(path) for path in entry.get("files", [])) + "\r\n"
+        ok = write_clipboard_bytes(uri_list.encode("utf-8"), "text/uri-list")
+    else:
+        ok = write_clipboard(entry["text"])
+    if ok:
+        for item in entries:
+            if item["id"] == ident:
+                item["at"] = time.time()
+        save_entries(entries)
+    emit(entries, ok=ok)
+
+
+def auto_clear(reason, cfg=None):
+    cfg = cfg or read_config()
+    if reason == "lock" and not cfg["clearOnLock"]:
+        emit(cleared=0)
+        return
+    if reason == "sleep" and not cfg["clearOnSleep"]:
+        emit(cleared=0)
+        return
+    entries = load_entries()
+    now = time.time()
+    if reason == "timer" and cfg["autoClearMinutes"] > 0:
+        cutoff = now - cfg["autoClearMinutes"] * 60
+        kept = [e for e in entries if e.get("pinned") or float(e.get("at") or 0) >= cutoff]
+    elif reason == "timer":
+        kept = entries
+    else:
+        kept = [e for e in entries if e.get("pinned")]
+    cleared = len(entries) - len(kept)
+    save_entries(kept, cfg)
+    if reason in ("lock", "sleep") and cleared >= 0:
+        clear_system_clipboard()
+    emit(kept, cleared=cleared, reason=reason)
+
+
+def watch_events():
+    cfg = read_config()
+    if not cfg["clearOnLock"] and not cfg["clearOnSleep"]:
+        return
+    running = [True]
+
+    def stop(_sig, _frame):
+        running[0] = False
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    def sleep_watch():
+        if not shutil.which("dbus-monitor") or not read_config()["clearOnSleep"]:
+            return
+        try:
+            proc = subprocess.Popen(
+                ["dbus-monitor", "--system",
+                 "type='signal',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError:
+            return
+        try:
+            for line in proc.stdout:
+                if not running[0]:
+                    break
+                if "boolean true" in line:
+                    auto_clear("sleep", read_config())
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+
+    def lock_watch():
+        if not read_config()["clearOnLock"]:
+            return
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+        if not signature:
+            return
+        path = os.path.join(runtime, "hypr", signature, ".socket2.sock")
+        while running[0] and not os.path.exists(path):
+            time.sleep(1)
+        if not running[0]:
+            return
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.connect(path)
+        except OSError:
+            return
+        sock.setblocking(False)
+        buffer = ""
+        try:
+            while running[0]:
+                ready, _, _ = select.select([sock], [], [], 0.5)
+                if not ready:
+                    continue
+                chunk = sock.recv(4096).decode("utf-8", "ignore")
+                if not chunk:
+                    break
+                buffer += chunk
+                while "\n" in buffer:
+                    line, buffer = buffer.split("\n", 1)
+                    if line.startswith("locked>>") or line.startswith("lock>>"):
+                        auto_clear("lock", read_config())
+        except OSError:
+            pass
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    sleep_thread = threading.Thread(target=sleep_watch, daemon=True)
+    lock_thread = threading.Thread(target=lock_watch, daemon=True)
+    sleep_thread.start()
+    lock_thread.start()
+    while running[0] and (sleep_thread.is_alive() or lock_thread.is_alive()):
+        time.sleep(0.5)
+
+
+def set_setting(key, value):
+    cfg = read_config()
+    if key in ("retentionDays", "autoClearMinutes", "maxEntries"):
+        if not value.lstrip("-").isdigit():
+            raise SystemExit("clipboard: %s must be a number" % key)
+        cfg[key] = int(value)
+    elif key in BOOL_SETTINGS:
+        if value not in ("on", "off", "true", "false", "1", "0"):
+            raise SystemExit("clipboard: %s must be on or off" % key)
+        cfg[key] = value in ("on", "true", "1")
+    elif key == "ignoredApps":
+        cfg[key] = []
+        for part in value.split(","):
+            if part.strip():
+                cfg[key].append(part.strip())
+    elif key == "trackingParams":
+        cfg[key] = []
+        for part in value.split(","):
+            if part.strip():
+                cfg[key].append(part.strip())
+    else:
+        raise SystemExit("clipboard: unknown setting %s" % key)
+    clamped = read_config()
+    for k in cfg:
+        clamped[k] = cfg[k]
+    # validate/clamp typed values through the same normaliser
+    tmp = dict(clamped)
+    for k, lo, hi in (("retentionDays", 0, 3650), ("autoClearMinutes", 0, 10080), ("maxEntries", 5, 500)):
+        tmp[k] = max(lo, min(hi, int(tmp[k])))
+    for k in BOOL_SETTINGS:
+        tmp[k] = bool(tmp[k])
+    write_config(tmp)
+    return tmp
 
 
 def main():
@@ -188,23 +634,30 @@ def main():
         return
 
     if command == "ingest":
-        text = sanitize(read_clipboard())
-        if text.strip() != "" and len(text) <= MAX_LEN and "clean-only" not in args[1:] \
-                and feature_installed("clipboardHistory"):
-            store(text)
-        emit()
+        ingest_current(clean_only="clean-only" in args[1:])
         return
 
     if command == "ingest-stdin":
-        try:
-            raw = sys.stdin.buffer.read().decode("utf-8", "ignore")
-        except Exception:
-            raw = ""
-        text = sanitize(raw)
-        if text.strip() != "" and len(text) <= MAX_LEN and feature_installed("clipboardHistory"):
-            store(text)
-        if raw != "":
+        raw = sys.stdin.buffer.read()
+        cfg = read_config()
+        if ignored_now(cfg):
             emit()
+            return
+        app = active_app()
+        if raw.startswith(b"\x89PNG\r\n\x1a\n") or raw.startswith(b"\xff\xd8\xff"):
+            if feature_installed("clipboardHistory"):
+                store_image(raw, app, cfg)
+            emit()
+            return
+        text = sanitize(raw.decode("utf-8", "ignore"), cfg)
+        if text.strip() != "" and len(text) <= MAX_LEN and feature_installed("clipboardHistory"):
+            store(text, cfg, app)
+        if text != "":
+            emit()
+        return
+
+    if command == "copy" and len(args) >= 2:
+        copy_entry(args[1])
         return
 
     if command == "pin" and len(args) >= 2:
@@ -223,7 +676,7 @@ def main():
         return
 
     if command == "clear":
-        entries = [entry for entry in load_entries() if entry["pinned"]]
+        entries = [entry for entry in load_entries() if entry.get("pinned")]
         save_entries(entries)
         emit()
         return
@@ -238,11 +691,38 @@ def main():
         return
 
     if command == "clean":
-        sanitize(read_clipboard())
+        sanitize(read_clipboard(), read_config(), force=True)
         emit()
         return
 
-    raise SystemExit("usage: clipboard [list | ingest | ingest-stdin | pin <id> | delete <id> | clear | plain | clean]")
+    if command == "prune":
+        cfg = read_config()
+        entries = prune_entries(load_entries(), cfg)
+        save_entries(entries, cfg)
+        emit(entries)
+        return
+
+    if command == "auto-clear":
+        reason = args[1] if len(args) > 1 else "timer"
+        auto_clear(reason)
+        return
+
+    if command == "watch-events":
+        watch_events()
+        return
+
+    if command == "config":
+        if len(args) >= 2 and args[1] == "get":
+            emit(config=True)
+            return
+        if len(args) >= 4 and args[1] == "set":
+            set_setting(args[2], " ".join(args[3:]))
+            emit(config=True)
+            return
+        raise SystemExit("clipboard: config get | config set <key> <value>")
+
+    raise SystemExit("usage: clipboard [list | ingest | ingest-stdin | copy <id> | pin <id> | delete <id> | "
+                     "clear | plain | clean | prune | auto-clear lock|sleep|timer | watch-events | config get|set]")
 
 
 if __name__ == "__main__":

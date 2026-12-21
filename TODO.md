@@ -60,10 +60,11 @@ Feature catalog is complete (73 Features, 8 groups: all 72 kept parity features
 
 ### Island
 
-- [ ] Notifications: content card in the pill when closed (not only bell ping),
-      work when another notification server owns the bus
-- [ ] Agents: add Claude, Codex, GitHub Copilot, Cursor session readers
-      (currently pi + opencode), limits/tokens history
+- [x] Notifications: content card in the pill when closed; fallback watcher
+      mirrors Notify calls when another server owns the bus
+- [x] Agents: Claude Code, Codex, Copilot and Cursor session readers with
+      prompt/action/model/token counters
+- [ ] Agents: subscription rate-limit meters
 - [ ] Calendar: RRULE recurrence, TZID handling, multiple calendar sources
 - [ ] Up next: fallback for players without TrackList, current track marker
 - [ ] Live equalizer: multi-band FFT instead of one loudness scalar
@@ -86,27 +87,28 @@ Feature catalog is complete (73 Features, 8 groups: all 72 kept parity features
 
 ### Files
 
-- [ ] Clipboard: image/file history, auto-clear on delay/lock/sleep, ignored
-      apps, retention setting, preview
+- [x] Clipboard: image/file history, auto-clear on delay/lock/sleep, ignored
+      apps, retention setting, preview, settings panel
 - [ ] Paste as plain text: preserve/restore original clipboard content
-- [ ] Shelf: drag-and-drop onto the island, file/folder picker, open/share
-- [ ] Clean URL: user-editable tracking params, auto/manual toggle
+- [ ] Shelf: drag-and-drop onto the island (file/folder picker, open/share done)
+- [x] Clean URL: user-editable tracking params, auto/manual toggle
 
 ### System monitor
 
-- [ ] Alerts: configurable thresholds UI, OS notifications, cooldown/hysteresis,
+- [x] Alerts: configurable thresholds UI, OS notifications, cooldown,
       per-metric toggles
-- [ ] Monitor: per-core CPU, history graphs, network speed test, energy-hungry
-      apps view, broader GPU support, disk activity, fan PWM/curves
-- [ ] Pill readouts for monitor values (menu-bar style)
+- [x] Monitor: per-core CPU, history sparklines, network speed test, top CPU
+      apps, disk activity, fan PWM read/set (CLI), broader GPU sensors
+- [ ] Monitor: fan curve presets/UI
+- [x] Pill readouts for monitor values (menu-bar style)
 
 ### Windows
 
-- [ ] Switcher: live previews (screencopy), display filters, app grouping,
+- [x] Switcher: live previews (screencopy), display filters, app grouping,
       MRU order
 - [ ] Maximize: automatic titlebar double-click / rule guidance
-- [ ] Window layout: edge snapping, modifier-drag gestures, restore tiled
-      layouts, saved presets, specific monitor moves
+- [ ] Window layout: modifier-drag gestures, restore tiled layouts
+      (edge/corner snapping, saved presets, specific monitor moves done)
 - [ ] AutoQuit: live-verify socket watcher, exclude tray apps
 
 ### Input

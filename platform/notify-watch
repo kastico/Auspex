@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# Fallback notification watcher for when another process owns
+# org.freedesktop.Notifications: listens on the session bus for Notify method
+# calls and prints one JSON line per notification for the Island.
+#   notify-watch          watch until killed (silent when Auspex owns the bus)
+#   notify-watch parse    parse dbus-monitor text from stdin (testing)
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+
+def unquote(value):
+    out = []
+    escaped = False
+    for char in value:
+        if escaped:
+            out.append({"n": "\n", "t": "\t", '"': '"', "\\": "\\"}.get(char, char))
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        else:
+            out.append(char)
+    return "".join(out)
+
+
+STRING_RE = re.compile(r'^\s*string "(.*)"\s*$')
+
+
+def parse_stream(lines):
+    in_notify = False
+    top_level = []
+    for raw in lines:
+        line = raw.rstrip("\n")
+        if not line.strip():
+            continue
+        if "member=Notify" in line and ("method call" in line or "signal" in line):
+            in_notify = True
+            top_level = []
+            continue
+        if in_notify:
+            if re.match(r"^(method call|method return|signal|error|   ->)", line):
+                in_notify = False
+                continue
+            match = STRING_RE.match(line)
+            if match and not line.startswith("      "):
+                top_level.append(unquote(match.group(1)))
+            # top-level arguments are indented by 3 spaces in dbus-monitor output
+            if len(top_level) >= 4:
+                yield {"appName": top_level[0] or "Notification",
+                       "summary": top_level[2], "body": top_level[3]}
+                in_notify = False
+                top_level = []
+
+
+def others_own_bus():
+    try:
+        import dbus
+    except ImportError:
+        return False
+    try:
+        bus = dbus.SessionBus()
+        owner = bus.get_name_owner("org.freedesktop.Notifications")
+        obj = bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus")
+        iface = dbus.Interface(obj, "org.freedesktop.DBus")
+        pid = int(iface.GetConnectionUnixProcessID(owner))
+        return pid != os.getppid()
+    except Exception:
+        return False
+
+
+def emit(item):
+    sys.stdout.write(json.dumps(item, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def watch():
+    if not shutil.which("dbus-monitor"):
+        return
+    last = None
+    while True:
+        other = others_own_bus()
+        if other and not last:
+            command = [
+                "dbus-monitor", "--session",
+                "type='method_call',interface='org.freedesktop.Notifications',member='Notify'",
+            ]
+            try:
+                last = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        text=True, bufsize=1)
+            except OSError:
+                return
+            for item in parse_stream(last.stdout):
+                if not others_own_bus():
+                    break
+                emit(item)
+        elif not other and last:
+            try:
+                last.terminate()
+            except OSError:
+                pass
+            last = None
+        time.sleep(5)
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == "parse":
+        for item in parse_stream(sys.stdin):
+            emit(item)
+        return 0
+    watch()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

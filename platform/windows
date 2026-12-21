@@ -157,7 +157,28 @@ def list_windows():
         if str(client.get("class") or "") in ("qs", "quickshell"):
             continue
         out.append(summarize(client, active))
-    return {"available": True, "windows": out}
+    def sort_key(item):
+        if item.get("active"):
+            return (-1, 0)
+        client = next((c for c in clients if isinstance(c, dict)
+                       and str(c.get("address") or "") == item["address"]), {})
+        try:
+            return (0, int(client.get("focusHistoryID")))
+        except (TypeError, ValueError):
+            return (0, 999999)
+    out.sort(key=sort_key)
+    monitor_info = []
+    for monitor in monitors():
+        if not isinstance(monitor, dict):
+            continue
+        monitor_info.append({
+            "id": int(monitor.get("id") or 0),
+            "name": str(monitor.get("name") or ("monitor " + str(monitor.get("id") or 0))),
+            "focused": bool(monitor.get("focused")),
+            "x": int(monitor.get("x") or 0), "y": int(monitor.get("y") or 0),
+            "width": int(monitor.get("width") or 0), "height": int(monitor.get("height") or 0),
+        })
+    return {"available": True, "windows": out, "monitors": monitor_info}
 
 
 def active_window():
@@ -239,7 +260,8 @@ def layout(args):
         if preset == "maximize":
             result = maximize(window["address"])
             return result
-        if preset not in ("left", "right", "center"):
+        if preset not in ("left", "right", "center", "top", "bottom",
+                          "topleft", "topright", "bottomleft", "bottomright"):
             return {"ok": False, "error": "unknown snap preset"}
         state = read_json(STATE, {})
         state = save_geometry(state, window)
@@ -259,10 +281,23 @@ def layout(args):
         if not window["floating"]:
             lua_dispatch("hl.dsp.window.float()")
             time.sleep(0.05)
+        half_w, half_h = mw // 2, mh // 2
         if preset == "left":
-            x, y, w, h = mx, my, mw // 2, mh
+            x, y, w, h = mx, my, half_w, mh
         elif preset == "right":
-            x, y, w, h = mx + mw // 2, my, mw // 2, mh
+            x, y, w, h = mx + half_w, my, half_w, mh
+        elif preset == "top":
+            x, y, w, h = mx, my, mw, half_h
+        elif preset == "bottom":
+            x, y, w, h = mx, my + half_h, mw, mh - half_h
+        elif preset == "topleft":
+            x, y, w, h = mx, my, half_w, half_h
+        elif preset == "topright":
+            x, y, w, h = mx + half_w, my, half_w, half_h
+        elif preset == "bottomleft":
+            x, y, w, h = mx, my + half_h, half_w, half_h
+        elif preset == "bottomright":
+            x, y, w, h = mx + half_w, my + half_h, half_w, half_h
         else:
             w, h = int(mw * 0.6), int(mh * 0.7)
             x, y = mx + (mw - w) // 2, my + (mh - h) // 2
@@ -328,13 +363,80 @@ def layout(args):
             index = ids.index(window["monitor"])
         except ValueError:
             index = 0
-        step = 1 if args[1] == "next" else -1
-        target = info[(index + step) % len(info)]
+        requested = args[1]
+        target = None
+        if requested not in ("next", "prev"):
+            for item in info:
+                if str(item.get("id")) == requested or str(item.get("name")) == requested:
+                    target = item
+                    break
+            if target is None:
+                return {"ok": False, "error": "unknown monitor"}
+        else:
+            step = 1 if requested == "next" else -1
+            target = info[(index + step) % len(info)]
         workspace = target.get("activeWorkspace") if isinstance(target.get("activeWorkspace"), dict) else {}
         target_ws = int(workspace.get("id") or 0)
         if target_ws <= 0:
             return {"ok": False, "error": "target monitor has no workspace"}
         return move_workspace(target_ws)
+
+    if action == "preset" and len(args) >= 2:
+        sub = args[1]
+        state = read_json(STATE, {})
+        presets = state.get("presets") if isinstance(state.get("presets"), dict) else {}
+        if sub == "list":
+            return {"ok": True, "presets": sorted(presets.keys())}
+        if sub == "save" and len(args) >= 3:
+            name = args[2]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name):
+                return {"ok": False, "error": "bad preset name"}
+            snapshot = {}
+            for window in list_windows()["windows"]:
+                if window["address"]:
+                    snapshot[window["address"]] = {
+                        "class": window["class"], "floating": window["floating"],
+                        "at": window["at"], "size": window["size"], "workspace": window["workspace"],
+                    }
+            presets[name] = snapshot
+            state["presets"] = presets
+            write_json(STATE, state)
+            return {"ok": True, "preset": name, "saved": len(snapshot)}
+        if sub == "restore" and len(args) >= 3:
+            name = args[2]
+            snapshot = presets.get(name)
+            if not isinstance(snapshot, dict):
+                return {"ok": False, "error": "preset not found"}
+            current = {window["address"]: window for window in list_windows()["windows"]}
+            restored = 0
+            for address, entry in snapshot.items():
+                if address not in current:
+                    continue
+                if not focus_address(address):
+                    continue
+                time.sleep(0.05)
+                window = active_summary()
+                if window is None:
+                    continue
+                if bool(entry.get("floating")) != bool(window["floating"]):
+                    lua_dispatch("hl.dsp.window.float()")
+                    time.sleep(0.05)
+                if entry.get("floating"):
+                    size = entry.get("size") or [0, 0]
+                    at = entry.get("at") or [0, 0]
+                    lua_dispatch("hl.dsp.window.resize({ x = %d, y = %d })" % (int(size[0]), int(size[1])))
+                    lua_dispatch("hl.dsp.window.move({ x = %d, y = %d })" % (int(at[0]), int(at[1])))
+                ws = int(entry.get("workspace") or 0)
+                if ws > 0 and ws != int(window.get("workspace") or 0):
+                    move_workspace(ws)
+                restored += 1
+            return {"ok": True, "preset": name, "restored": restored}
+        if sub == "delete" and len(args) >= 3:
+            presets.pop(args[2], None)
+            state["presets"] = presets
+            write_json(STATE, state)
+            return {"ok": True, "deleted": args[2]}
+        return {"ok": False, "error": "usage: windows layout preset list|save <name>|restore <name>|delete <name>"}
 
     if action == "save-all":
         state = read_json(STATE, {})

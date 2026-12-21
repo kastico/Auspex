@@ -304,7 +304,16 @@ Item {
   readonly property bool micMuted: Features.isInstalled("micMute") && Sound.micMuted
   readonly property real micWidth: root.micMuted ? Math.ceil(micMetrics.advanceWidth) + 2 : 0
   readonly property bool monitorAlert: MonitorAlerts.alerts.length > 0
+  readonly property bool monitorReadout: MonitorAlerts.readoutText !== ""
   readonly property bool notifPing: Features.isInstalled("notchNotifications") && root.notifFlash
+  readonly property var latestNotif: root.notifier && root.notifier.items && root.notifier.items.length > 0
+    ? root.notifier.items[0] : null
+  readonly property bool notifCard: root.notifPing && root.latestNotif !== null && !root.open && !root.titleMode
+  readonly property string notifLine: root.latestNotif
+    ? String(root.latestNotif.appName || "Notification") + " · " + String(root.latestNotif.summary || "")
+    : ""
+  readonly property real notifCardWidth: root.notifCard
+    ? Math.min(190, Math.max(84, Math.ceil(notifMetrics.advanceWidth) + 8)) : 0
   readonly property real iconChipWidth: 10
   readonly property real rightContentWidth: {
     var content = 0
@@ -314,12 +323,14 @@ Item {
     if (root.watchAlert) content += (content > 0 ? 5 : 0) + root.watchWidth
     if (root.micMuted) content += (content > 0 ? 5 : 0) + root.micWidth
     if (root.monitorAlert) content += (content > 0 ? 5 : 0) + root.iconChipWidth
-    if (root.notifPing) content += (content > 0 ? 5 : 0) + root.iconChipWidth
+    if (root.monitorReadout) content += (content > 0 ? 5 : 0) + Math.ceil(readoutMetrics.advanceWidth) + 2
+    if (root.notifCard) content += (content > 0 ? 5 : 0) + root.notifCardWidth
+    else if (root.notifPing) content += (content > 0 ? 5 : 0) + root.iconChipWidth
     return content
   }
   readonly property bool titleMode: root.showMusic && root.musicStyle === "title"
   readonly property real leftWingWidth: (root.showMusic || root.showMascot) && !root.titleMode ? 34 : 0
-  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted || root.monitorAlert || root.notifPing) ? 9 + root.rightContentWidth + 3 : 0
+  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted || root.monitorAlert || root.monitorReadout || root.notifPing) ? 9 + root.rightContentWidth + 3 : 0
   readonly property real titleMaxWidth: Config.value(root.cfg, "titleWidth", 180)
   readonly property real titleTextWidth: Math.max(24, Math.min(Math.ceil(titleMetrics.advanceWidth), root.titleMaxWidth))
   readonly property real titleClockWidth: Math.max(28, Math.ceil(titleClock.implicitWidth))
@@ -689,6 +700,20 @@ Item {
   }
 
   TextMetrics {
+    id: readoutMetrics
+    font.family: Config.value(Config.font, "family", "monospace")
+    font.pixelSize: 10
+    text: MonitorAlerts.readoutText
+  }
+
+  TextMetrics {
+    id: notifMetrics
+    font.family: Config.value(Config.font, "family", "monospace")
+    font.pixelSize: 10
+    text: root.notifLine
+  }
+
+  TextMetrics {
     id: micMetrics
     font.family: Config.value(Config.font, "family", "monospace")
     font.pixelSize: 10
@@ -907,11 +932,20 @@ Item {
 
             Row {
               visible: root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted
-                || root.monitorAlert || root.notifPing
+                || root.monitorAlert || root.monitorReadout || root.notifPing
               anchors.right: parent.right
               anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
               spacing: 5
+
+              Text {
+                visible: root.monitorReadout
+                anchors.verticalCenter: parent.verticalCenter
+                text: MonitorAlerts.readoutText
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
 
               Text {
                 visible: root.showTimer
@@ -950,10 +984,21 @@ Item {
               }
 
               Text {
-                visible: root.notifPing
+                visible: root.notifPing && !root.notifCard
                 anchors.verticalCenter: parent.verticalCenter
                 text: "󰂚"
                 color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
+
+              Text {
+                visible: root.notifCard
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(10, root.notifCardWidth)
+                elide: Text.ElideRight
+                text: root.notifCard ? root.notifLine : ""
+                color: Config.color("foreground", "#ffffff")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 10
               }

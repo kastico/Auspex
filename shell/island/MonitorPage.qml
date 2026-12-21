@@ -10,6 +10,10 @@ Item {
 
   property var stats: ({})
   property bool failed: false
+  property bool settingsOpen: false
+  property string speedTest: ""
+  property string speedNote: ""
+  property bool speedRunning: false
 
   readonly property bool showCpu: Features.isInstalled("monitorCPU")
   readonly property bool showGpu: Features.isInstalled("monitorGPU")
@@ -23,9 +27,7 @@ Item {
   readonly property int cardCount: (page.showCpu ? 1 : 0) + (page.showGpu ? 1 : 0)
     + (page.showMemory ? 1 : 0) + (page.showNetwork ? 1 : 0) + (page.showDisk ? 1 : 0)
     + (page.showPower ? 1 : 0) + (page.showDevices ? 1 : 0) + (page.showFans ? 1 : 0)
-  readonly property int totalHeight: page.cardCount * 58 + Math.max(0, page.cardCount - 1) * 6
-    + (MonitorAlerts.alerts.length > 0 ? 18 : 0)
-  readonly property int contentHeight: Math.min(342, Math.max(58, page.totalHeight))
+  readonly property int contentHeight: Math.min(342, Math.max(58, cards.implicitHeight))
 
   implicitHeight: page.contentHeight
 
@@ -40,9 +42,12 @@ Item {
         id: "cpu", title: "CPU",
         value: c ? Math.round(c.percent || 0) + "%" : "—",
         detail: c ? ((c.cores || 0) + " cores"
+          + (Array.isArray(c.corePercent) && c.corePercent.length > 1
+            ? " · peak " + Math.max.apply(null, c.corePercent) + "%" : "")
           + (c.temp !== null && c.temp !== undefined ? " · " + c.temp + "°C" : "")
           + (c.load && c.load.length ? " · load " + Number(c.load[0]).toFixed(2) : "")) : "waiting for data",
-        bar: c ? (c.percent || 0) / 100 : -1
+        bar: c ? (c.percent || 0) / 100 : -1,
+        hist: stats.history && Array.isArray(stats.history.cpu) ? stats.history.cpu : []
       })
     }
 
@@ -70,7 +75,8 @@ Item {
           + (m.swapPercent ? " · swap " + m.swapPercent + "%" : "")
           + (m.pressure !== null && m.pressure !== undefined ? " · pressure " + Number(m.pressure).toFixed(1) : "")
           : "waiting for data",
-        bar: m ? m.percent / 100 : -1
+        bar: m ? m.percent / 100 : -1,
+        hist: stats.history && Array.isArray(stats.history.memory) ? stats.history.memory : []
       })
     }
 
@@ -79,8 +85,11 @@ Item {
       out.push({
         id: "network", title: "Network",
         value: n ? "↓ " + page.fmtRate(n.rxBps) + "  ↑ " + page.fmtRate(n.txBps) : "—",
-        detail: n ? "total " + page.fmtBytes((n.rxTotal || 0) + (n.txTotal || 0)) + (n.ip ? " · " + n.ip : "") : "waiting for data",
-        bar: -1
+        detail: n ? "total " + page.fmtBytes((n.rxTotal || 0) + (n.txTotal || 0)) + (n.ip ? " · " + n.ip : "")
+          + (page.speedTest !== "" ? " · speed " + page.speedTest : "")
+          + (page.speedNote !== "" ? " · " + page.speedNote : "") : "waiting for data",
+        bar: -1,
+        hist: stats.history && Array.isArray(stats.history.netRx) ? stats.history.netRx : []
       })
     }
 
@@ -94,7 +103,9 @@ Item {
       out.push({
         id: "disk", title: "Disk",
         value: first ? first.percent + "%" : "—",
-        detail: parts.length ? parts.join(" · ") : "waiting for data",
+        detail: (parts.length ? parts.join(" · ") : "waiting for data")
+          + (first && first.ioReadBps !== undefined
+            ? " · R " + page.fmtRate(first.ioReadBps) + " W " + page.fmtRate(first.ioWriteBps) : ""),
         bar: first ? first.percent / 100 : -1
       })
     }
@@ -105,6 +116,8 @@ Item {
       var extra = []
       if (present && p.timeLeft !== null && p.timeLeft !== undefined) extra.push(page.fmtDuration(p.timeLeft))
       if (present && p.health !== null && p.health !== undefined) extra.push("health " + p.health + "%")
+      var hungry = stats.energy && Array.isArray(stats.energy.apps) ? stats.energy.apps : []
+      if (hungry.length) extra.push("top " + hungry[0].name + " " + hungry[0].percent + "%")
       out.push({
         id: "power", title: "Power",
         value: present ? p.percent + "% · " + p.status : "no battery",
@@ -127,7 +140,10 @@ Item {
     if (page.showFans) {
       var f = Array.isArray(stats.fans) ? stats.fans : []
       var fanNames = []
-      for (var j = 0; j < Math.min(f.length, 3); j++) fanNames.push(f[j].name + " " + f[j].rpm + " rpm")
+      for (var j = 0; j < Math.min(f.length, 3); j++) {
+        fanNames.push(f[j].name + " " + f[j].rpm + " rpm"
+          + (f[j].pwm !== undefined ? " (" + f[j].pwm + "%)" : ""))
+      }
       out.push({
         id: "fans", title: "Fans",
         value: f.length ? f.length + (f.length === 1 ? " fan" : " fans") : "none",
@@ -146,10 +162,36 @@ Item {
     if (page.showMemory) out.push("memory")
     if (page.showNetwork) out.push("network")
     if (page.showDisk) out.push("disk")
-    if (page.showPower) out.push("power")
+    if (page.showPower) {
+      out.push("power")
+      out.push("energy")
+    }
     if (page.showDevices) out.push("devices")
     if (page.showFans) out.push("fans")
+    out.push("history")
     return out
+  }
+
+  function runSpeedTest() {
+    if (page.speedRunning) return
+    page.speedRunning = true
+    page.speedNote = "testing…"
+    speedProc.command = [Config.platformDir + "/monitor", "speedtest"]
+    speedProc.running = true
+  }
+
+  function cycleSetting(key, values) {
+    var current = MonitorAlerts.config[key]
+    var idx = values.indexOf(current)
+    var next = values[(idx + 1) % values.length]
+    MonitorAlerts.setSetting(key, next)
+  }
+
+  function fmtCooldown(seconds) {
+    var s = Number(seconds || 0)
+    if (s === 0) return "off"
+    if (s < 60) return s + "s"
+    return Math.round(s / 60) + "m"
   }
 
   function refresh() {
@@ -213,6 +255,27 @@ Item {
     onTriggered: page.refresh()
   }
 
+  Process {
+    id: speedProc
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        page.speedRunning = false
+        try {
+          var data = JSON.parse(text)
+          if (data.ok) {
+            page.speedTest = data.mbps + " Mbps"
+            page.speedNote = ""
+          } else {
+            page.speedNote = data.error || "speed test failed"
+          }
+        } catch (e) {
+          page.speedNote = "speed test failed"
+        }
+      }
+    }
+  }
+
   Flickable {
     anchors.fill: parent
     clip: true
@@ -226,6 +289,133 @@ Item {
       id: cards
       width: parent.width
       spacing: 6
+
+      Item {
+        width: parent.width
+        height: 24
+
+        Text {
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          text: "monitor"
+          color: Config.color("muted", "#8b918f")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 8
+          font.bold: true
+        }
+
+        HubButton {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          implicitHeight: 22
+          label: "⚙ alerts"
+          selected: page.settingsOpen
+          onClicked: page.settingsOpen = !page.settingsOpen
+        }
+      }
+
+      Rectangle {
+        visible: page.settingsOpen
+        width: parent.width
+        height: visible ? alertSettings.implicitHeight + 16 : 0
+        radius: 10
+        color: Config.color("islandSurface", "#12e6dfd1")
+        border.width: 1
+        border.color: Config.color("islandHairline", "#26f04a32")
+
+        Column {
+          id: alertSettings
+          x: 8
+          y: 8
+          width: parent.width - 16
+          spacing: 5
+
+          Row {
+            spacing: 5
+
+            HubButton {
+              implicitHeight: 22
+              label: "CPU " + MonitorAlerts.config.cpuPercent + "%"
+              onClicked: page.cycleSetting("cpuPercent", [50, 70, 80, 90, 95])
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "CPU temp " + MonitorAlerts.config.cpuTemp + "°"
+              onClicked: page.cycleSetting("cpuTemp", [60, 70, 80, 88, 95])
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "GPU temp " + MonitorAlerts.config.gpuTemp + "°"
+              onClicked: page.cycleSetting("gpuTemp", [60, 70, 80, 88, 95])
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "RAM " + MonitorAlerts.config.memoryPercent + "%"
+              onClicked: page.cycleSetting("memoryPercent", [60, 70, 80, 90, 95])
+            }
+          }
+
+          Row {
+            spacing: 5
+
+            HubButton {
+              implicitHeight: 22
+              label: "Disk " + MonitorAlerts.config.diskPercent + "%"
+              onClicked: page.cycleSetting("diskPercent", [75, 80, 90, 95])
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "Battery " + MonitorAlerts.config.batteryPercent + "%"
+              onClicked: page.cycleSetting("batteryPercent", [5, 10, 15, 20])
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "cooldown " + page.fmtCooldown(MonitorAlerts.config.cooldownSeconds)
+              onClicked: page.cycleSetting("cooldownSeconds", [0, 60, 300, 600, 1800])
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "notify " + (MonitorAlerts.config.notify !== false ? "on" : "off")
+              selected: MonitorAlerts.config.notify !== false
+              onClicked: MonitorAlerts.setSetting("notify", MonitorAlerts.config.notify === false ? "on" : "off")
+            }
+          }
+
+          Row {
+            spacing: 5
+
+            HubButton {
+              implicitHeight: 22
+              label: "pill: " + String(MonitorAlerts.config.pillReadout || "off")
+              onClicked: page.cycleSetting("pillReadout", ["off", "cpu", "memory", "network", "power"])
+            }
+
+            Repeater {
+              model: [
+                { id: "cpu", label: "cpu" },
+                { id: "gpu", label: "gpu" },
+                { id: "memory", label: "ram" },
+                { id: "disk", label: "disk" },
+                { id: "power", label: "batt" }
+              ]
+
+              HubButton {
+                required property var modelData
+                implicitHeight: 22
+                label: modelData.label
+                selected: (MonitorAlerts.config.enabled || []).indexOf(modelData.id) >= 0
+                onClicked: MonitorAlerts.toggleMetric(modelData.id)
+              }
+            }
+          }
+        }
+      }
 
       Text {
         visible: MonitorAlerts.alerts.length > 0
@@ -245,7 +435,7 @@ Item {
           id: card
           required property var modelData
           width: cards.width
-          height: 58
+          height: 62
           radius: 12
           color: Config.color("islandSurface", "#12e6dfd1")
           border.width: 1
@@ -271,7 +461,19 @@ Item {
                 font.bold: true
               }
 
+              HubButton {
+                visible: card.modelData.id === "network"
+                anchors.right: valueText.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 18
+                label: page.speedRunning ? "testing…" : "test speed"
+                enabled: !page.speedRunning
+                onClicked: page.runSpeedTest()
+              }
+
               Text {
+                id: valueText
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: card.modelData.value
@@ -293,8 +495,34 @@ Item {
               font.pixelSize: 9
             }
 
+            Canvas {
+              id: spark
+              readonly property var hist: Array.isArray(card.modelData.hist) ? card.modelData.hist : []
+              visible: hist.length > 1
+              width: parent.width
+              height: 12
+              onHistChanged: requestPaint()
+              onPaint: {
+                var ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                if (hist.length < 2) return
+                var maxValue = 1
+                for (var i = 0; i < hist.length; i++) if (Number(hist[i]) > maxValue) maxValue = Number(hist[i])
+                ctx.strokeStyle = Config.color("accent", "#f04a32")
+                ctx.lineWidth = 1.5
+                ctx.beginPath()
+                for (var j = 0; j < hist.length; j++) {
+                  var x = width * j / (hist.length - 1)
+                  var y = height - 1 - (height - 2) * (Number(hist[j]) / maxValue)
+                  if (j === 0) ctx.moveTo(x, y)
+                  else ctx.lineTo(x, y)
+                }
+                ctx.stroke()
+              }
+            }
+
             Rectangle {
-              visible: card.modelData.bar >= 0
+              visible: spark.visible === false && card.modelData.bar >= 0
               width: parent.width
               height: 3
               radius: 1.5

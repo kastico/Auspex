@@ -3,6 +3,7 @@
 # Run: python3 tests/test_monitor.py
 import json
 import os
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -33,6 +34,47 @@ class MonitorTest(unittest.TestCase):
         self.assertIsInstance(data["devices"]["count"], int)
         self.assertIsInstance(data["fans"], list)
         self.assertIn("present", data["power"])
+        self.assertIsInstance(data["cpu"]["corePercent"], list)
+        self.assertIn("ioReadBps", data["disk"][0])
+
+    def test_history_section_and_energy(self):
+        data = self.run_monitor("cpu,memory,network,history,energy")
+        self.assertIn("history", data)
+        for key in ("cpu", "memory", "netRx", "netTx"):
+            self.assertIsInstance(data["history"][key], list)
+        self.assertIsInstance(data["energy"]["apps"], list)
+
+    def test_config_round_trip_and_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, XDG_CONFIG_HOME=tmp)
+            def run(*args):
+                result = subprocess.run([str(MONITOR), *args], capture_output=True, text=True, env=env)
+                return result
+            defaults = json.loads(run("config", "get").stdout)
+            self.assertEqual(defaults["cpuPercent"], 90)
+            self.assertEqual(defaults["pillReadout"], "off")
+            changed = json.loads(run("config", "set", "cpuPercent", "80").stdout)
+            self.assertEqual(changed["cpuPercent"], 80)
+            enabled = json.loads(run("config", "set", "enabled", "cpu,memory").stdout)
+            self.assertEqual(enabled["enabled"], ["cpu", "memory"])
+            readout = json.loads(run("config", "set", "pillReadout", "cpu").stdout)
+            self.assertEqual(readout["pillReadout"], "cpu")
+            self.assertNotEqual(run("config", "set", "pillReadout", "nope").returncode, 0)
+            self.assertNotEqual(run("config", "set", "unknown", "1").returncode, 0)
+
+    def test_speedtest_with_fake_curl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            curl = bin_dir / "curl"
+            curl.write_text("#!/bin/sh\nprintf '12500000'\n", encoding="utf-8")
+            curl.chmod(curl.stat().st_mode | stat.S_IEXEC)
+            env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+            result = subprocess.run([str(MONITOR), "speedtest"], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["mbps"], 100.0)
 
 
 class WatchTest(unittest.TestCase):

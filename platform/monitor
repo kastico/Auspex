@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # System monitor snapshot as JSON.
-#   monitor [sections]  comma list of: cpu,gpu,memory,network,disk,power,devices,fans
+#   monitor [sections]  comma list of: cpu,gpu,memory,network,disk,power,devices,fans,history,energy
+#   monitor speedtest   network download speed in Mbps
+#   monitor fan list | monitor fan set <hwmon> <index> <percent|auto>
+#   monitor config get | monitor config set <key> <value>
 # Prints only the requested sections (all when omitted). CPU and network
 # rates keep their previous sample in $XDG_RUNTIME_DIR/auspex.
 
@@ -14,6 +17,93 @@ import time
 
 HOME = os.path.expanduser("~")
 STATE_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "auspex")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "monitor.json")
+DEFAULT_CONFIG = {
+    "cpuPercent": 90,
+    "cpuTemp": 88,
+    "gpuTemp": 88,
+    "memoryPercent": 90,
+    "memoryPressure": 10,
+    "diskPercent": 90,
+    "batteryPercent": 15,
+    "cooldownSeconds": 300,
+    "notify": True,
+    "enabled": ["cpu", "gpu", "memory", "disk", "power"],
+    "pillReadout": "off",
+}
+METRICS = ["cpu", "gpu", "memory", "disk", "power"]
+READOUTS = ["off", "cpu", "memory", "network", "power"]
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def write_json(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def read_config():
+    raw = read_json(CONFIG, {})
+    cfg = dict(DEFAULT_CONFIG)
+    for key in DEFAULT_CONFIG:
+        if key in raw:
+            cfg[key] = raw[key]
+    for key, lo, hi in (("cpuPercent", 10, 100), ("cpuTemp", 40, 110), ("gpuTemp", 40, 110),
+                        ("memoryPercent", 10, 100), ("memoryPressure", 1, 100),
+                        ("diskPercent", 10, 100), ("batteryPercent", 1, 100),
+                        ("cooldownSeconds", 0, 3600)):
+        try:
+            cfg[key] = max(lo, min(hi, int(cfg[key])))
+        except (TypeError, ValueError):
+            cfg[key] = DEFAULT_CONFIG[key]
+    cfg["notify"] = bool(cfg["notify"])
+    enabled = cfg.get("enabled")
+    if isinstance(enabled, str):
+        enabled = [part.strip() for part in enabled.split(",") if part.strip()]
+    if not isinstance(enabled, list):
+        enabled = list(METRICS)
+    cfg["enabled"] = [item for item in enabled if item in METRICS]
+    if cfg.get("pillReadout") not in READOUTS:
+        cfg["pillReadout"] = "off"
+    return cfg
+
+
+def set_config(key, value):
+    cfg = read_config()
+    if key in ("cpuPercent", "cpuTemp", "gpuTemp", "memoryPercent", "memoryPressure",
+               "diskPercent", "batteryPercent", "cooldownSeconds"):
+        if not value.lstrip("-").isdigit():
+            raise SystemExit("monitor: %s must be a number" % key)
+        cfg[key] = int(value)
+    elif key == "notify":
+        if value not in ("on", "off", "true", "false", "1", "0"):
+            raise SystemExit("monitor: notify must be on or off")
+        cfg["notify"] = value in ("on", "true", "1")
+    elif key == "enabled":
+        cfg["enabled"] = [part.strip() for part in value.split(",") if part.strip() in METRICS]
+    elif key == "pillReadout":
+        if value not in READOUTS:
+            raise SystemExit("monitor: pillReadout must be one of " + ", ".join(READOUTS))
+        cfg["pillReadout"] = value
+    else:
+        raise SystemExit("monitor: unknown setting %s" % key)
+    write_json(CONFIG, cfg)
+    return read_config()
 
 
 def read(path):
@@ -63,6 +153,34 @@ def cpu():
             pass
     write_state("monitor-cpu", "%d %d" % (total, idle))
 
+    core_percent = []
+    core_prev = read_json(os.path.join(STATE_DIR, "monitor-cpu-cores.json"), {})
+    core_next = {}
+    for line in parts:
+        fields = line.split()
+        if not fields or not fields[0].startswith("cpu") or fields[0] == "cpu":
+            continue
+        try:
+            values = [int(value) for value in fields[1:]]
+        except ValueError:
+            continue
+        core = fields[0][3:]
+        c_idle = (values[3] if len(values) > 3 else 0) + (values[4] if len(values) > 4 else 0)
+        c_total = sum(values)
+        pct = 0
+        prev_core = core_prev.get(core)
+        if isinstance(prev_core, list) and len(prev_core) == 2:
+            try:
+                prev_total, prev_idle = int(prev_core[0]), int(prev_core[1])
+                delta = c_total - prev_total
+                if delta > 0:
+                    pct = round((delta - max(0, c_idle - prev_idle)) * 100 / delta)
+            except (TypeError, ValueError):
+                pass
+        core_percent.append(max(0, min(100, pct)))
+        core_next[core] = [c_total, c_idle]
+    write_json(os.path.join(STATE_DIR, "monitor-cpu-cores.json"), core_next)
+
     temp = None
     for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         name = read(os.path.join(hw, "name")).strip()
@@ -80,7 +198,8 @@ def cpu():
         load = [round(x, 2) for x in os.getloadavg()]
     except OSError:
         load = [0, 0, 0]
-    return {"percent": percent, "cores": os.cpu_count() or 0, "temp": temp, "load": load}
+    return {"percent": percent, "cores": os.cpu_count() or 0, "corePercent": core_percent,
+            "temp": temp, "load": load}
 
 
 def memory():
@@ -279,8 +398,154 @@ def fans():
             if rpm is None:
                 continue
             label = read(fan_in.replace("_input", "_label")).strip() or name
-            out.append({"name": label, "rpm": int(rpm)})
+            index = os.path.basename(fan_in).replace("fan", "").replace("_input", "")
+            pwm_value = read_float(os.path.join(hw, "pwm" + index))
+            pwm_enable = read(os.path.join(hw, "pwm" + index + "_enable")).strip()
+            item = {"name": label, "rpm": int(rpm), "hwmon": os.path.basename(hw), "index": index}
+            if pwm_value is not None:
+                item["pwm"] = round(pwm_value * 100 / 255)
+            if pwm_enable != "":
+                item["pwmEnable"] = pwm_enable
+            out.append(item)
     return out
+
+
+def disk_io():
+    now = time.time()
+    sectors_read = sectors_written = 0
+    for line in read("/proc/diskstats").splitlines():
+        fields = line.split()
+        if len(fields) < 10:
+            continue
+        name = fields[2]
+        if name.startswith(("loop", "ram", "zram", "dm-", "sr")):
+            continue
+        if fields[3] == "0" and fields[7] == "0":
+            continue
+        try:
+            sectors_read += int(fields[5])
+            sectors_written += int(fields[9])
+        except ValueError:
+            pass
+    prev = read_json(os.path.join(STATE_DIR, "monitor-disk-io.json"), {})
+    read_bps = write_bps = 0
+    if prev:
+        try:
+            elapsed = now - float(prev.get("time") or 0)
+            if 0 < elapsed < 60:
+                read_bps = max(0, int((sectors_read - int(prev.get("read") or 0)) * 512 / elapsed))
+                write_bps = max(0, int((sectors_written - int(prev.get("write") or 0)) * 512 / elapsed))
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
+    write_json(os.path.join(STATE_DIR, "monitor-disk-io.json"),
+               {"time": now, "read": sectors_read, "write": sectors_written})
+    return read_bps, write_bps
+
+
+def energy():
+    apps = {}
+    if shutil.which("ps"):
+        try:
+            out = subprocess.run(["ps", "-eo", "comm=,%cpu=", "--sort=-%cpu"],
+                                 capture_output=True, text=True, timeout=3).stdout
+            for line in out.splitlines()[:40]:
+                parts = line.strip().split(None, 1)
+                if len(parts) != 2:
+                    continue
+                try:
+                    percent = float(parts[1])
+                except ValueError:
+                    continue
+                if percent <= 0:
+                    continue
+                apps[parts[0]] = max(apps.get(parts[0], 0.0), percent)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    ranked = sorted(apps.items(), key=lambda item: item[1], reverse=True)[:5]
+    return {"apps": [{"name": name, "percent": round(percent, 1)} for name, percent in ranked]}
+
+
+def history_state():
+    data = read_json(os.path.join(STATE_DIR, "monitor-history.json"), {})
+    out = {}
+    for key in ("cpu", "memory", "netRx", "netTx"):
+        values = data.get(key) if isinstance(data.get(key), list) else []
+        out[key] = [round(float(v), 1) for v in values[-40:] if isinstance(v, (int, float))]
+    return out
+
+
+def update_history(out):
+    history = history_state()
+    changed = False
+    if isinstance(out.get("cpu"), dict):
+        history["cpu"] = (history["cpu"] + [float(out["cpu"].get("percent") or 0)])[-40:]
+        changed = True
+    if isinstance(out.get("memory"), dict):
+        history["memory"] = (history["memory"] + [float(out["memory"].get("percent") or 0)])[-40:]
+        changed = True
+    if isinstance(out.get("network"), dict):
+        history["netRx"] = (history["netRx"] + [float(out["network"].get("rxBps") or 0)])[-40:]
+        history["netTx"] = (history["netTx"] + [float(out["network"].get("txBps") or 0)])[-40:]
+        changed = True
+    if changed:
+        write_json(os.path.join(STATE_DIR, "monitor-history.json"), history)
+    return history
+
+
+def speedtest():
+    if not shutil.which("curl"):
+        return {"ok": False, "mbps": 0, "error": "curl missing"}
+    try:
+        result = subprocess.run(
+            ["curl", "-fsS", "-o", "/dev/null", "--max-time", "8", "-w", "%{speed_download}",
+             "https://speed.cloudflare.com/__down?bytes=10000000"],
+            capture_output=True, text=True, timeout=12,
+        )
+        if result.returncode != 0:
+            return {"ok": False, "mbps": 0, "error": "download failed"}
+        bytes_per_sec = float(result.stdout.strip() or 0)
+        return {"ok": True, "mbps": round(bytes_per_sec * 8 / 1000000, 1), "error": ""}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {"ok": False, "mbps": 0, "error": "download failed"}
+
+
+def fan_control(args):
+    command = args[0] if args else "list"
+    if command == "list":
+        return {"ok": True, "fans": fans()}
+    if command != "set" or len(args) < 4:
+        raise SystemExit("monitor fan list | monitor fan set <hwmon> <index> <percent|auto>")
+    target, index, value = args[1], args[2], args[3]
+    if not index.isdigit():
+        raise SystemExit("monitor: fan index must be a number")
+    hw = None
+    for entry in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        if os.path.basename(entry) == target or read(os.path.join(entry, "name")).strip() == target:
+            hw = entry
+            break
+    if hw is None:
+        return {"ok": False, "error": "hwmon not found"}
+    pwm = os.path.join(hw, "pwm" + index)
+    enable = os.path.join(hw, "pwm" + index + "_enable")
+    if not os.path.exists(pwm):
+        return {"ok": False, "error": "pwm control not found"}
+    try:
+        if value == "auto":
+            with open(enable, "w", encoding="utf-8") as f:
+                f.write("2\n")
+            return {"ok": True, "hwmon": os.path.basename(hw), "index": int(index), "mode": "auto"}
+        if not value.isdigit() or not 0 <= int(value) <= 100:
+            raise SystemExit("monitor: fan percent must be 0-100 or auto")
+        with open(enable, "w", encoding="utf-8") as f:
+            f.write("1\n")
+        with open(pwm, "w", encoding="utf-8") as f:
+            f.write(str(round(int(value) * 255 / 100)) + "\n")
+        return {"ok": True, "hwmon": os.path.basename(hw), "index": int(index),
+                "percent": int(value), "mode": "manual"}
+    except PermissionError:
+        return {"ok": False, "error": "permission denied (needs root)"}
+    except OSError as error:
+        return {"ok": False, "error": str(error)}
 
 
 SECTIONS = {
@@ -292,11 +557,30 @@ SECTIONS = {
     "power": power,
     "devices": devices,
     "fans": fans,
+    "energy": energy,
+    "history": history_state,
 }
 
 
 def main():
-    wanted = [part.strip() for part in sys.argv[1].split(",")] if len(sys.argv) > 1 else list(SECTIONS)
+    args = sys.argv[1:]
+    if args and args[0] == "config":
+        if len(args) >= 2 and args[1] == "get":
+            print(json.dumps(read_config()))
+            return
+        if len(args) >= 4 and args[1] == "set":
+            set_config(args[2], " ".join(args[3:]))
+            print(json.dumps(read_config()))
+            return
+        raise SystemExit("monitor config get | monitor config set <key> <value>")
+    if args and args[0] == "speedtest":
+        print(json.dumps(speedtest()))
+        return
+    if args and args[0] == "fan":
+        print(json.dumps(fan_control(args[1:])))
+        return
+    wanted = [part.strip() for part in (args[0] if args else "").split(",") if part.strip()] or \
+        [name for name in SECTIONS if name not in ("history", "energy")]
     out = {}
     for name in wanted:
         collect = SECTIONS.get(name)
@@ -306,6 +590,16 @@ def main():
             out[name] = collect()
         except Exception:
             out[name] = None
+    if isinstance(out.get("disk"), list) and out["disk"]:
+        read_bps, write_bps = disk_io()
+        out["disk"][0]["ioReadBps"] = read_bps
+        out["disk"][0]["ioWriteBps"] = write_bps
+    if any(key in out for key in ("cpu", "memory", "network")):
+        hist = update_history(out)
+        if "history" in wanted:
+            out["history"] = history_state()
+        elif "history" in out:
+            out["history"] = hist
     print(json.dumps(out, separators=(",", ":")))
 
 

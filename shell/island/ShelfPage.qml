@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Dialogs
+import Quickshell
 import ".."
 
 // The Shelf: parked files, links and text, kept between sessions.
@@ -21,10 +23,39 @@ Item {
     page.input = ""
   }
 
+  function pathOf(url) {
+    var s = String(url)
+    if (s.indexOf("file://") === 0) s = s.slice(7)
+    return decodeURIComponent(s)
+  }
+
+  function parkFiles(files) {
+    for (var i = 0; i < files.length; i++) {
+      var path = page.pathOf(files[i])
+      if (path !== "") Shelf.add(path)
+    }
+  }
+
   function kindGlyph(kind) {
     if (kind === "file") return "▤"
     if (kind === "link") return "→"
     return "▪"
+  }
+
+  FileDialog {
+    id: filePicker
+    title: "Park files"
+    fileMode: FileDialog.OpenFiles
+    onAccepted: page.parkFiles(selectedFiles)
+  }
+
+  FolderDialog {
+    id: folderPicker
+    title: "Park a folder"
+    onAccepted: {
+      var path = page.pathOf(selectedFolder)
+      if (path !== "") Shelf.add(path)
+    }
   }
 
   onVisibleChanged: if (page.visible) Shelf.refresh()
@@ -62,6 +93,16 @@ Item {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           spacing: 6
+
+          HubButton {
+            label: "files"
+            onClicked: filePicker.open()
+          }
+
+          HubButton {
+            label: "folder"
+            onClicked: folderPicker.open()
+          }
 
           HubButton {
             label: "park clipboard"

@@ -5,9 +5,10 @@
 #   "title":"...","prompt":"...","action":"Read AGENTS.md","model":"...",
 #   "sandbox":"myproj","windowPid":456}]}
 #
-# Session details are best-effort and read-only: pi reads its JSONL session
-# files, OpenCode reads its local SQLite database. Agents without a known
-# session source still appear with process information only.
+# Session details are best-effort and read-only: pi, Claude Code, Codex,
+# Copilot and Cursor read their local JSONL session files, OpenCode reads its
+# local SQLite database. Agents without a known session source still appear
+# with process information only.
 
 import json
 import os
@@ -27,11 +28,14 @@ AGENTS = {
     "opencode": ("opencode", "OpenCode"),
     "claude": ("claude", "Claude Code"),
     "codex": ("codex", "Codex"),
+    "copilot": ("copilot", "Copilot"),
+    "cursor": ("cursor", "Cursor"),
     "gemini": ("gemini", "Gemini"),
     "agy": ("agy", "Agy"),
     "aider": ("aider", "Aider"),
     "goose": ("goose", "Goose"),
 }
+AGENT_ALIASES = {"cursor-agent": "cursor", "cursor_cli": "cursor"}
 
 STATUS_RANK = {"attention": 0, "working": 1, "running": 2, "waiting": 3, "idle": 4, "done": 5}
 
@@ -143,6 +147,13 @@ def basename(path):
 
 def format_tool(name, args, limit=64):
     n = str(name or "").lower()
+    aliases = {
+        "read_file": "read", "view_file": "read", "open_file": "read",
+        "write_file": "write", "edit_file": "edit", "replace_in_file": "edit",
+        "run_command": "bash", "shell_command": "bash", "execute": "bash",
+        "search_files": "grep", "list_dir": "glob", "list_directory": "glob",
+    }
+    n = aliases.get(n, n)
     if not isinstance(args, dict):
         args = {}
     path = args.get("path") or args.get("filePath") or args.get("file_path") or args.get("file") or ""
@@ -455,6 +466,400 @@ def opencode_session(cwd, now):
                 pass
 
 
+# ----- claude code ------------------------------------------------------------
+
+
+def jsonl_candidates(root, suffix=".jsonl", limit=400):
+    out = []
+    if not os.path.isdir(root):
+        return out
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.endswith(suffix):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                out.append((os.path.getmtime(path), path))
+            except OSError:
+                continue
+    out.sort(reverse=True)
+    return [path for _, path in out[:limit]]
+
+
+def claude_session(cwd, started, now):
+    root = os.path.join(HOME, ".claude", "projects")
+    if not os.path.isdir(root):
+        return None
+    paths = []
+    if cwd:
+        encoded = cwd.replace("/", "-")
+        folder = os.path.join(root, encoded)
+        if os.path.isdir(folder):
+            paths = jsonl_candidates(folder, limit=30)
+    if not paths and cwd:
+        for path in jsonl_candidates(root, limit=120):
+            head = read_text(path, 16384)
+            if '"cwd":"%s"' % cwd in head or '"cwd": "%s"' % cwd in head:
+                paths = [path]
+                break
+    if not paths:
+        return None
+    path = paths[0]
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+
+    prompt = first_prompt = ""
+    action = text_fallback = model = ""
+    last_role = last_stop = last_tool = ""
+    tokens_out = 0
+    for raw in tail_lines(path):
+        try:
+            entry = json.loads(raw)
+        except Exception:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        kind = str(entry.get("type") or "")
+        if kind not in ("user", "assistant"):
+            continue
+        message = entry.get("message") or {}
+        role = str(message.get("role") or kind)
+        content = message.get("content")
+        texts = []
+        tools = []
+        if isinstance(content, str):
+            texts = [content]
+        elif isinstance(content, list):
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "text" and str(part.get("text") or "").strip():
+                    texts.append(str(part.get("text")))
+                elif part.get("type") == "tool_use":
+                    tools.append((part.get("name"), part.get("input") or {}))
+        if role == "user":
+            if tools or any(isinstance(part, dict) and part.get("type") == "tool_result"
+                            for part in (content if isinstance(content, list) else [])):
+                continue
+            joined = " ".join(t for t in texts if t.strip())
+            if joined:
+                prompt = first_line(joined, 70)
+                if not first_prompt:
+                    first_prompt = prompt
+                last_role = "user"
+                last_stop = ""
+                last_tool = ""
+        elif role == "assistant":
+            last_role = "assistant"
+            last_stop = str(message.get("stop_reason") or "")
+            if message.get("model"):
+                model = str(message.get("model"))
+            usage = message.get("usage") or {}
+            if isinstance(usage, dict):
+                try:
+                    tokens_out += int(usage.get("output_tokens") or 0)
+                except (TypeError, ValueError):
+                    pass
+            if tools:
+                last_tool = str(tools[-1][0] or "")
+                action = format_tool(tools[-1][0], tools[-1][1])
+            elif texts:
+                cleaned = re.sub(r"[#*`>_]+", " ", " ".join(texts))
+                text_fallback = shorten(cleaned, 64)
+                action = text_fallback
+                last_tool = ""
+    if not prompt:
+        prompt = first_prompt
+    recent = (now - mtime) <= ACTIVE_WINDOW
+    if last_tool in ("AskUserQuestion", "ExitPlanMode"):
+        status = "attention"
+    elif last_role == "assistant" and last_stop in ("end_turn", "stop_sequence", "max_tokens"):
+        status = "done"
+    elif recent:
+        status = "working"
+    else:
+        status = "idle"
+    return {
+        "title": prompt,
+        "prompt": prompt,
+        "action": action or text_fallback,
+        "model": model,
+        "started": started,
+        "status": status,
+        "mtime": mtime,
+        "tokens_out": tokens_out,
+    }
+
+
+# ----- codex ------------------------------------------------------------------
+
+
+def codex_session(cwd, started, now):
+    root = os.path.join(HOME, ".codex", "sessions")
+    if not os.path.isdir(root):
+        return None
+    path = ""
+    for candidate in jsonl_candidates(root, limit=120):
+        head = read_text(candidate, 32768)
+        lines = head.splitlines()[:30]
+        matched = False
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except Exception:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            payload = entry.get("payload") or {}
+            if isinstance(payload, dict) and payload.get("cwd") == cwd:
+                matched = True
+                break
+        if matched:
+            path = candidate
+            break
+    if not path:
+        return None
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+
+    prompt = first_prompt = action = text_fallback = model = ""
+    last_role = last_tool = ""
+    tokens_out = 0
+    completed = False
+    attention = False
+    for line in read_text(path, 131072).splitlines()[:60]:
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        payload = entry.get("payload") or {}
+        if not isinstance(payload, dict):
+            continue
+        if entry.get("type") == "turn_context" and payload.get("model"):
+            model = str(payload.get("model"))
+        if entry.get("type") == "session_meta" and payload.get("model"):
+            model = model or str(payload.get("model"))
+    for raw in tail_lines(path):
+        try:
+            entry = json.loads(raw)
+        except Exception:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        kind = str(entry.get("type") or "")
+        payload = entry.get("payload") or {}
+        if not isinstance(payload, dict):
+            continue
+        ptype = str(payload.get("type") or "")
+        if kind == "turn_context" and payload.get("model"):
+            model = str(payload.get("model"))
+        elif kind == "event_msg":
+            if ptype in ("task_complete", "turn_complete"):
+                completed = True
+            elif ptype in ("approval_request", "request_approval", "exec_approval_request"):
+                attention = True
+            elif ptype == "token_count":
+                info = payload.get("info") or {}
+                usage = info.get("total_token_usage") or {}
+                if isinstance(usage, dict):
+                    try:
+                        tokens_out = int(usage.get("output_tokens") or 0)
+                    except (TypeError, ValueError):
+                        pass
+            elif ptype == "agent_message" and payload.get("message"):
+                text_fallback = shorten(payload.get("message"), 64)
+                action = text_fallback
+        elif kind == "response_item":
+            if ptype == "message":
+                role = str(payload.get("role") or "")
+                parts = payload.get("content") if isinstance(payload.get("content"), list) else []
+                texts = []
+                for part in parts:
+                    if isinstance(part, dict) and str(part.get("text") or "").strip():
+                        texts.append(str(part.get("text")))
+                joined = " ".join(texts)
+                if role == "user" and joined.strip():
+                    prompt = first_line(joined, 70)
+                    if not first_prompt:
+                        first_prompt = prompt
+                    last_role = "user"
+                    last_tool = ""
+                elif role == "assistant" and joined.strip():
+                    text_fallback = shorten(re.sub(r"[#*`>_]+", " ", joined), 64)
+                    action = text_fallback
+                    last_role = "assistant"
+                    last_tool = ""
+            elif ptype in ("function_call", "custom_tool_call"):
+                name = str(payload.get("name") or "")
+                raw_args = payload.get("arguments") or payload.get("input") or {}
+                if isinstance(raw_args, str):
+                    try:
+                        raw_args = json.loads(raw_args)
+                    except Exception:
+                        raw_args = {"command": raw_args}
+                last_tool = name
+                action = format_tool(name, raw_args if isinstance(raw_args, dict) else {})
+                last_role = "assistant"
+            elif ptype == "local_shell_call":
+                act = payload.get("action") or {}
+                cmd = act.get("command") if isinstance(act, dict) else act
+                if isinstance(cmd, list):
+                    cmd = " ".join(str(part) for part in cmd)
+                last_tool = "shell"
+                action = format_tool("shell", {"command": str(cmd or "")})
+                last_role = "assistant"
+    if not prompt:
+        prompt = first_prompt
+    recent = (now - mtime) <= ACTIVE_WINDOW
+    if attention:
+        status = "attention"
+    elif completed or last_role == "assistant" and last_tool == "" and not recent:
+        status = "done" if completed else "idle"
+    elif recent:
+        status = "working"
+    else:
+        status = "idle"
+    return {
+        "title": prompt,
+        "prompt": prompt,
+        "action": action or text_fallback,
+        "model": model,
+        "started": started,
+        "status": status,
+        "mtime": mtime,
+        "tokens_out": tokens_out,
+    }
+
+
+# ----- copilot / cursor (generic JSONL) ---------------------------------------
+
+
+def generic_jsonl_session(roots, cwd, started, now):
+    candidates = []
+    for root in roots:
+        candidates.extend(jsonl_candidates(root, limit=80))
+    if not candidates:
+        return None
+    path = ""
+    for candidate in candidates:
+        if cwd:
+            head = read_text(candidate, 24576)
+            if cwd in head:
+                path = candidate
+                break
+        else:
+            path = candidate
+            break
+    if not path and cwd:
+        return None
+    if not path:
+        return None
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+
+    prompt = first_prompt = action = text_fallback = model = ""
+    last_role = ""
+    tokens_out = 0
+    recent = (now - mtime) <= ACTIVE_WINDOW
+    for raw in tail_lines(path):
+        try:
+            entry = json.loads(raw)
+        except Exception:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("model"):
+            model = str(entry.get("model"))
+        role = str(entry.get("role") or entry.get("type") or "")
+        content = entry.get("content") if "content" in entry else entry.get("text")
+        texts = []
+        if isinstance(content, str):
+            texts = [content]
+        elif isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict):
+                    if part.get("type") == "text" and str(part.get("text") or "").strip():
+                        texts.append(str(part.get("text")))
+                    elif part.get("type") in ("tool_use", "tool_call", "function_call"):
+                        name = str(part.get("name") or "")
+                        args = part.get("input") or part.get("arguments") or {}
+                        if isinstance(args, str):
+                            try:
+                                args = json.loads(args)
+                            except Exception:
+                                args = {"command": args}
+                        action = format_tool(name, args if isinstance(args, dict) else {})
+                        last_role = "assistant"
+        tools = entry.get("tool_calls") if isinstance(entry.get("tool_calls"), list) else []
+        if tools:
+            tool = tools[-1] if isinstance(tools[-1], dict) else {}
+            fn = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except Exception:
+                    args = {"command": args}
+            action = format_tool(fn.get("name"), args if isinstance(args, dict) else {})
+            last_role = "assistant"
+        if role == "user" and texts:
+            joined = " ".join(t for t in texts if t.strip())
+            if joined:
+                prompt = first_line(joined, 70)
+                if not first_prompt:
+                    first_prompt = prompt
+                last_role = "user"
+        elif role == "assistant" and texts:
+            cleaned = re.sub(r"[#*`>_]+", " ", " ".join(texts))
+            text_fallback = shorten(cleaned, 64)
+            if not action:
+                action = text_fallback
+            last_role = "assistant"
+        usage = entry.get("usage") or {}
+        if isinstance(usage, dict):
+            try:
+                tokens_out += int(usage.get("output_tokens") or 0)
+            except (TypeError, ValueError):
+                pass
+    if not prompt:
+        prompt = first_prompt
+    status = "working" if recent and last_role != "assistant" else ("done" if recent else "idle")
+    if recent and last_role == "assistant":
+        status = "working"
+    return {
+        "title": prompt,
+        "prompt": prompt,
+        "action": action or text_fallback,
+        "model": model,
+        "started": started,
+        "status": status,
+        "mtime": mtime,
+        "tokens_out": tokens_out,
+    }
+
+
+def copilot_session(cwd, started, now):
+    return generic_jsonl_session([
+        os.path.join(HOME, ".copilot", "session-state"),
+        os.path.join(HOME, ".copilot", "sessions"),
+    ], cwd, started, now)
+
+
+def cursor_session(cwd, started, now):
+    return generic_jsonl_session([
+        os.path.join(HOME, ".cursor", "sessions"),
+        os.path.join(HOME, ".cursor", "chats"),
+    ], cwd, started, now)
+
+
 # ----- main -------------------------------------------------------------------
 
 
@@ -476,12 +881,16 @@ def main():
             if comm == name or base == name:
                 key = name
                 break
+        if key is None and base in AGENT_ALIASES:
+            key = AGENT_ALIASES[base]
         if key is None:
             continue
         joined = " ".join(argv)
         if key == "opencode":
             if comm.endswith(".exe") or "opencode-pty" in joined or " serve" in (" " + joined) or "--service" in joined:
                 continue
+        if key == "cursor" and "--type=" in joined:
+            continue
         candidates.append((pid, p, key))
 
     windows = hypr_window_pids() if candidates else set()
@@ -506,6 +915,22 @@ def main():
             detail = pi_session(cwd, started, now) or {}
         elif key == "opencode":
             detail = opencode_session(cwd, now) or {}
+            if p["state"] in ("T", "t") and detail:
+                detail["status"] = "idle"
+        elif key == "claude":
+            detail = claude_session(cwd, started, now) or {}
+            if p["state"] in ("T", "t") and detail:
+                detail["status"] = "idle"
+        elif key == "codex":
+            detail = codex_session(cwd, started, now) or {}
+            if p["state"] in ("T", "t") and detail:
+                detail["status"] = "idle"
+        elif key == "copilot":
+            detail = copilot_session(cwd, started, now) or {}
+            if p["state"] in ("T", "t") and detail:
+                detail["status"] = "idle"
+        elif key == "cursor":
+            detail = cursor_session(cwd, started, now) or {}
             if p["state"] in ("T", "t") and detail:
                 detail["status"] = "idle"
         if detail.get("status"):

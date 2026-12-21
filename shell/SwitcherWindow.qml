@@ -1,25 +1,92 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
-// Window switcher: searchable list of open windows; Enter or click focuses.
+// Window switcher: searchable list of open windows with live previews,
+// monitor filter and app grouping; Enter or click focuses.
 FloatingWindow {
   id: window
 
   property var ui
   property string query: ""
   property var windows: []
+  property var monitors: []
+  property int monitorFilter: -1
+  property bool groupApps: false
+  property bool previews: true
   property int selected: 0
 
   readonly property var filtered: {
     var q = window.query.trim().toLowerCase()
-    var out = []
+    var items = []
     for (var i = 0; i < window.windows.length; i++) {
       var item = window.windows[i]
+      if (window.monitorFilter >= 0 && Number(item.monitor) !== window.monitorFilter) continue
       if (q === "" || String(item.title).toLowerCase().indexOf(q) >= 0
-          || String(item.class).toLowerCase().indexOf(q) >= 0) out.push(item)
+          || String(item.class).toLowerCase().indexOf(q) >= 0) items.push(item)
     }
-    return out
+    if (!window.groupApps) return items
+    var groups = []
+    var index = {}
+    for (var j = 0; j < items.length; j++) {
+      var key = String(items[j].class || "window")
+      if (index[key] === undefined) {
+        index[key] = groups.length
+        groups.push({
+          address: items[j].address, pid: items[j].pid, class: items[j].class,
+          title: items[j].title, active: items[j].active, workspace: items[j].workspace,
+          floating: items[j].floating, monitor: items[j].monitor, fullscreen: items[j].fullscreen,
+          count: 1, members: [items[j].address]
+        })
+      } else {
+        var group = groups[index[key]]
+        group.count += 1
+        group.members.push(items[j].address)
+        if (items[j].active) {
+          group.address = items[j].address
+          group.title = items[j].title
+          group.active = true
+        }
+      }
+    }
+    return groups
+  }
+
+  function topFor(item) {
+    var list = ToplevelManager.toplevels && ToplevelManager.toplevels.values
+      ? ToplevelManager.toplevels.values : []
+    if (!list || !list.length) return null
+    var klass = String(item.class || "").toLowerCase()
+    var title = String(item.title || "")
+    var fallback = null
+    for (var i = 0; i < list.length; i++) {
+      var top = list[i]
+      if (!top) continue
+      var appId = String(top.appId || "").toLowerCase()
+      if (appId === klass) {
+        if (String(top.title || "") === title) return top
+        if (fallback === null) fallback = top
+      }
+    }
+    return fallback
+  }
+
+  function cycleMonitor() {
+    if (!window.monitors.length) return
+    var ids = [-1]
+    for (var i = 0; i < window.monitors.length; i++) ids.push(Number(window.monitors[i].id))
+    var idx = ids.indexOf(window.monitorFilter)
+    window.monitorFilter = ids[(idx + 1) % ids.length]
+    window.selected = 0
+  }
+
+  function monitorLabel() {
+    if (window.monitorFilter < 0) return "all displays"
+    for (var i = 0; i < window.monitors.length; i++) {
+      if (Number(window.monitors[i].id) === window.monitorFilter) return String(window.monitors[i].name || "display")
+    }
+    return "display " + window.monitorFilter
   }
 
   visible: window.ui ? window.ui.switcherOpen : false
@@ -33,6 +100,7 @@ FloatingWindow {
     if (window.visible) {
       window.query = ""
       window.selected = 0
+      window.monitorFilter = -1
       searchField.text = ""
       window.refresh()
       searchField.forceActiveFocus()
@@ -64,6 +132,7 @@ FloatingWindow {
         try {
           var data = JSON.parse(text)
           window.windows = Array.isArray(data.windows) ? data.windows : []
+          window.monitors = Array.isArray(data.monitors) ? data.monitors : []
         } catch (e) {}
       }
     }
@@ -141,11 +210,40 @@ FloatingWindow {
       }
     }
 
+    Row {
+      x: 14
+      y: 56
+      spacing: 6
+
+      HubButton {
+        implicitHeight: 22
+        label: window.monitorLabel()
+        onClicked: window.cycleMonitor()
+      }
+
+      HubButton {
+        implicitHeight: 22
+        label: window.groupApps ? "grouped" : "group apps"
+        selected: window.groupApps
+        onClicked: {
+          window.groupApps = !window.groupApps
+          window.selected = 0
+        }
+      }
+
+      HubButton {
+        implicitHeight: 22
+        label: window.previews ? "previews" : "previews off"
+        selected: window.previews
+        onClicked: window.previews = !window.previews
+      }
+    }
+
     Flickable {
       x: 8
-      y: 58
+      y: 86
       width: parent.width - 16
-      height: parent.height - 66
+      height: parent.height - 94
       clip: true
       contentWidth: width
       contentHeight: listColumn.implicitHeight
@@ -166,8 +264,9 @@ FloatingWindow {
             required property var modelData
             required property int index
             readonly property bool current: winRow.index === window.selected
+            readonly property var toplevel: window.previews ? window.topFor(winRow.modelData) : null
             width: listColumn.width
-            height: 46
+            height: 56
             radius: 9
             color: winRow.current
               ? Config.color("selectedFill", "#26f04a32")
@@ -177,9 +276,41 @@ FloatingWindow {
               ? Config.color("islandHairlineStrong", "#4df04a32")
               : "transparent"
 
-            Column {
+            Rectangle {
+              id: preview
               anchors.left: parent.left
-              anchors.leftMargin: 12
+              anchors.leftMargin: 8
+              anchors.verticalCenter: parent.verticalCenter
+              width: 68
+              height: 40
+              radius: 6
+              color: Config.color("surface", "#171d21")
+              border.width: 1
+              border.color: Config.color("border", "#2a3035")
+              clip: true
+
+              Text {
+                anchors.centerIn: parent
+                visible: winRow.toplevel === null || winRow.toplevel === undefined
+                text: String(winRow.modelData.class || "?").slice(0, 1).toUpperCase()
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 14
+                font.bold: true
+              }
+
+              ScreencopyView {
+                anchors.fill: parent
+                visible: winRow.toplevel !== null && winRow.toplevel !== undefined
+                captureSource: winRow.toplevel
+                live: false
+                paintCursor: false
+              }
+            }
+
+            Column {
+              anchors.left: preview.right
+              anchors.leftMargin: 10
               anchors.right: parent.right
               anchors.rightMargin: 10
               anchors.verticalCenter: parent.verticalCenter
@@ -188,7 +319,8 @@ FloatingWindow {
               Text {
                 width: parent.width
                 elide: Text.ElideRight
-                text: winRow.modelData.title || ""
+                text: (winRow.modelData.title || "")
+                  + (winRow.modelData.count > 1 ? "  ×" + winRow.modelData.count : "")
                 color: winRow.current
                   ? Config.color("accent", "#f04a32")
                   : Config.color("foreground", "#e6dfd1")
