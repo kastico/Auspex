@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+# Quit selected apps when their last window closes.
+#   autoquit list              -> {"classes": [...], "windows": [{class, count, title}]}
+#   autoquit toggle <class>    -> toggles a class in the selected list, prints list
+#   autoquit watch             -> long-lived watcher on the Hyprland event socket
+# State: ~/.config/auspex/autoquit.json {"classes": []}.
+
+import json
+import os
+import select
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "autoquit.json")
+
+
+def read_state():
+    try:
+        with open(STATE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                classes = data.get("classes")
+                return {"classes": [str(c) for c in classes] if isinstance(classes, list) else []}
+    except (OSError, ValueError):
+        pass
+    return {"classes": []}
+
+
+def write_state(state):
+    try:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        tmp = STATE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, STATE)
+    except OSError:
+        pass
+
+
+def clients():
+    try:
+        result = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=2)
+        data = json.loads(result.stdout)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def visible_clients():
+    own = os.getppid()
+    out = []
+    for client in clients():
+        if not isinstance(client, dict):
+            continue
+        try:
+            pid = int(client.get("pid") or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        if pid <= 0 or pid == own:
+            continue
+        if str(client.get("class") or "") in ("qs", "quickshell"):
+            continue
+        out.append(client)
+    return out
+
+
+def summary():
+    state = read_state()
+    seen = {}
+    for client in visible_clients():
+        klass = str(client.get("class") or "window")
+        if klass not in seen:
+            seen[klass] = {"class": klass, "count": 0, "title": str(client.get("title") or klass), "pid": int(client.get("pid") or 0)}
+        seen[klass]["count"] += 1
+    windows = sorted(seen.values(), key=lambda item: item["class"].lower())
+    return {"classes": state["classes"], "windows": windows}
+
+
+def watch():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    path = os.path.join(runtime, "hypr", signature, ".socket2.sock")
+    running = [True]
+
+    def stop(_signum, _frame):
+        running[0] = False
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    while running[0] and not os.path.exists(path):
+        time.sleep(1)
+
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.connect(path)
+    except OSError:
+        return
+    sock.setblocking(False)
+    mapping = {}
+    buffer = ""
+
+    def refresh():
+        current = {}
+        for client in visible_clients():
+            address = str(client.get("address") or "")
+            if address:
+                current[address] = (int(client.get("pid") or 0), str(client.get("class") or ""))
+        mapping.clear()
+        mapping.update(current)
+
+    refresh()
+    last_refresh = time.time()
+    try:
+        while running[0]:
+            ready, _, _ = select.select([sock], [], [], 0.5)
+            if not ready:
+                if time.time() - last_refresh > 2:
+                    refresh()
+                    last_refresh = time.time()
+                continue
+            try:
+                data = sock.recv(4096).decode("utf-8", "ignore")
+            except OSError:
+                break
+            if not data:
+                break
+            buffer += data
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                if line.startswith("openwindow>>"):
+                    refresh()
+                    last_refresh = time.time()
+                elif line.startswith("closewindow>>"):
+                    address = line.split(">>", 1)[1].split(",", 1)[0].strip()
+                    info = mapping.pop(address, None)
+                    if info is None:
+                        continue
+                    pid, klass = info
+                    selected = read_state()["classes"]
+                    if klass not in selected or pid <= 1:
+                        continue
+                    remaining = [c for c in visible_clients() if int(c.get("pid") or 0) == pid]
+                    if remaining:
+                        continue
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        print(json.dumps(summary(), separators=(",", ":")))
+        return
+    if command == "toggle" and len(args) >= 2:
+        klass = args[1]
+        state = read_state()
+        classes = state["classes"]
+        if klass in classes:
+            classes.remove(klass)
+        else:
+            classes.append(klass)
+        write_state({"classes": classes})
+        print(json.dumps(summary(), separators=(",", ":")))
+        return
+    if command == "watch":
+        watch()
+        return
+    raise SystemExit("usage: autoquit [list | toggle <class> | watch]")
+
+
+if __name__ == "__main__":
+    main()

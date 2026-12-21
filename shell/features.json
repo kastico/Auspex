@@ -29,6 +29,16 @@
       "id": "files",
       "title": "Files",
       "glyph": "▤"
+    },
+    {
+      "id": "windows",
+      "title": "Windows",
+      "glyph": "▥"
+    },
+    {
+      "id": "input",
+      "title": "Input",
+      "glyph": "◈"
     }
   ],
   "presets": [
@@ -542,6 +552,186 @@
       "chip": "Off while asleep",
       "summary": "Switch Bluetooth off while sleeping so headphones in a bag stay disconnected.",
       "default": true
+    },
+    {
+      "id": "switcher",
+      "title": "Window switcher",
+      "group": "windows",
+      "glyph": "▥",
+      "chip": "Searchable window list",
+      "summary": "Switch windows with a searchable list and Enter.",
+      "default": true
+    },
+    {
+      "id": "windowMaximizer",
+      "title": "Maximize windows",
+      "group": "windows",
+      "glyph": "▲",
+      "chip": "Maximize action",
+      "summary": "Maximize or restore the active window from the Windows page or Command Bar.",
+      "default": true
+    },
+    {
+      "id": "windowLayout",
+      "title": "Window layout",
+      "group": "windows",
+      "glyph": "▤",
+      "chip": "Snap and move",
+      "summary": "Snap floating windows, move windows between workspaces and monitors, and save or restore layouts.",
+      "default": true
+    },
+    {
+      "id": "autoQuit",
+      "title": "Quit on close",
+      "group": "windows",
+      "glyph": "◁",
+      "chip": "Quit selected apps",
+      "summary": "Quit selected apps when their last window closes.",
+      "default": true
+    },
+    {
+      "id": "scrollInverter",
+      "title": "Invert mouse scrolling",
+      "group": "input",
+      "glyph": "↕",
+      "chip": "Invert wheel",
+      "summary": "Invert the mouse wheel direction (touchpads untouched).",
+      "default": false
+    },
+    {
+      "id": "scrollHorizontal",
+      "title": "Scroll sideways with a key",
+      "group": "input",
+      "glyph": "↔",
+      "chip": "Right Ctrl + wheel",
+      "summary": "Hold Right Ctrl and scroll the wheel to scroll horizontally.",
+      "default": false
+    },
+    {
+      "id": "scrollZoom",
+      "title": "Scroll zoom",
+      "group": "input",
+      "glyph": "◐",
+      "chip": "Alt + wheel zooms",
+      "summary": "Hold Alt and scroll the wheel to send Ctrl+wheel to the app.",
+      "default": false
+    },
+    {
+      "id": "focusFollowsMouse",
+      "title": "Focus follows mouse",
+      "group": "input",
+      "glyph": "▷",
+      "chip": "Compositor follow_mouse",
+      "summary": "Bring the window under the pointer into focus.",
+      "default": false
+    },
+    {
+      "id": "smoothScroll",
+      "title": "Smooth scrolling",
+      "group": "input",
+      "glyph": "≈",
+      "chip": "High-res wheel glide",
+      "summary": "Spread each wheel notch into a short smooth glide.",
+      "default": false
+    },
+    {
+      "id": "linearScroll",
+      "title": "Linear scrolling",
+      "group": "input",
+      "glyph": "≡",
+      "chip": "One notch one step",
+      "summary": "Clamp fast wheels so every notch scrolls the same distance.",
+      "default": false
+    },
+    {
+      "id": "scrollSpeed",
+      "title": "Scroll speed",
+      "group": "input",
+      "glyph": "▶",
+      "chip": "Wheel speed factor",
+      "summary": "Multiply the mouse wheel speed for the compositor.",
+      "default": false
+    },
+    {
+      "id": "mouseAcceleration",
+      "title": "Disable mouse acceleration",
+      "group": "input",
+      "glyph": "◇",
+      "chip": "Flat acceleration",
+      "summary": "Remove pointer acceleration for mice.",
+      "default": false
+    },
+    {
+      "id": "mouseNavigation",
+      "title": "Side buttons",
+      "group": "input",
+      "glyph": "◄",
+      "chip": "Back and forward",
+      "summary": "Map side mouse buttons to Alt+Left and Alt+Right.",
+      "default": false
+    },
+    {
+      "id": "mouseButtonShortcuts",
+      "title": "Mouse button shortcuts",
+      "group": "input",
+      "glyph": "▫",
+      "chip": "Button to key combo",
+      "summary": "Map extra mouse buttons to key combinations from input.json.",
+      "default": false
+    },
+    {
+      "id": "middleClick",
+      "title": "Middle click",
+      "group": "input",
+      "glyph": "○",
+      "chip": "Three-finger tap",
+      "summary": "A three-finger touchpad tap becomes a middle click.",
+      "default": false
+    },
+    {
+      "id": "mouseClickDebounce",
+      "title": "Click filter",
+      "group": "input",
+      "glyph": "◈",
+      "chip": "Ignores worn clicks",
+      "summary": "Drop rapid duplicate clicks from worn mouse buttons.",
+      "default": false
+    },
+    {
+      "id": "keyboardDebounce",
+      "title": "Key debounce",
+      "group": "input",
+      "glyph": "◆",
+      "chip": "Ignores worn keys",
+      "summary": "Drop rapid duplicate key presses from worn keyboards.",
+      "default": false
+    },
+    {
+      "id": "textSnippets",
+      "title": "Text snippets",
+      "group": "input",
+      "glyph": "▪",
+      "chip": "Triggers expand",
+      "summary": "Type a short trigger to expand text from snippets.json.",
+      "default": false
+    },
+    {
+      "id": "superKey",
+      "title": "Super key",
+      "group": "input",
+      "glyph": "◉",
+      "chip": "Caps Lock as Super",
+      "summary": "Turn Caps Lock into the Super modifier through the compositor keymap.",
+      "default": false
+    },
+    {
+      "id": "quitWindowProtection",
+      "title": "Quit protection",
+      "group": "input",
+      "glyph": "□",
+      "chip": "Hold Ctrl+Q/W",
+      "summary": "Ctrl+Q and Ctrl+W only fire when held for half a second.",
+      "default": false
     }
   ]
 }

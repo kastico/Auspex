@@ -1,16 +1,32 @@
 #!/usr/bin/env python3
-# Open windows (Hyprland) for the Quit apps Feature.
-#   windows list                       -> {"available", "windows": [{address, pid, class, title, active}]}
-#   windows quit <pid>                 -> {"ok", "error"}
-#   windows quit-all [--except <pid>]  -> {"ok", "closed"}
+# Window controls for the Windows Features (Hyprland).
+#   windows list
+#   windows active
+#   windows focus <address>
+#   windows maximize [address]
+#   windows layout move <l|r|u|d>
+#   windows layout snap <left|right|center|maximize> [address]
+#   windows layout restore <address|active>
+#   windows layout ws <prev|next|id>
+#   windows layout monitor <next|prev>
+#   windows layout save-all
+#   windows layout restore-all
+#   windows quit <pid>
+#   windows quit-all [--except <pid>]
 # Auspex's own windows (the Quickshell process) are never listed or quit.
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "layout.json")
+ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]+$")
 
 
 def hypr(*args):
@@ -23,32 +39,113 @@ def hypr(*args):
         return None
 
 
-def active_address():
-    raw = hypr("activewindow", "-j")
-    if raw:
+def hypr_json(*args):
+    raw = hypr(*args)
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def lua_dispatch(code):
+    try:
+        result = subprocess.run(["hyprctl", "dispatch", code], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = (result.stdout + result.stderr).lower()
+    return result.returncode == 0 and "error" not in combined
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def write_json(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def valid_address(address):
+    return isinstance(address, str) and ADDRESS_RE.match(address) is not None
+
+
+def raw_clients():
+    data = hypr_json("clients", "-j")
+    return data if isinstance(data, list) else []
+
+
+def own_pid():
+    return os.getppid()
+
+
+def visible_clients():
+    out = []
+    for client in raw_clients():
+        if not isinstance(client, dict):
+            continue
         try:
-            data = json.loads(raw)
-            if isinstance(data, dict):
-                return str(data.get("address") or "")
-        except ValueError:
-            pass
+            pid = int(client.get("pid") or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        if pid <= 0 or pid == own_pid():
+            continue
+        klass = str(client.get("class") or "")
+        if klass in ("qs", "quickshell"):
+            continue
+        out.append(client)
+    return out
+
+
+def summarize(client, active=""):
+    address = str(client.get("address") or "")
+    at = client.get("at") if isinstance(client.get("at"), list) else [0, 0]
+    size = client.get("size") if isinstance(client.get("size"), list) else [0, 0]
+    workspace = client.get("workspace") if isinstance(client.get("workspace"), dict) else {}
+    return {
+        "address": address,
+        "pid": int(client.get("pid") or 0),
+        "class": str(client.get("class") or "window"),
+        "title": str(client.get("title") or "") or str(client.get("class") or "window"),
+        "active": address == active,
+        "workspace": int(workspace.get("id") or 0),
+        "workspace_name": str(workspace.get("name") or ""),
+        "floating": bool(client.get("floating")),
+        "fullscreen": int(client.get("fullscreen") or 0),
+        "monitor": int(client.get("monitor") or 0),
+        "at": [int(at[0]), int(at[1])] if len(at) >= 2 else [0, 0],
+        "size": [int(size[0]), int(size[1])] if len(size) >= 2 else [0, 0],
+    }
+
+
+def active_address():
+    data = hypr_json("activewindow", "-j")
+    if isinstance(data, dict):
+        return str(data.get("address") or "")
     return ""
 
 
 def list_windows():
-    raw = hypr("clients", "-j")
-    if not raw:
-        return {"available": False, "windows": []}
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return {"available": False, "windows": []}
-    if not isinstance(data, list):
+    clients = raw_clients()
+    if not clients and hypr("clients", "-j") is None:
         return {"available": False, "windows": []}
     active = active_address()
-    own = os.getppid()
+    own = own_pid()
     out = []
-    for client in data:
+    for client in clients:
         if not isinstance(client, dict):
             continue
         try:
@@ -57,18 +154,214 @@ def list_windows():
             pid = 0
         if pid <= 0 or pid == own:
             continue
-        klass = str(client.get("class") or "")
-        if klass in ("qs", "quickshell"):
+        if str(client.get("class") or "") in ("qs", "quickshell"):
             continue
-        address = str(client.get("address") or "")
-        out.append({
-            "address": address,
-            "pid": pid,
-            "class": klass or "window",
-            "title": str(client.get("title") or "") or klass or "window",
-            "active": address == active,
-        })
+        out.append(summarize(client, active))
     return {"available": True, "windows": out}
+
+
+def active_window():
+    data = hypr_json("activewindow", "-j")
+    if not isinstance(data, dict) or not data.get("address"):
+        return {"available": False, "window": None}
+    return {"available": True, "window": summarize(data, str(data.get("address")))}
+
+
+def monitors():
+    data = hypr_json("monitors", "-j")
+    return data if isinstance(data, list) else []
+
+
+def focus_address(address):
+    if not valid_address(address):
+        return False, "bad address"
+    ok = lua_dispatch('hl.dsp.focus({ window = "address:%s" })' % address)
+    time.sleep(0.05)
+    return ok, "" if ok else "focus failed"
+
+
+def maximize(address=""):
+    if address:
+        ok, error = focus_address(address)
+        if not ok:
+            return {"ok": False, "error": error}
+    active = hypr_json("activewindow", "-j")
+    if not isinstance(active, dict) or not active.get("address"):
+        return {"ok": False, "error": "no active window"}
+    current = int(active.get("fullscreen") or 0)
+    target = 0 if current != 0 else 1
+    ok = lua_dispatch("hl.dsp.window.fullscreen({ mode = %d })" % target)
+    return {"ok": ok, "maximized": target == 1, "address": str(active.get("address")),
+            "error": "" if ok else "dispatch failed"}
+
+
+def save_geometry(state, window):
+    saved = state.get("saved") if isinstance(state.get("saved"), dict) else {}
+    address = window["address"]
+    if address and address not in saved:
+        saved[address] = {
+            "floating": bool(window.get("floating")),
+            "at": window.get("at"),
+            "size": window.get("size"),
+            "workspace": window.get("workspace"),
+        }
+    state["saved"] = saved
+    return state
+
+
+def active_summary():
+    data = active_window()
+    return data.get("window") if data.get("available") else None
+
+
+def move_workspace(target):
+    target = str(target)
+    ok = lua_dispatch('hl.dsp.window.move({ workspace = "%s" })' % target)
+    return {"ok": ok, "workspace": target, "error": "" if ok else "dispatch failed"}
+
+
+def layout(args):
+    if not args:
+        return {"ok": False, "error": "usage: windows layout <action>"}
+    action = args[0]
+
+    if action == "move" and len(args) >= 2 and args[1] in ("l", "r", "u", "d"):
+        ok = lua_dispatch('hl.dsp.window.move({ direction = "%s" })' % args[1])
+        return {"ok": ok, "error": "" if ok else "dispatch failed"}
+
+    if action == "snap" and len(args) >= 2:
+        preset = args[1]
+        if len(args) >= 3 and valid_address(args[2]):
+            focus_address(args[2])
+        window = active_summary()
+        if window is None:
+            return {"ok": False, "error": "no active window"}
+        if preset == "maximize":
+            result = maximize(window["address"])
+            return result
+        if preset not in ("left", "right", "center"):
+            return {"ok": False, "error": "unknown snap preset"}
+        state = read_json(STATE, {})
+        state = save_geometry(state, window)
+        write_json(STATE, state)
+        info = hypr_json("monitors", "-j") or []
+        monitor = None
+        for item in info:
+            if isinstance(item, dict) and int(item.get("id", -1)) == window["monitor"]:
+                monitor = item
+                break
+        if monitor is None and info:
+            monitor = info[0] if isinstance(info[0], dict) else None
+        if monitor is None:
+            return {"ok": False, "error": "no monitor"}
+        mx, my = int(monitor.get("x", 0)), int(monitor.get("y", 0))
+        mw, mh = int(monitor.get("width", 1920)), int(monitor.get("height", 1080))
+        if not window["floating"]:
+            lua_dispatch("hl.dsp.window.float()")
+            time.sleep(0.05)
+        if preset == "left":
+            x, y, w, h = mx, my, mw // 2, mh
+        elif preset == "right":
+            x, y, w, h = mx + mw // 2, my, mw // 2, mh
+        else:
+            w, h = int(mw * 0.6), int(mh * 0.7)
+            x, y = mx + (mw - w) // 2, my + (mh - h) // 2
+        ok1 = lua_dispatch("hl.dsp.window.resize({ x = %d, y = %d })" % (w, h))
+        ok2 = lua_dispatch("hl.dsp.window.move({ x = %d, y = %d })" % (x, y))
+        return {"ok": ok1 or ok2, "preset": preset, "error": "" if (ok1 or ok2) else "dispatch failed"}
+
+    if action == "restore" and len(args) >= 2:
+        state = read_json(STATE, {})
+        saved = state.get("saved") if isinstance(state.get("saved"), dict) else {}
+        address = args[1]
+        if address == "active":
+            window = active_summary()
+            address = window["address"] if window else ""
+        entry = saved.get(address)
+        if not isinstance(entry, dict):
+            return {"ok": False, "error": "nothing saved for that window"}
+        if not focus_address(address):
+            return {"ok": False, "error": "window is gone"}
+        time.sleep(0.05)
+        current = active_summary()
+        if current is None:
+            return {"ok": False, "error": "window is gone"}
+        if bool(entry.get("floating")) != bool(current["floating"]):
+            lua_dispatch("hl.dsp.window.float()")
+            time.sleep(0.05)
+        if entry.get("floating"):
+            size = entry.get("size") or [0, 0]
+            at = entry.get("at") or [0, 0]
+            lua_dispatch("hl.dsp.window.resize({ x = %d, y = %d })" % (int(size[0]), int(size[1])))
+            lua_dispatch("hl.dsp.window.move({ x = %d, y = %d })" % (int(at[0]), int(at[1])))
+        target_ws = int(entry.get("workspace") or 0)
+        if target_ws > 0 and target_ws != int(current.get("workspace") or 0):
+            move_workspace(target_ws)
+        saved.pop(address, None)
+        state["saved"] = saved
+        write_json(STATE, state)
+        return {"ok": True, "address": address}
+
+    if action == "ws" and len(args) >= 2:
+        window = active_summary()
+        if window is None:
+            return {"ok": False, "error": "no active window"}
+        current = int(window.get("workspace") or 1)
+        if args[1] == "prev":
+            return move_workspace(max(1, current - 1))
+        if args[1] == "next":
+            return move_workspace(current + 1)
+        if args[1].isdigit():
+            return move_workspace(int(args[1]))
+        return {"ok": False, "error": "unknown workspace target"}
+
+    if action == "monitor" and len(args) >= 2:
+        window = active_summary()
+        if window is None:
+            return {"ok": False, "error": "no active window"}
+        info = [m for m in (hypr_json("monitors", "-j") or []) if isinstance(m, dict)]
+        if len(info) < 2:
+            return {"ok": False, "error": "only one monitor"}
+        info.sort(key=lambda item: int(item.get("id", 0)))
+        ids = [int(item.get("id", 0)) for item in info]
+        try:
+            index = ids.index(window["monitor"])
+        except ValueError:
+            index = 0
+        step = 1 if args[1] == "next" else -1
+        target = info[(index + step) % len(info)]
+        workspace = target.get("activeWorkspace") if isinstance(target.get("activeWorkspace"), dict) else {}
+        target_ws = int(workspace.get("id") or 0)
+        if target_ws <= 0:
+            return {"ok": False, "error": "target monitor has no workspace"}
+        return move_workspace(target_ws)
+
+    if action == "save-all":
+        state = read_json(STATE, {})
+        saved = state.get("saved") if isinstance(state.get("saved"), dict) else {}
+        count = 0
+        for window in list_windows()["windows"]:
+            if window["address"] and window["address"] not in saved:
+                saved[window["address"]] = {
+                    "floating": window["floating"], "at": window["at"], "size": window["size"],
+                    "workspace": window["workspace"],
+                }
+                count += 1
+        state["saved"] = saved
+        write_json(STATE, state)
+        return {"ok": True, "saved": count}
+
+    if action == "restore-all":
+        state = read_json(STATE, {})
+        saved = state.get("saved") if isinstance(state.get("saved"), dict) else {}
+        restored = 0
+        for address in list(saved.keys()):
+            result = layout(["restore", address])
+            if result.get("ok"):
+                restored += 1
+        return {"ok": True, "restored": restored}
+
+    return {"ok": False, "error": "unknown layout action"}
 
 
 def quit_pid(pid):
@@ -103,7 +396,19 @@ def main():
     if command == "list":
         print(json.dumps(list_windows(), separators=(",", ":")))
         return
-
+    if command == "active":
+        print(json.dumps(active_window(), separators=(",", ":")))
+        return
+    if command == "focus" and len(args) >= 2:
+        ok, error = focus_address(args[1])
+        print(json.dumps({"ok": ok, "error": error}))
+        return
+    if command == "maximize":
+        print(json.dumps(maximize(args[1] if len(args) >= 2 else "")))
+        return
+    if command == "layout":
+        print(json.dumps(layout(args[1:])))
+        return
     if command == "quit" and len(args) >= 2:
         try:
             pid = int(args[1])
@@ -112,7 +417,6 @@ def main():
         ok, error = quit_pid(pid)
         print(json.dumps({"ok": ok, "error": error}))
         return
-
     if command == "quit-all":
         except_pid = 0
         if "--except" in args:
@@ -134,8 +438,8 @@ def main():
                 closed += 1
         print(json.dumps({"ok": True, "closed": closed}))
         return
-
-    raise SystemExit("usage: windows [list | quit <pid> | quit-all [--except <pid>]]")
+    raise SystemExit("usage: windows [list | active | focus <address> | maximize [address] | "
+                     "layout <action> | quit <pid> | quit-all [--except <pid>]]")
 
 
 if __name__ == "__main__":

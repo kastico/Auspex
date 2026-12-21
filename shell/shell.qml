@@ -59,6 +59,10 @@ ShellRoot {
     ui: shell.ui
   }
 
+  SwitcherWindow {
+    ui: shell.ui
+  }
+
   IpcHandler {
     target: "auspex"
 
@@ -80,6 +84,8 @@ ShellRoot {
     function quick(): void { shell.ui.quickOpen = !shell.ui.quickOpen }
     function radial(): void { shell.ui.radialOpen = !shell.ui.radialOpen }
     function cleaning(): void { shell.ui.cleaningOpen = !shell.ui.cleaningOpen }
+    function switcher(): void { shell.ui.switcherOpen = !shell.ui.switcherOpen }
+    function maximize(): void { Quickshell.execDetached([Config.platformDir + "/windows", "maximize"]) }
     function page(id: string): void {
       if (!shell.ui.island) return
       shell.ui.island.page = id
@@ -94,5 +100,9 @@ ShellRoot {
     Island {}
   }
 
-  Component.onCompleted: BluetoothSleep.ensure()
+  Component.onCompleted: {
+    BluetoothSleep.ensure()
+    AutoQuit.ensure()
+    Input.sync()
+  }
 }

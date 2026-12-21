@@ -1,0 +1,806 @@
+#!/usr/bin/env python3
+# Auspex input helper.
+#   input status    -> {"available", "reason", "readableEvents", "uinput"}
+#   input sync      -> applies compositor-side Input Features through hyprctl
+#                      eval (focusFollowsMouse, mouseAcceleration, scrollSpeed,
+#                      superKey) and prints status
+#   input watch     -> long-lived evdev/uinput daemon for interception Features
+#   input selftest  -> asserts the pure event transformations
+#
+# The daemon needs read access to /dev/input/event* and write access to
+# /dev/uinput (the user in the input group plus a udev rule for uinput).
+# Touchpads are only read for the three-finger middle-click check; keyboards
+# and mice are grabbed and forwarded through one virtual uinput device.
+
+import errno
+import fcntl
+import glob
+import json
+import os
+import select
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_DIR = os.path.join(CONFIG_DIR, "auspex")
+STATE = os.path.join(USER_DIR, "input.json")
+SNIPPETS = os.path.join(USER_DIR, "snippets.json")
+FEATURES_USER = os.path.join(USER_DIR, "features.json")
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+FEATURES_CATALOG = os.path.join(REPO, "shell", "features.json")
+
+# input-event-codes.h
+EV_SYN, EV_KEY, EV_REL = 0, 1, 2
+REL_X, REL_Y, REL_HWHEEL, REL_WHEEL, REL_WHEEL_HI_RES = 0, 1, 6, 8, 11
+KEY_ESC, KEY_ENTER, KEY_LEFTCTRL, KEY_LEFTSHIFT = 1, 28, 29, 42
+KEY_LEFTALT, KEY_SPACE, KEY_CAPSLOCK = 56, 57, 58
+KEY_Q, KEY_W, KEY_BACKSPACE, KEY_RIGHTCTRL = 16, 17, 14, 97
+KEY_LEFT, KEY_RIGHT, KEY_LEFTMETA = 105, 106, 125
+BTN_LEFT, BTN_RIGHT, BTN_MIDDLE = 272, 273, 274
+BTN_SIDE, BTN_EXTRA, BTN_FORWARD, BTN_BACK, BTN_TASK = 275, 276, 277, 278, 279
+BTN_TOOL_FINGER, BTN_TOOL_TRIPLETAP = 0x145, 0x14e
+MODIFIER_KEYS = {
+    KEY_LEFTCTRL, KEY_RIGHTCTRL, KEY_LEFTSHIFT, KEY_LEFTALT, KEY_LEFTMETA,
+    54, 100, 126,  # RIGHTSHIFT, RIGHTALT, RIGHTMETA
+}
+GENERIC_MODIFIERS = {KEY_LEFTCTRL, KEY_RIGHTCTRL, KEY_LEFTSHIFT, 54, KEY_LEFTALT, 100, KEY_LEFTMETA, 126}
+
+ASCII_KEYS = {
+    "a": (30, False), "b": (48, False), "c": (46, False), "d": (32, False), "e": (18, False),
+    "f": (33, False), "g": (34, False), "h": (35, False), "i": (23, False), "j": (36, False),
+    "k": (37, False), "l": (38, False), "m": (50, False), "n": (49, False), "o": (24, False),
+    "p": (25, False), "q": (16, False), "r": (19, False), "s": (31, False), "t": (20, False),
+    "u": (22, False), "v": (47, False), "w": (17, False), "x": (45, False), "y": (21, False),
+    "z": (44, False),
+    "1": (2, False), "2": (3, False), "3": (4, False), "4": (5, False), "5": (6, False),
+    "6": (7, False), "7": (8, False), "8": (9, False), "9": (10, False), "0": (11, False),
+    " ": (57, False), "\n": (28, False), "\t": (15, False), ".": (52, False), ",": (51, False),
+    ";": (39, False), ":": (39, True), "'": (40, False), '"': (40, True), "-": (12, False),
+    "_": (12, True), "/": (53, False), "?": (53, True), "!": (2, True), "@": (3, True),
+    "#": (4, True), "$": (5, True), "%": (6, True), "&": (7, True), "*": (8, True),
+    "(": (9, True), ")": (10, True), "+": (13, True), "=": (13, False), "[": (26, False),
+    "]": (27, False), "{": (26, True), "}": (27, True), "\\": (43, False), "|": (43, True),
+    "_": (12, True),
+}
+SHIFT_CODE = KEY_LEFTSHIFT
+
+COMBO_KEYS = {
+    "leftalt": KEY_LEFTALT, "rightalt": 100, "leftctrl": KEY_LEFTCTRL, "rightctrl": KEY_RIGHTCTRL,
+    "leftshift": KEY_LEFTSHIFT, "rightshift": 54, "leftmeta": KEY_LEFTMETA, "rightmeta": 126,
+    "space": KEY_SPACE, "tab": 15, "enter": KEY_ENTER, "escape": KEY_ESC, "esc": KEY_ESC,
+    "left": KEY_LEFT, "right": KEY_RIGHT, "backspace": KEY_BACKSPACE,
+    "capslock": KEY_CAPSLOCK,
+}
+for _ch, (_code, _shift) in ASCII_KEYS.items():
+    if _ch.isalnum() and len(_ch) == 1:
+        COMBO_KEYS[_ch] = _code
+
+KEY_NAMES = {
+    "CAPSLOCK": KEY_CAPSLOCK, "LEFTCTRL": KEY_LEFTCTRL, "RIGHTCTRL": KEY_RIGHTCTRL,
+    "LEFTALT": KEY_LEFTALT, "LEFTSHIFT": KEY_LEFTSHIFT, "LEFTMETA": KEY_LEFTMETA,
+    "RIGHTALT": 100, "RIGHTSHIFT": 54, "RIGHTMETA": 126,
+}
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def write_json(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def feature_installed(feature_id, defaults=None):
+    if defaults is None:
+        defaults = read_json(FEATURES_CATALOG, {})
+    default_value = True
+    for item in defaults.get("features", []):
+        if isinstance(item, dict) and item.get("id") == feature_id:
+            default_value = item.get("default") is not False
+            break
+    user = read_json(FEATURES_USER, {})
+    installed = user.get("installed") if isinstance(user.get("installed"), dict) else {}
+    value = installed.get(feature_id)
+    return default_value if value is None else bool(value)
+
+
+def load_config():
+    return read_json(os.path.join(USER_DIR, "input.json"), {})
+
+
+def load_snippets():
+    raw = read_json(SNIPPETS, {})
+    triggers = raw.get("triggers") if isinstance(raw.get("triggers"), dict) else {}
+    return {str(k): str(v) for k, v in triggers.items() if str(k)}
+
+
+HELPER_FEATURES = [
+    "scrollInverter", "scrollHorizontal", "scrollZoom", "smoothScroll", "linearScroll",
+    "mouseNavigation", "mouseButtonShortcuts", "middleClick", "mouseClickDebounce",
+    "keyboardDebounce", "textSnippets", "quitWindowProtection",
+]
+
+
+# ----- Pure event engine (selftested) ---------------------------------------
+
+class InputEngine:
+    def __init__(self, features, snippets=None, config=None, now=0.0):
+        self.features = set(features)
+        self.snippets = snippets or {}
+        self.config = config or {}
+        self.pressed_mods = set()
+        self.held_buttons = {}
+        self.pressed_keys = set()
+        self.suppressed_keys = set()
+        self.suppressed_clicks = set()
+        self.last_key_press = {}
+        self.last_click = {}
+        self.snippet_buffer = ""
+        self.pending = []
+        self.quit_state = {}
+        self.triple_start = None
+        self.now = now
+
+    def enabled(self, name):
+        return name in self.features
+
+    def super_source(self):
+        raw = self.config.get("superKey")
+        if isinstance(raw, str):
+            return KEY_NAMES.get(raw.upper(), KEY_CAPSLOCK)
+        if isinstance(raw, dict):
+            return KEY_NAMES.get(str(raw.get("source", "CAPSLOCK")).upper(), KEY_CAPSLOCK)
+        return KEY_CAPSLOCK
+
+    def horizontal_key(self):
+        raw = self.config.get("scrollHorizontalKey", "RIGHTCTRL")
+        return KEY_NAMES.get(str(raw).upper(), KEY_RIGHTCTRL)
+
+    def modifier_held(self, codes):
+        return any(code in self.pressed_mods for code in codes)
+
+    def process(self, kind, etype, code, value, now):
+        self.now = now
+        if kind == "touchpad":
+            return self._touchpad(etype, code, value, now)
+        if kind == "keyboard":
+            return self._keyboard(etype, code, value, now)
+        if kind == "mouse":
+            return self._mouse(etype, code, value, now)
+        return [(etype, code, value)]
+
+    def tick(self, now):
+        out = []
+        kept = []
+        for due, event in self.pending:
+            if due <= now:
+                out.append(event)
+            else:
+                kept.append((due, event))
+        self.pending = kept
+        if self.enabled("quitWindowProtection"):
+            for code, state in list(self.quit_state.items()):
+                if not state["fired"] and not state["released"] and state["due"] <= now:
+                    state["fired"] = True
+                    out.append((EV_KEY, code, 1))
+        return out
+
+    # keyboards
+    def _keyboard(self, etype, code, value, now):
+        if etype != EV_KEY:
+            return [(etype, code, value)]
+        if code in self.quit_state:
+            state = self.quit_state[code]
+            if value == 1:
+                state["released"] = False
+                return []
+            state["released"] = True
+            if state["fired"]:
+                del self.quit_state[code]
+                return [(EV_KEY, code, 0)]
+            del self.quit_state[code]
+            return []
+
+        if self.enabled("superKey") and code == self.super_source():
+            return [(EV_KEY, KEY_LEFTMETA, value)]
+
+        if (self.enabled("quitWindowProtection") and code in (KEY_Q, KEY_W) and value == 1
+                and self.modifier_held({KEY_LEFTCTRL, KEY_RIGHTCTRL})):
+            self.quit_state[code] = {"due": now + 0.45, "fired": False, "released": False}
+            return []
+
+        if (self.enabled("keyboardDebounce") and value == 1 and code not in GENERIC_MODIFIERS):
+            last = self.last_key_press.get(code)
+            self.last_key_press[code] = now
+            if last is not None and now - last < 0.030:
+                self.suppressed_keys.add(code)
+                return []
+        if code in self.suppressed_keys:
+            if value == 0:
+                self.suppressed_keys.discard(code)
+            return []
+
+        if self.enabled("textSnippets"):
+            snippet = self._typing(code, value)
+            if snippet is not None:
+                return snippet
+
+        if value == 1:
+            self.pressed_keys.add(code)
+            if code in GENERIC_MODIFIERS:
+                self.pressed_mods.add(code)
+        elif value == 0:
+            self.pressed_keys.discard(code)
+            self.pressed_mods.discard(code)
+        return [(etype, code, value)]
+
+    def _typing(self, code, value):
+        if value != 1:
+            return None
+        shift = KEY_LEFTSHIFT in self.pressed_mods or 54 in self.pressed_mods
+        char = None
+        for ch, (key, needs_shift) in ASCII_KEYS.items():
+            if key == code and bool(needs_shift) == shift and len(ch) == 1:
+                char = ch
+                break
+        if char is None:
+            if code in (KEY_BACKSPACE, KEY_ENTER, KEY_ESC):
+                self.snippet_buffer = ""
+            elif code in GENERIC_MODIFIERS:
+                pass
+            return [(EV_KEY, code, value)]
+        self.snippet_buffer = (self.snippet_buffer + char)[-40:]
+        for trigger, replacement in self.snippets.items():
+            if trigger and self.snippet_buffer.endswith(trigger):
+                self.snippet_buffer = ""
+                self.suppressed_keys.add(code)
+                events = []
+                for _ in range(len(trigger)):
+                    events.append((EV_KEY, KEY_BACKSPACE, 1))
+                    events.append((EV_KEY, KEY_BACKSPACE, 0))
+                events.extend(self.type_text(replacement))
+                return events
+        return [(EV_KEY, code, value)]
+
+    def type_text(self, text):
+        events = []
+        for ch in text:
+            mapped = ASCII_KEYS.get(ch)
+            if mapped is None:
+                mapped = ASCII_KEYS.get(ch.lower())
+                if mapped is None:
+                    continue
+                code, _ = mapped
+                shift = ch.isupper()
+            else:
+                code, shift = mapped
+            if shift:
+                events.append((EV_KEY, SHIFT_CODE, 1))
+            events.append((EV_KEY, code, 1))
+            events.append((EV_KEY, code, 0))
+            if shift:
+                events.append((EV_KEY, SHIFT_CODE, 0))
+        return events
+
+    # mice
+    def _mouse(self, etype, code, value, now):
+        if etype == EV_REL:
+            if code in (REL_WHEEL, REL_WHEEL_HI_RES) and value != 0:
+                return self._wheel(code, value, now)
+            return [(etype, code, value)]
+        if etype != EV_KEY:
+            return [(etype, code, value)]
+
+        if code in self.held_buttons:
+            entry = self.held_buttons[code]
+            if value == 0:
+                del self.held_buttons[code]
+                return [(EV_KEY, key, 0) for key in reversed(entry["keys"])]
+            if value == 1:
+                return []
+
+        if self.enabled("mouseClickDebounce") and code in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE) and value == 1:
+            last = self.last_click.get(code)
+            self.last_click[code] = now
+            if last is not None and now - last < 0.045:
+                self.suppressed_clicks.add(code)
+                return []
+        if code in self.suppressed_clicks:
+            if value == 0:
+                self.suppressed_clicks.discard(code)
+            return []
+
+        if self.enabled("mouseNavigation") and value == 1 and code in (BTN_SIDE, BTN_EXTRA):
+            key = KEY_LEFT if code == BTN_SIDE else KEY_RIGHT
+            keys = [KEY_LEFTALT, key]
+            self.held_buttons[code] = {"keys": keys}
+            return [(EV_KEY, k, 1) for k in keys]
+
+        if self.enabled("mouseButtonShortcuts") and value == 1:
+            shortcuts = self.config.get("mouseButtonShortcuts")
+            if isinstance(shortcuts, dict):
+                for name, keys in shortcuts.items():
+                    if BUTTON_COMBO_CODES.get(name.upper()) != code:
+                        continue
+                    parsed = self.parse_combo(str(keys))
+                    if parsed:
+                        self.held_buttons[code] = {"keys": parsed}
+                        return [(EV_KEY, key, 1) for key in parsed]
+
+        return [(etype, code, value)]
+
+    def parse_combo(self, combo):
+        keys = []
+        for part in combo.replace("+", " ").split():
+            code = COMBO_KEYS.get(part.lower())
+            if code is not None:
+                keys.append(code)
+        return keys
+
+    def _wheel(self, code, value, now):
+        if self.enabled("scrollInverter") and code in (REL_WHEEL, REL_WHEEL_HI_RES):
+            value = -value
+        if self.enabled("scrollHorizontal") and code in (REL_WHEEL, REL_WHEEL_HI_RES):
+            if self.modifier_held({self.horizontal_key()}):
+                return [(EV_REL, REL_HWHEEL, value)]
+        if self.enabled("scrollZoom") and code in (REL_WHEEL, REL_WHEEL_HI_RES):
+            if self.modifier_held({KEY_LEFTALT, 100}):
+                return [(EV_KEY, KEY_LEFTCTRL, 1), (EV_REL, code, value), (EV_KEY, KEY_LEFTCTRL, 0)]
+        if self.enabled("smoothScroll") and code == REL_WHEEL:
+            total = 120 * value
+            step = int(total / 6) or (1 if total > 0 else -1)
+            events = []
+            emitted = 0
+            for index in range(5):
+                emitted += step
+                self.pending.append((now + 0.012 * (index + 1), (EV_REL, REL_WHEEL_HI_RES, step)))
+            remainder = total - emitted
+            self.pending.append((now + 0.012 * 6, (EV_REL, REL_WHEEL_HI_RES, remainder)))
+            events.sort(key=lambda item: item[0])
+            return []
+        if self.enabled("linearScroll") and code == REL_WHEEL_HI_RES:
+            if abs(value) > 120:
+                value = 120 if value > 0 else -120
+        return [(EV_REL, code, value)]
+
+    # touchpads (passive, never forwarded)
+    def _touchpad(self, etype, code, value, now):
+        if not self.enabled("middleClick"):
+            return []
+        if etype == EV_KEY and code == BTN_TOOL_TRIPLETAP:
+            if value == 1:
+                self.triple_start = now
+            elif value == 0 and self.triple_start is not None:
+                duration = now - self.triple_start
+                self.triple_start = None
+                if duration <= 0.4:
+                    return [(EV_KEY, BTN_MIDDLE, 1), (EV_KEY, BTN_MIDDLE, 0)]
+        return []
+
+
+BUTTON_COMBO_CODES = {
+    "BTN_SIDE": BTN_SIDE, "BTN_EXTRA": BTN_EXTRA, "BTN_FORWARD": BTN_FORWARD,
+    "BTN_BACK": BTN_BACK, "BTN_TASK": BTN_TASK, "BTN_MIDDLE": BTN_MIDDLE,
+}
+
+
+# ----- Compositor-side settings (Input sync) --------------------------------
+
+def hyprctl(*args):
+    try:
+        result = subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=3)
+        return result.stdout if result.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def lua_quote(text):
+    return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def get_option(name):
+    raw = hyprctl("getoption", name)
+    lines = raw.splitlines()
+    value = ""
+    is_set = False
+    if lines:
+        first = lines[0]
+        if ":" in first:
+            value = first.split(":", 1)[1].strip()
+        if value == "[[EMPTY]]":
+            value = ""
+    for line in lines[1:]:
+        if line.strip() == "set: true":
+            is_set = True
+    return value, is_set
+
+
+def eval_config(input_table):
+    parts = []
+    for key, value in input_table.items():
+        if isinstance(value, bool):
+            rendered = "true" if value else "false"
+        elif isinstance(value, (int, float)):
+            rendered = str(value)
+        else:
+            rendered = lua_quote(value)
+        parts.append("%s = %s" % (key, rendered))
+    if not parts:
+        return
+    hyprctl("eval", "hl.config({ input = { %s } })" % ", ".join(parts))
+
+
+def sync_compositor():
+    state = read_json(STATE, {})
+    original = state.get("original") if isinstance(state.get("original"), dict) else {}
+    changed = state.get("changed") if isinstance(state.get("changed"), dict) else {}
+    defaults = read_json(FEATURES_CATALOG, {})
+
+    if not original:
+        follow, _ = get_option("input:follow_mouse")
+        accel, _ = get_option("input:accel_profile")
+        factor, _ = get_option("input:scroll_factor")
+        kb, _ = get_option("input:kb_options")
+        original = {
+            "follow_mouse": int(follow) if follow.isdigit() else 1,
+            "accel_profile": accel or "adaptive",
+            "scroll_factor": float(factor) if factor else 1.0,
+            "kb_options": kb,
+        }
+        state["original"] = original
+
+    desired = {}
+    if feature_installed("focusFollowsMouse", defaults):
+        desired["follow_mouse"] = 1
+    if feature_installed("mouseAcceleration", defaults):
+        desired["accel_profile"] = "flat"
+    if feature_installed("scrollSpeed", defaults):
+        config = load_config()
+        try:
+            speed = float(config.get("scrollSpeed", 1.25))
+        except (TypeError, ValueError):
+            speed = 1.25
+        desired["scroll_factor"] = max(0.25, min(4.0, speed))
+    if feature_installed("superKey", defaults):
+        base = str(original.get("kb_options") or "")
+        parts = [part for part in base.split(",") if part]
+        if "caps:super" not in parts:
+            parts.append("caps:super")
+        desired["kb_options"] = ",".join(parts)
+
+    update = {}
+    for key in ("follow_mouse", "accel_profile", "scroll_factor", "kb_options"):
+        current, _ = get_option("input:" + key)
+        if key in desired:
+            target = desired[key]
+            if key == "follow_mouse":
+                changed[key] = int(current) if current.isdigit() else None
+                update[key] = target
+            elif key == "scroll_factor":
+                try:
+                    changed[key] = float(current) if current else 1.0
+                except ValueError:
+                    changed[key] = 1.0
+                update[key] = target
+            else:
+                changed[key] = current
+                update[key] = target
+        elif key in changed:
+            update[key] = original.get(key, changed.get(key))
+            changed.pop(key, None)
+
+    if update:
+        eval_config(update)
+    state["changed"] = changed
+    write_json(STATE, state)
+
+
+def access_status():
+    readable = 0
+    for path in glob.glob("/dev/input/event*"):
+        if os.access(path, os.R_OK):
+            readable += 1
+    uinput = os.access("/dev/uinput", os.W_OK)
+    if uinput and readable > 0:
+        return {"available": True, "reason": "", "readableEvents": readable, "uinput": uinput}
+    if not uinput and readable == 0:
+        reason = "no access to /dev/input and /dev/uinput (add yourself to the input group and a udev rule for uinput)"
+    elif not uinput:
+        reason = "/dev/uinput is not writable (add a udev rule for uinput)"
+    else:
+        reason = "no readable /dev/input/event devices (add yourself to the input group)"
+    return {"available": False, "reason": reason, "readableEvents": readable, "uinput": uinput}
+
+
+# ----- evdev / uinput daemon -------------------------------------------------
+
+EVENT_STRUCT = struct.Struct("llHHi")
+
+UI_DEV_CREATE = 0x5501
+UI_DEV_DESTROY = 0x5502
+UI_SET_EVBIT = 0x40045564
+UI_SET_KEYBIT = 0x40045565
+UI_SET_RELBIT = 0x40045566
+EVIOCGRAB = 0x40044590
+
+
+def parse_bitmap(text):
+    words = text.split()
+    bits = set()
+    count = len(words)
+    for index, word in enumerate(words):
+        try:
+            value = int(word, 16)
+        except ValueError:
+            continue
+        base = (count - 1 - index) * 64
+        for bit in range(64):
+            if value & (1 << bit):
+                bits.add(base + bit)
+    return bits
+
+
+def device_caps(path):
+    caps = {}
+    for key in ("key", "rel", "abs"):
+        try:
+            with open(os.path.join(path, "device", "capabilities", key), "r", encoding="utf-8") as f:
+                caps[key] = parse_bitmap(f.read())
+        except OSError:
+            caps[key] = set()
+    try:
+        with open(os.path.join(path, "device", "name"), "r", encoding="utf-8") as f:
+            caps["name"] = f.read().strip()
+    except OSError:
+        caps["name"] = os.path.basename(path)
+    return caps
+
+
+def classify(caps):
+    keys, rel, absol = caps["key"], caps["rel"], caps["abs"]
+    if REL_X in rel and BTN_LEFT in keys:
+        return "mouse"
+    if 53 in absol and BTN_TOOL_FINGER in keys:
+        return "touchpad"
+    if 30 in keys and KEY_SPACE in keys:
+        return "keyboard"
+    return ""
+
+
+def create_uinput():
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    fcntl.ioctl(fd, UI_SET_EVBIT, struct.pack("i", EV_SYN))
+    fcntl.ioctl(fd, UI_SET_EVBIT, struct.pack("i", EV_KEY))
+    fcntl.ioctl(fd, UI_SET_EVBIT, struct.pack("i", EV_REL))
+    for code in range(0, 0x160):
+        fcntl.ioctl(fd, UI_SET_KEYBIT, struct.pack("i", code))
+    for code in (REL_X, REL_Y, REL_HWHEEL, REL_WHEEL, REL_WHEEL_HI_RES, 12):
+        fcntl.ioctl(fd, UI_SET_RELBIT, struct.pack("i", code))
+    name = b"auspex-input" + b"\x00" * (80 - len("auspex-input"))
+    dev = struct.pack("80sHHHHi", name, 0x03, 0x1234, 0x5678, 1, 0)
+    dev += struct.pack("64i", *([0] * 64)) * 4
+    os.write(fd, dev)
+    fcntl.ioctl(fd, UI_DEV_CREATE, 0)
+    return fd
+
+
+def emit(uinput_fd, events):
+    if not events:
+        return
+    payload = b""
+    for etype, code, value in events:
+        payload += EVENT_STRUCT.pack(0, 0, etype, code, value)
+        payload += EVENT_STRUCT.pack(0, 0, EV_SYN, 0, 0)
+    try:
+        os.write(uinput_fd, payload)
+    except OSError as error:
+        if error.errno not in (errno.EAGAIN, errno.EINVAL):
+            raise
+
+
+def watch():
+    status = access_status()
+    if not status["available"]:
+        return
+    defaults = read_json(FEATURES_CATALOG, {})
+    features = {name for name in HELPER_FEATURES if feature_installed(name, defaults)}
+    if not features:
+        return
+    engine = InputEngine(features, load_snippets(), load_config())
+    uinput_fd = create_uinput()
+    opened = {}
+    running = [True]
+
+    def stop(_signum, _frame):
+        running[0] = False
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        for path in sorted(glob.glob("/dev/input/event*")):
+            caps = device_caps(path)
+            kind = classify(caps)
+            if kind not in ("keyboard", "mouse", "touchpad"):
+                continue
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                continue
+            if kind in ("keyboard", "mouse"):
+                try:
+                    fcntl.ioctl(fd, EVIOCGRAB, struct.pack("i", 1))
+                except OSError:
+                    os.close(fd)
+                    continue
+            opened[fd] = kind
+
+        while running[0]:
+            try:
+                ready, _, _ = select.select(list(opened.keys()), [], [], 0.01)
+            except (OSError, ValueError):
+                break
+            now = time.monotonic()
+            for fd in ready:
+                kind = opened.get(fd)
+                try:
+                    data = os.read(fd, EVENT_STRUCT.size * 64)
+                except OSError as error:
+                    if error.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+                        continue
+                    opened.pop(fd, None)
+                    continue
+                if not data:
+                    continue
+                for offset in range(0, len(data) - EVENT_STRUCT.size + 1, EVENT_STRUCT.size):
+                    _sec, _usec, etype, code, value = EVENT_STRUCT.unpack_from(data, offset)
+                    forwarded = engine.process(kind, etype, code, value, now)
+                    if forwarded and kind != "touchpad":
+                        emit(uinput_fd, forwarded)
+            emit(uinput_fd, engine.tick(time.monotonic()))
+    finally:
+        for fd in list(opened.keys()):
+            try:
+                if opened.get(fd) in ("keyboard", "mouse"):
+                    fcntl.ioctl(fd, EVIOCGRAB, struct.pack("i", 0))
+            except OSError:
+                pass
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            fcntl.ioctl(uinput_fd, UI_DEV_DESTROY, 0)
+        except OSError:
+            pass
+        try:
+            os.close(uinput_fd)
+        except OSError:
+            pass
+
+
+# ----- selftest ---------------------------------------------------------------
+
+def selftest():
+    def engine(features, snippets=None, config=None):
+        return InputEngine(features, snippets or {}, config or {})
+
+    e = engine({"scrollInverter"})
+    assert e.process("mouse", EV_REL, REL_WHEEL, 1, 0) == [(EV_REL, REL_WHEEL, -1)]
+
+    e = engine({"scrollHorizontal"})
+    e.process("keyboard", EV_KEY, KEY_RIGHTCTRL, 1, 0)
+    assert e.process("mouse", EV_REL, REL_WHEEL, 1, 0.1) == [(EV_REL, REL_HWHEEL, 1)]
+
+    e = engine({"scrollZoom"})
+    e.process("keyboard", EV_KEY, KEY_LEFTALT, 1, 0)
+    assert e.process("mouse", EV_REL, REL_WHEEL, 1, 0.1) == [
+        (EV_KEY, KEY_LEFTCTRL, 1), (EV_REL, REL_WHEEL, 1), (EV_KEY, KEY_LEFTCTRL, 0)]
+
+    e = engine({"smoothScroll"})
+    assert e.process("mouse", EV_REL, REL_WHEEL, 1, 0) == []
+    ticked = e.tick(0.2)
+    assert ticked and all(t == EV_REL and c == REL_WHEEL_HI_RES for t, c, _ in ticked)
+    assert sum(v for _, _, v in ticked) == 120
+
+    e = engine({"linearScroll"})
+    assert e.process("mouse", EV_REL, REL_WHEEL_HI_RES, 480, 0) == [(EV_REL, REL_WHEEL_HI_RES, 120)]
+
+    e = engine({"keyboardDebounce"})
+    assert e.process("keyboard", EV_KEY, 30, 1, 0) == [(EV_KEY, 30, 1)]
+    assert e.process("keyboard", EV_KEY, 30, 0, 0.01) == [(EV_KEY, 30, 0)]
+    assert e.process("keyboard", EV_KEY, 30, 1, 0.02) == []
+    assert e.process("keyboard", EV_KEY, 30, 0, 0.03) == []
+    assert e.process("keyboard", EV_KEY, 30, 1, 0.2) == [(EV_KEY, 30, 1)]
+
+    e = engine({"mouseClickDebounce"})
+    assert e.process("mouse", EV_KEY, BTN_LEFT, 1, 0) == [(EV_KEY, BTN_LEFT, 1)]
+    e.process("mouse", EV_KEY, BTN_LEFT, 0, 0.01)
+    assert e.process("mouse", EV_KEY, BTN_LEFT, 1, 0.02) == []
+    assert e.process("mouse", EV_KEY, BTN_LEFT, 0, 0.03) == []
+    assert e.process("mouse", EV_KEY, BTN_LEFT, 1, 0.2) == [(EV_KEY, BTN_LEFT, 1)]
+
+    e = engine({"mouseNavigation"})
+    assert e.process("mouse", EV_KEY, BTN_SIDE, 1, 0) == [(EV_KEY, KEY_LEFTALT, 1), (EV_KEY, KEY_LEFT, 1)]
+    assert e.process("mouse", EV_KEY, BTN_SIDE, 0, 0.1) == [(EV_KEY, KEY_LEFT, 0), (EV_KEY, KEY_LEFTALT, 0)]
+
+    e = engine({"mouseButtonShortcuts"}, config={"mouseButtonShortcuts": {"BTN_TASK": "leftctrl+c"}})
+    assert e.process("mouse", EV_KEY, BTN_TASK, 1, 0) == [(EV_KEY, KEY_LEFTCTRL, 1), (EV_KEY, 46, 1)]
+    assert e.process("mouse", EV_KEY, BTN_TASK, 0, 0.1) == [(EV_KEY, 46, 0), (EV_KEY, KEY_LEFTCTRL, 0)]
+
+    e = engine({"superKey"})
+    assert e.process("keyboard", EV_KEY, KEY_CAPSLOCK, 1, 0) == [(EV_KEY, KEY_LEFTMETA, 1)]
+    assert e.process("keyboard", EV_KEY, KEY_CAPSLOCK, 0, 0.1) == [(EV_KEY, KEY_LEFTMETA, 0)]
+
+    e = engine({"textSnippets"}, snippets={";sig": "bye"})
+    e.process("keyboard", EV_KEY, 39, 1, 0.0)
+    e.process("keyboard", EV_KEY, 39, 0, 0.01)
+    e.process("keyboard", EV_KEY, 31, 1, 0.02)
+    e.process("keyboard", EV_KEY, 31, 0, 0.03)
+    e.process("keyboard", EV_KEY, 23, 1, 0.04)
+    e.process("keyboard", EV_KEY, 23, 0, 0.05)
+    events = e.process("keyboard", EV_KEY, 34, 1, 0.06)
+    backspaces = [item for item in events if item[0] == EV_KEY and item[1] == KEY_BACKSPACE]
+    assert len(backspaces) == 8, events
+    typed = [item for item in events if item[0] == EV_KEY and item[1] in (48, 21, 18)]
+    assert len(typed) == 6, events
+
+    e = engine({"quitWindowProtection"})
+    e.process("keyboard", EV_KEY, KEY_LEFTCTRL, 1, 0)
+    assert e.process("keyboard", EV_KEY, KEY_Q, 1, 0.01) == []
+    assert e.process("keyboard", EV_KEY, KEY_Q, 0, 0.1) == []
+    assert e.tick(1.0) == []
+    assert e.process("keyboard", EV_KEY, KEY_W, 1, 2.0) == []
+    assert e.tick(2.5) == [(EV_KEY, KEY_W, 1)]
+    assert e.process("keyboard", EV_KEY, KEY_W, 0, 2.6) == [(EV_KEY, KEY_W, 0)]
+
+    e = engine({"middleClick"})
+    assert e.process("touchpad", EV_KEY, BTN_TOOL_TRIPLETAP, 1, 0) == []
+    assert e.process("touchpad", EV_KEY, BTN_TOOL_TRIPLETAP, 0, 0.1) == [
+        (EV_KEY, BTN_MIDDLE, 1), (EV_KEY, BTN_MIDDLE, 0)]
+
+    print("selftest ok")
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if command == "status":
+        status = access_status()
+        defaults = read_json(FEATURES_CATALOG, {})
+        status["helperFeatures"] = [name for name in HELPER_FEATURES if feature_installed(name, defaults)]
+        print(json.dumps(status))
+        return
+    if command == "sync":
+        sync_compositor()
+        status = access_status()
+        defaults = read_json(FEATURES_CATALOG, {})
+        status["helperFeatures"] = [name for name in HELPER_FEATURES if feature_installed(name, defaults)]
+        print(json.dumps(status))
+        return
+    if command == "watch":
+        watch()
+        return
+    if command == "selftest":
+        selftest()
+        return
+    raise SystemExit("usage: input [status | sync | watch | selftest]")
+
+
+if __name__ == "__main__":
+    main()

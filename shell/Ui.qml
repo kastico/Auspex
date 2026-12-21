@@ -14,6 +14,7 @@ QtObject {
   property bool quickOpen: false
   property bool radialOpen: false
   property bool cleaningOpen: false
+  property bool switcherOpen: false
   property var island: null
   property var workbench: null
   readonly property bool popupOpen: root.popup !== ""

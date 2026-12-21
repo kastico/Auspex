@@ -130,6 +130,19 @@ Item {
     if (Features.isInstalled("radialMenu")) utilities.push({ id: "radial", title: "Radial", glyph: "◠", window: "radialOpen" })
     if (Features.isInstalled("cleaningMode")) utilities.push({ id: "cleaning", title: "Cleaning", glyph: "◌", window: "cleaningOpen" })
     if (Features.isInstalled("uninstaller")) utilities.push({ id: "uninstaller", title: "Uninstaller", glyph: "□", page: "uninstaller" })
+    if (Features.isInstalled("switcher")) utilities.push({ id: "switcher", title: "Switcher", glyph: "▥", window: "switcherOpen" })
+    if (Features.isInstalled("windowMaximizer") || Features.isInstalled("windowLayout")) {
+      utilities.push({ id: "layout", title: "Windows", glyph: "▤", page: "layout" })
+    }
+    if (Features.isInstalled("autoQuit")) utilities.push({ id: "autoquit", title: "Auto quit", glyph: "◁", page: "autoquit" })
+    var inputIds = ["scrollInverter", "scrollHorizontal", "scrollZoom", "focusFollowsMouse", "smoothScroll",
+      "linearScroll", "scrollSpeed", "mouseAcceleration", "mouseNavigation", "mouseButtonShortcuts",
+      "middleClick", "mouseClickDebounce", "keyboardDebounce", "textSnippets", "superKey", "quitWindowProtection"]
+    var hasInput = false
+    for (var inp = 0; inp < inputIds.length; inp++) {
+      if (Features.isInstalled(inputIds[inp])) hasInput = true
+    }
+    if (hasInput) utilities.push({ id: "input", title: "Input", glyph: "◈", page: "input" })
     var extensions = []
     var seen = ({})
     for (var i = 0; i < root.islandWidgets.length; i++) {
@@ -181,6 +194,9 @@ Item {
     case "apps": return "Open apps"
     case "media": return "Media tools"
     case "uninstaller": return "Uninstaller"
+    case "layout": return "Windows"
+    case "autoquit": return "Auto quit"
+    case "input": return "Input"
     case "caffeine": return "Caffeine"
     case "nightlight": return "Night light"
     case "settings": return "Settings"
@@ -246,6 +262,9 @@ Item {
     case "apps": return appsLoader.item ? appsLoader.item.contentHeight : 0
     case "media": return mediaLoader.item ? mediaLoader.item.contentHeight : 0
     case "uninstaller": return uninstallerLoader.item ? uninstallerLoader.item.contentHeight : 0
+    case "layout": return layoutLoader.item ? layoutLoader.item.contentHeight : 0
+    case "autoquit": return autoquitLoader.item ? autoquitLoader.item.contentHeight : 0
+    case "input": return inputLoader.item ? inputLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
     }
@@ -1542,6 +1561,40 @@ Item {
             sourceComponent: uninstallerComponent
           }
 
+          // ----- Windows layout / maximize -----
+          Loader {
+            id: layoutLoader
+            anchors.fill: parent
+            active: Features.isInstalled("windowMaximizer") || Features.isInstalled("windowLayout")
+            visible: active && root.extension === "" && root.page === "layout"
+            sourceComponent: layoutComponent
+          }
+
+          // ----- Quit on close -----
+          Loader {
+            id: autoquitLoader
+            anchors.fill: parent
+            active: Features.isInstalled("autoQuit")
+            visible: active && root.extension === "" && root.page === "autoquit"
+            sourceComponent: autoquitComponent
+          }
+
+          // ----- Input -----
+          Loader {
+            id: inputLoader
+            anchors.fill: parent
+            active: Features.isInstalled("scrollInverter") || Features.isInstalled("scrollHorizontal")
+              || Features.isInstalled("scrollZoom") || Features.isInstalled("focusFollowsMouse")
+              || Features.isInstalled("smoothScroll") || Features.isInstalled("linearScroll")
+              || Features.isInstalled("scrollSpeed") || Features.isInstalled("mouseAcceleration")
+              || Features.isInstalled("mouseNavigation") || Features.isInstalled("mouseButtonShortcuts")
+              || Features.isInstalled("middleClick") || Features.isInstalled("mouseClickDebounce")
+              || Features.isInstalled("keyboardDebounce") || Features.isInstalled("textSnippets")
+              || Features.isInstalled("superKey") || Features.isInstalled("quitWindowProtection")
+            visible: active && root.extension === "" && root.page === "input"
+            sourceComponent: inputComponent
+          }
+
           // ----- Shelf -----
           Loader {
             id: shelfLoader
@@ -1793,6 +1846,27 @@ Item {
           Component {
             id: uninstallerComponent
             UninstallerPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: layoutComponent
+            LayoutPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: autoquitComponent
+            AutoQuitPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: inputComponent
+            InputPage {
               anchors.fill: parent
             }
           }

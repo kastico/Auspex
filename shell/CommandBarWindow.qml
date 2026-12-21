@@ -59,6 +59,12 @@ FloatingWindow {
     if (Features.isInstalled("cleaningMode") && matches("cleaning mode")) {
       add({ kind: "command", id: "cleaning", title: "Cleaning mode", detail: "lock keyboard and screen" })
     }
+    if (Features.isInstalled("switcher") && matches("switch windows")) {
+      add({ kind: "command", id: "switcher", title: "Switch windows", detail: "searchable window list" })
+    }
+    if (Features.isInstalled("windowMaximizer") && matches("maximize")) {
+      add({ kind: "command", id: "maximize", title: "Maximize window", detail: "maximize or restore the active window" })
+    }
     for (var i = 0; i < window.pages.length; i++) {
       var page = window.pages[i]
       if (!window.pageAvailable(page)) continue
@@ -93,6 +99,8 @@ FloatingWindow {
     if (item.id === "hub") Config.ipc("auspex", "settings")
     else if (item.id === "island") Config.ipc("auspex", "toggle")
     else if (item.id === "cleaning") Config.ipc("auspex", "cleaning")
+    else if (item.id === "switcher") Config.ipc("auspex", "switcher")
+    else if (item.id === "maximize") Config.ipc("auspex", "maximize")
     else if (String(item.id).indexOf("page:") === 0) Config.ipc("auspex", "page", String(item.id).slice(5))
   }
 

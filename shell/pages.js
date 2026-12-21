@@ -26,6 +26,9 @@ var list = [
   { id: "packages", title: "Packages", glyph: "◆", features: ["packages"] },
   { id: "media", title: "Media tools", glyph: "▶", features: ["mediaTools"] },
   { id: "uninstaller", title: "Uninstaller", glyph: "□", features: ["uninstaller"] },
+  { id: "layout", title: "Windows", glyph: "▤", features: ["windowMaximizer", "windowLayout"] },
+  { id: "autoquit", title: "Auto quit", glyph: "◁", features: ["autoQuit"] },
+  { id: "input", title: "Input", glyph: "◈", features: ["scrollInverter", "scrollHorizontal", "scrollZoom", "focusFollowsMouse", "smoothScroll", "linearScroll", "scrollSpeed", "mouseAcceleration", "mouseNavigation", "mouseButtonShortcuts", "middleClick", "mouseClickDebounce", "keyboardDebounce", "textSnippets", "superKey", "quitWindowProtection"] },
   { id: "capture", title: "Capture", glyph: "󰹑", features: ["screenshot", "colorPicker", "screenOCR", "cameraPreview", "screenRecorder"] },
   { id: "settings", title: "Island settings", glyph: "⚙", features: ["island"] }
 ]
