@@ -14,3 +14,6 @@ WidgetHost 1.0 WidgetHost.qml
 SettingsWindow 1.0 SettingsWindow.qml
 FeatureHub 1.0 FeatureHub.qml
 HubButton 1.0 HubButton.qml
+singleton Timers 1.0 Timers.qml
+singleton Companion 1.0 Companion.qml
+Mascot 1.0 Mascot.qml

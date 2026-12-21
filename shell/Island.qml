@@ -83,6 +83,10 @@ Item {
     var shell = []
     if (Features.isInstalled("notchAgents")) shell.push({ id: "agents", title: "AI agents", glyph: "✦", page: "agents" })
     shell.push({ id: "music", title: "Now playing", glyph: "♪", page: "music" })
+    if (Features.isInstalled("notchTimer")) shell.push({ id: "timer", title: "Timer", glyph: "◷", page: "timer" })
+    if (Features.isInstalled("notchNotifications")) shell.push({ id: "notifications", title: "Notifications", glyph: "󰂚", page: "notifications" })
+    if (Features.isInstalled("notchDownloads")) shell.push({ id: "downloads", title: "Downloads", glyph: "↓", page: "downloads" })
+    if (Features.isInstalled("notchMascot")) shell.push({ id: "companion", title: "Companion", glyph: "○", page: "companion" })
     shell.push({ id: "tools", title: "Tools", glyph: "▦", page: "tools" })
     shell.push({ id: "settings", title: "Settings", glyph: "⚙", page: "settings" })
     var utilities = []
@@ -117,6 +121,10 @@ Item {
     switch (root.page) {
     case "agents": return "AI agents"
     case "music": return "Now playing"
+    case "timer": return "Timer"
+    case "notifications": return "Notifications"
+    case "downloads": return "Downloads"
+    case "companion": return "Companion"
     case "tools": return "Tools"
     case "capture": return "Screenshot"
     case "caffeine": return "Caffeine"
@@ -161,9 +169,13 @@ Item {
     case "music": return root.musicHeight
     case "settings": return settingsPage.contentHeight
     case "tools": return toolsPage.contentHeight
-    case "capture": return capturePage.contentHeight
-    case "caffeine": return caffeinePage.contentHeight
-    case "nightlight": return nightLightPage.contentHeight
+    case "timer": return timerLoader.item ? timerLoader.item.contentHeight : 0
+    case "notifications": return notificationsLoader.item ? notificationsLoader.item.contentHeight : 0
+    case "downloads": return downloadsLoader.item ? downloadsLoader.item.contentHeight : 0
+    case "companion": return companionLoader.item ? companionLoader.item.contentHeight : 0
+    case "capture": return captureLoader.item ? captureLoader.item.contentHeight : 0
+    case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
+    case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
     }
     return root.agentsHeight
   }
@@ -190,20 +202,26 @@ Item {
   readonly property real badgesWidth: root.shownBadges.length * 10
     + Math.max(0, root.shownBadges.length - 1) * 2
     + (root.extraBadges > 0 ? (root.shownBadges.length > 0 ? 2 : 0) + 12 : 0)
+  readonly property bool showTimer: Features.isInstalled("notchTimer") && Timers.running
+  readonly property string timerText: Timers.display
+  readonly property real timerWidth: root.showTimer ? Math.ceil(timerMetrics.advanceWidth) + 2 : 0
+  readonly property bool showMascot: Features.isInstalled("notchMascot") && !root.titleMode
   readonly property real rightContentWidth: {
     var content = 0
     if (root.hasBadges) content += root.badgesWidth
     if (root.showMusic) content += (content > 0 ? 5 : 0) + 10
+    if (root.showTimer) content += (content > 0 ? 5 : 0) + root.timerWidth
     return content
   }
   readonly property bool titleMode: root.showMusic && root.musicStyle === "title"
-  readonly property real leftWingWidth: root.showMusic && !root.titleMode ? 34 : 0
-  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic) ? 9 + root.rightContentWidth + 3 : 0
+  readonly property real leftWingWidth: (root.showMusic || root.showMascot) && !root.titleMode ? 34 : 0
+  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer) ? 9 + root.rightContentWidth + 3 : 0
   readonly property real titleMaxWidth: Config.value(root.cfg, "titleWidth", 180)
   readonly property real titleTextWidth: Math.max(24, Math.min(Math.ceil(titleMetrics.advanceWidth), root.titleMaxWidth))
   readonly property real titleClockWidth: Math.max(28, Math.ceil(titleClock.implicitWidth))
   readonly property real titleContentWidth: 10 + 5 + root.titleTextWidth + 5 + root.titleClockWidth
-    + (root.hasBadges ? 5 + root.badgesWidth : 0) + 5 + 10
+    + (root.hasBadges ? 5 + root.badgesWidth : 0)
+    + (root.showTimer ? 5 + root.timerWidth : 0) + 5 + 10
   readonly property real compactTarget: root.titleMode
     ? 28 + root.titleContentWidth
     : root.leftWingWidth + root.clockZone + root.rightWingWidth
@@ -313,6 +331,7 @@ Item {
   function isFinishedStatus(s) { return s === "done" || s === "idle" }
 
   function addFinishedBadge(agent) {
+    Companion.react("happy", "an agent finished")
     if (!root.notifyFinish || root.badgeMode === "off") return
     var id = String(agent.id || "")
     var kept = []
@@ -534,6 +553,13 @@ Item {
     text: root.trackTitle
   }
 
+  TextMetrics {
+    id: timerMetrics
+    font.family: Config.value(Config.font, "family", "monospace")
+    font.pixelSize: 10
+    text: root.timerText
+  }
+
   SystemClock {
     id: clock
     precision: SystemClock.Minutes
@@ -610,6 +636,26 @@ Item {
       HoverHandler {
         id: hover
         onHoveredChanged: root.setHovered(hover.hovered)
+      }
+
+      WheelHandler {
+        id: pillWheel
+        enabled: Features.isInstalled("notchGestures") && !root.open
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        acceptedModifiers: Qt.NoModifier
+        onWheel: function(event) {
+          if (Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)) {
+            if (root.activePlayer) {
+              if (event.angleDelta.x > 0 && root.activePlayer.canGoPrevious) root.activePlayer.previous()
+              else if (event.angleDelta.x < 0 && root.activePlayer.canGoNext) root.activePlayer.next()
+            }
+          } else {
+            root.dismissed = false
+            root.open = true
+            root.nowMs = Date.now()
+          }
+          event.accepted = true
+        }
       }
 
       NotchShape {
@@ -694,6 +740,14 @@ Item {
                 sourceSize.height: 36
               }
             }
+
+            Mascot {
+              visible: root.showMascot && !root.showMusic
+              anchors.left: parent.left
+              anchors.leftMargin: 11
+              anchors.verticalCenter: parent.verticalCenter
+              size: 18
+            }
           }
 
           Item {
@@ -717,11 +771,20 @@ Item {
             clip: true
 
             Row {
-              visible: root.hasBadges || root.showMusic
+              visible: root.hasBadges || root.showMusic || root.showTimer
               anchors.right: parent.right
               anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
               spacing: 5
+
+              Text {
+                visible: root.showTimer
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.timerText
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 10
+              }
 
               Row {
                 visible: root.hasBadges
@@ -851,6 +914,15 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
           }
 
+          Text {
+            visible: root.showTimer
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.timerText
+            color: Config.color("accent", "#f04a32")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 10
+          }
+
           Row {
             visible: root.hasBadges
             anchors.verticalCenter: parent.verticalCenter
@@ -902,6 +974,19 @@ Item {
           y: root.headerTop
           width: root.panelWidth - root.pagePad * 2
           height: root.headerHeight
+
+          WheelHandler {
+            enabled: Features.isInstalled("notchGestures") && root.open
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            acceptedModifiers: Qt.NoModifier
+            onWheel: function(event) {
+              if (event.angleDelta.y > 0) {
+                if (root.pinned) root.togglePin()
+                else root.close()
+                event.accepted = true
+              }
+            }
+          }
 
           RowLayout {
             anchors.fill: parent
@@ -1107,6 +1192,7 @@ Item {
 
           // ----- Screenshot -----
           Loader {
+            id: captureLoader
             anchors.fill: parent
             active: Features.isInstalled("screenshot")
             visible: active && root.extension === "" && root.page === "capture"
@@ -1115,6 +1201,7 @@ Item {
 
           // ----- Caffeine -----
           Loader {
+            id: caffeineLoader
             anchors.fill: parent
             active: Features.isInstalled("keepAwake")
             visible: active && root.extension === "" && root.page === "caffeine"
@@ -1123,10 +1210,47 @@ Item {
 
           // ----- Night light -----
           Loader {
+            id: nightLightLoader
             anchors.fill: parent
             active: Features.isInstalled("nightLight")
             visible: active && root.extension === "" && root.page === "nightlight"
             sourceComponent: nightLightComponent
+          }
+
+          // ----- Timer -----
+          Loader {
+            id: timerLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchTimer")
+            visible: active && root.extension === "" && root.page === "timer"
+            sourceComponent: timerComponent
+          }
+
+          // ----- Notifications -----
+          Loader {
+            id: notificationsLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchNotifications")
+            visible: active && root.extension === "" && root.page === "notifications"
+            sourceComponent: notificationsComponent
+          }
+
+          // ----- Downloads -----
+          Loader {
+            id: downloadsLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchDownloads")
+            visible: active && root.extension === "" && root.page === "downloads"
+            sourceComponent: downloadsComponent
+          }
+
+          // ----- Companion -----
+          Loader {
+            id: companionLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchMascot")
+            visible: active && root.extension === "" && root.page === "companion"
+            sourceComponent: companionComponent
           }
 
           // ----- Tools: live widgets hosted by the Island -----
@@ -1208,6 +1332,35 @@ Item {
                 root.applyNightLight()
               }
               onMoved: function(value) { root.setNightLight(value) }
+            }
+          }
+
+          Component {
+            id: timerComponent
+            TimerPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: notificationsComponent
+            NotificationsPage {
+              anchors.fill: parent
+              notifier: root.notifier
+            }
+          }
+
+          Component {
+            id: downloadsComponent
+            DownloadsPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: companionComponent
+            CompanionPage {
+              anchors.fill: parent
             }
           }
         }

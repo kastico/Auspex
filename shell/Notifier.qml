@@ -11,6 +11,7 @@ Item {
   function add(notification) {
     notification.tracked = true
     root.items = [notification].concat(root.items).slice(0, 50)
+    Companion.react("curious", "a notification arrived")
   }
 
   function remove(notification) {
