@@ -1,0 +1,67 @@
+#!/bin/sh
+# Night light through the hyprsunset IPC socket.
+#   night-light                 -> {"available":bool,"enabled":bool,"temperature":N}
+#   night-light set <1000-20000> -> enable at a temperature
+#   night-light off             -> disable (identity)
+# The daemon has no query command, so the last applied value is kept in
+# $XDG_STATE_HOME/auspex/night-light.
+set -u
+
+rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+his=${HYPRLAND_INSTANCE_SIGNATURE:-}
+sock=""
+if [ -n "$his" ] && [ -S "$rt/hypr/$his/.hyprsunset.sock" ]; then
+  sock="$rt/hypr/$his/.hyprsunset.sock"
+fi
+if [ -z "$sock" ]; then
+  for s in "$rt"/hypr/*/.hyprsunset.sock; do
+    [ -S "$s" ] && sock="$s" && break
+  done
+fi
+
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/auspex
+state_file=$state_dir/night-light
+mkdir -p "$state_dir" 2>/dev/null
+
+send() {
+  python3 - "$sock" "$1" >/dev/null 2>&1 <<'PY'
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(2)
+s.connect(sys.argv[1])
+s.sendall((sys.argv[2] + "\n").encode())
+s.shutdown(socket.SHUT_WR)
+s.recv(64)
+s.close()
+PY
+}
+
+stored=$(cat "$state_file" 2>/dev/null || echo off)
+
+case "${1:-}" in
+set)
+  temp=${2:-}
+  case "$temp" in ''|*[!0-9]*) exit 2 ;; esac
+  [ "$temp" -lt 1000 ] && temp=1000
+  [ "$temp" -gt 20000 ] && temp=20000
+  [ -n "$sock" ] || exit 1
+  send "temperature $temp" || exit 1
+  printf '%s\n' "$temp" > "$state_file"
+  ;;
+off)
+  [ -n "$sock" ] || exit 1
+  send identity || exit 1
+  printf 'off\n' > "$state_file"
+  ;;
+*)
+  if [ -z "$stored" ] || [ "$stored" = off ]; then
+    if [ -n "$sock" ]; then
+      printf '{"available":true,"enabled":false,"temperature":4000}\n'
+    else
+      printf '{"available":false,"enabled":false,"temperature":4000}\n'
+    fi
+  else
+    printf '{"available":true,"enabled":true,"temperature":%s}\n' "$stored"
+  fi
+  ;;
+esac

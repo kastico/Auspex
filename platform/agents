@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+# Print local coding agent sessions as JSON.
+# {"agents":[{"id":"pi","name":"Pi","pid":123,"state":"running","status":"working",
+#   "elapsed":42,"started":1700000000,"project":"Numen","cwd":"/...",
+#   "title":"...","prompt":"...","action":"Read AGENTS.md","model":"...",
+#   "sandbox":"myproj","windowPid":456}]}
+#
+# Session details are best-effort and read-only: pi reads its JSONL session
+# files, OpenCode reads its local SQLite database. Agents without a known
+# session source still appear with process information only.
+
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import time
+from datetime import datetime, timezone
+
+HOME = os.path.expanduser("~")
+XDG_DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
+CLK_TCK = os.sysconf("SC_CLK_TCK")
+ACTIVE_WINDOW = 15  # seconds since a session file changed -> still working
+
+AGENTS = {
+    "pi": ("pi", "Pi"),
+    "opencode": ("opencode", "OpenCode"),
+    "claude": ("claude", "Claude Code"),
+    "codex": ("codex", "Codex"),
+    "gemini": ("gemini", "Gemini"),
+    "agy": ("agy", "Agy"),
+    "aider": ("aider", "Aider"),
+    "goose": ("goose", "Goose"),
+}
+
+STATUS_RANK = {"attention": 0, "working": 1, "running": 2, "waiting": 3, "idle": 4, "done": 5}
+
+
+def read_text(path, limit=None):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(limit) if limit else f.read()
+        return data.decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def boot_time():
+    for line in read_text("/proc/stat").splitlines():
+        if line.startswith("btime "):
+            try:
+                return float(line.split()[1])
+            except (IndexError, ValueError):
+                break
+    return time.time()
+
+
+def proc_table():
+    procs = {}
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        stat = read_text("/proc/%d/stat" % pid)
+        if not stat:
+            continue
+        try:
+            head = stat[: stat.rfind(")")]
+            tail = stat[stat.rfind(")") + 1 :].split()
+            comm = head[head.find("(") + 1 :]
+            procs[pid] = {
+                "pid": pid,
+                "comm": comm,
+                "state": tail[0],
+                "ppid": int(tail[1]),
+                "starttime": int(tail[19]),
+                "args": [a for a in read_text("/proc/%d/cmdline" % pid).split("\0") if a],
+            }
+        except (ValueError, IndexError):
+            continue
+    return procs
+
+
+def ancestors(pid, procs):
+    out = []
+    seen = set()
+    while pid and pid not in seen and pid in procs:
+        seen.add(pid)
+        out.append(pid)
+        pid = procs[pid]["ppid"]
+        if pid <= 1:
+            break
+    return out
+
+
+def sandbox_of(pid, procs):
+    # A sandboxed agent has a bwrap ancestor whose argv mounts
+    # <sandboxes>/<name>/home; cwd alone cannot tell because --work maps a
+    # host project path.
+    root = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"),
+                        "auspex", "sandboxes") + os.sep
+    for ancestor in ancestors(pid, procs):
+        for arg in procs[ancestor]["args"]:
+            at = arg.find(root)
+            if at < 0:
+                continue
+            name = arg[at + len(root):].split(os.sep, 1)[0]
+            if name:
+                return name
+    return ""
+
+
+def hypr_window_pids():
+    try:
+        raw = subprocess.run(
+            ["hyprctl", "clients", "-j"],
+            capture_output=True,
+            text=True,
+            timeout=0.7,
+        ).stdout
+        return {int(c.get("pid", 0)) for c in json.loads(raw) if c.get("pid")}
+    except Exception:
+        return set()
+
+
+def shorten(text, limit=64):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def first_line(text, limit=64):
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if line:
+            return shorten(line, limit)
+    return ""
+
+
+def basename(path):
+    path = str(path or "").rstrip("/")
+    return os.path.basename(path) if path else ""
+
+
+def format_tool(name, args, limit=64):
+    n = str(name or "").lower()
+    if not isinstance(args, dict):
+        args = {}
+    path = args.get("path") or args.get("filePath") or args.get("file_path") or args.get("file") or ""
+    cmd = args.get("command") or args.get("cmd") or ""
+    pattern = args.get("pattern") or args.get("query") or args.get("q") or ""
+    desc = args.get("description") or args.get("title") or ""
+
+    if n in ("bash", "shell", "run", "exec", "command"):
+        what = first_line(desc, limit - 4) if desc else first_line(cmd, limit - 4)
+        return ("Run " + what).strip() if what else "Run command"
+    if n in ("read", "view", "open"):
+        target = basename(path) or shorten(path, limit - 5)
+        return ("Read " + target).strip()
+    if n in ("edit", "write", "patch", "apply_patch", "replace", "create", "delete"):
+        target = basename(path) or shorten(path, limit - len(n) - 1)
+        return (n.capitalize() + " " + target).strip()
+    if n in ("grep", "search", "search_codebase", "ripgrep"):
+        return ("Search " + shorten(pattern or path or basename(path), limit - 7)).strip()
+    if n in ("glob", "find", "list", "ls"):
+        target = pattern or path or "."
+        return ("Find " + shorten(target, limit - 5)).strip()
+    if n in ("todowrite", "todo_write", "todo", "task", "plan"):
+        return n.capitalize()
+    if n in ("websearch", "web_search", "codesearch"):
+        return ("Search web " + shorten(pattern or args.get("query", ""), limit - 11)).strip()
+    if n in ("webfetch", "web_fetch", "fetch"):
+        return ("Fetch " + shorten(args.get("url", ""), limit - 6)).strip()
+    return shorten(n.capitalize() or "Action", limit)
+
+
+def tail_lines(path, max_lines=25, max_bytes=600000):
+    """Read complete small JSONL lines from the end, skipping huge image blobs."""
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            pos = size
+            buf = b""
+            lines = []
+            scanned = 0
+            while pos > 0 and len(lines) < max_lines and scanned < max_bytes:
+                step = min(65536, pos)
+                pos -= step
+                f.seek(pos)
+                buf = f.read(step) + buf
+                scanned += step
+                parts = buf.split(b"\n")
+                buf = parts.pop(0) if pos > 0 else b""
+                for raw in reversed(parts):
+                    if not raw or len(raw) > 120000:
+                        continue
+                    lines.append(raw)
+                    if len(lines) >= max_lines:
+                        break
+        return list(reversed(lines))
+    except OSError:
+        return []
+
+
+# ----- pi ---------------------------------------------------------------------
+
+
+def pi_session(cwd, started, now):
+    root = os.path.join(HOME, ".pi", "agent", "sessions")
+    if not os.path.isdir(root) or not cwd:
+        return None
+    folder = os.path.join(root, "--" + cwd.strip("/").replace("/", "-") + "--")
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    except OSError:
+        return None
+    if not names:
+        return None
+
+    best = None
+    for name in names:
+        path = os.path.join(folder, name)
+        match = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)_", name)
+        if not match:
+            continue
+        try:
+            created = datetime.strptime(match.group(1), "%Y-%m-%dT%H-%M-%S-%fZ").replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            continue
+        gap = abs(created - started)
+        if gap <= 180 and (best is None or gap < best[0]):
+            best = (gap, path, created)
+    if best is None:
+        return None
+
+    _, path, created = best
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+
+    action = ""
+    prompt = ""
+    text_fallback = ""
+    role = ""
+    last_role = ""
+    last_stop = ""
+    for raw in tail_lines(path):
+        try:
+            entry = json.loads(raw)
+        except Exception:
+            continue
+        if entry.get("type") != "message":
+            continue
+        message = entry.get("message") or {}
+        role = message.get("role") or role
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        if role == "user":
+            last_role = "user"
+            last_stop = ""
+            texts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"]
+            joined = " ".join(t for t in texts if t.strip())
+            if joined:
+                prompt = first_line(joined, 70)
+        elif role == "assistant":
+            last_role = "assistant"
+            last_stop = str(message.get("stopReason") or "")
+            tool = None
+            text = ""
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "toolCall":
+                    tool = (part.get("name"), part.get("arguments"))
+                elif part.get("type") == "text" and str(part.get("text", "")).strip():
+                    text = part.get("text")
+            if tool is not None:
+                action = format_tool(tool[0], tool[1])
+            elif text:
+                cleaned = re.sub(r"[#*`>_]+", " ", text)
+                text_fallback = shorten(cleaned, 64)
+                action = text_fallback
+
+    model = ""
+    first_prompt = ""
+    head = read_text(path, 131072).splitlines()
+    for line in head:
+        if '"model_change"' not in line and '"role":"user"' not in line and '"role": "user"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        if entry.get("type") == "model_change":
+            model = str(entry.get("modelId") or entry.get("model") or "")
+        elif entry.get("type") == "message" and not first_prompt:
+            message = entry.get("message") or {}
+            content = message.get("content")
+            if message.get("role") == "user" and isinstance(content, list):
+                texts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"]
+                joined = " ".join(t for t in texts if t.strip())
+                if joined:
+                    first_prompt = first_line(joined, 70)
+
+    if not prompt:
+        prompt = first_prompt
+    recent = (now - mtime) <= ACTIVE_WINDOW
+    if last_role == "assistant" and last_stop in ("stop", "error", "aborted", "length"):
+        status = "done"
+    elif recent:
+        status = "working"
+    else:
+        status = "idle"
+    return {
+        "title": prompt,
+        "prompt": prompt,
+        "action": action or text_fallback,
+        "model": model,
+        "started": created,
+        "status": status,
+        "mtime": mtime,
+    }
+
+
+# ----- opencode ---------------------------------------------------------------
+
+
+def opencode_session(cwd, now):
+    db_path = os.path.join(XDG_DATA, "opencode", "opencode.db")
+    if not os.path.exists(db_path):
+        return None
+    conn = None
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True, timeout=0.2)
+        conn.row_factory = sqlite3.Row
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "session_v2" not in tables:
+            return None
+        row = None
+        if cwd:
+            row = conn.execute(
+                "SELECT id, title, directory, model, agent, time_created, time_updated, tokens_output, cost"
+                " FROM session_v2 WHERE directory = ? ORDER BY time_updated DESC LIMIT 1",
+                (cwd,),
+            ).fetchone()
+        if row is None:
+            row = conn.execute(
+                "SELECT id, title, directory, model, agent, time_created, time_updated, tokens_output, cost"
+                " FROM session_v2 ORDER BY time_updated DESC LIMIT 1"
+            ).fetchone()
+        if row is None:
+            return None
+        sid = row["id"]
+
+        model = ""
+        raw_model = row["model"]
+        if raw_model:
+            try:
+                parsed = json.loads(raw_model) if isinstance(raw_model, str) else raw_model
+                if isinstance(parsed, dict):
+                    model = str(parsed.get("id") or parsed.get("model") or "")
+                elif isinstance(parsed, str):
+                    model = parsed
+            except Exception:
+                model = str(raw_model)
+
+        status = "idle"
+        last = None
+        if "session_message" in tables:
+            last = conn.execute(
+                "SELECT type, data, time_created FROM session_message WHERE session_id = ? ORDER BY seq DESC LIMIT 1",
+                (sid,),
+            ).fetchone()
+        if last is not None:
+            kind = str(last["type"] or "")
+            if any(word in kind for word in ("permission", "approval", "question", "ask")):
+                status = "attention"
+            elif kind in ("idle", "completed", "done", "error", "cancelled"):
+                status = "done"
+            elif kind in ("user", "assistant", "tool", "reasoning", "agent-switched", "system"):
+                status = "working"
+            else:
+                status = "working"
+
+        prompt = ""
+        if "session_message" in tables:
+            user_row = conn.execute(
+                "SELECT data FROM session_message WHERE session_id = ? AND type = 'user' ORDER BY seq DESC LIMIT 1",
+                (sid,),
+            ).fetchone()
+            if user_row:
+                try:
+                    data = json.loads(user_row["data"])
+                    prompt = first_line(data.get("text", ""), 70)
+                except Exception:
+                    pass
+
+        action = ""
+        latest_part = None
+        if "session_part" in tables:
+            tool_row = conn.execute(
+                "SELECT data FROM session_part WHERE session_id = ? AND type = 'tool'"
+                " ORDER BY time_updated DESC, ordinal DESC LIMIT 1",
+                (sid,),
+            ).fetchone()
+            if tool_row:
+                try:
+                    part = json.loads(tool_row["data"])
+                    state = part.get("state") or {}
+                    action = format_tool(part.get("name"), state.get("input") or {})
+                    latest_part = state.get("status")
+                except Exception:
+                    pass
+            if not action:
+                part_row = conn.execute(
+                    "SELECT data FROM session_part WHERE session_id = ? AND type IN ('text', 'reasoning')"
+                    " ORDER BY time_updated DESC, ordinal DESC LIMIT 1",
+                    (sid,),
+                ).fetchone()
+                if part_row:
+                    try:
+                        part = json.loads(part_row["data"])
+                        if part.get("type") == "reasoning":
+                            action = "Thinking…"
+                        else:
+                            action = shorten(part.get("text", ""), 64)
+                    except Exception:
+                        pass
+            if latest_part in ("pending", "awaiting_approval", "needs_approval", "awaiting_input", "waiting"):
+                status = "attention"
+
+        if status == "working" and last is not None:
+            updated = float(row["time_updated"] or 0) / 1000.0
+            if now - updated > 300:
+                status = "done"
+
+        return {
+            "title": row["title"] or "",
+            "prompt": prompt,
+            "action": action,
+            "model": model,
+            "started": float(row["time_created"] or 0) / 1000.0,
+            "status": status,
+            "tokens_out": int(row["tokens_output"] or 0),
+            "cost": float(row["cost"] or 0),
+        }
+    except Exception:
+        return None
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+# ----- main -------------------------------------------------------------------
+
+
+def main():
+    now = time.time()
+    boot = boot_time()
+    procs = proc_table()
+    starts = {pid: boot + p["starttime"] / CLK_TCK for pid, p in procs.items()}
+
+    candidates = []
+    for pid, p in procs.items():
+        if pid == os.getpid() or p["state"] == "Z":
+            continue
+        comm = p["comm"]
+        argv = p["args"]
+        base = os.path.basename(argv[0]) if argv else comm
+        key = None
+        for name in AGENTS:
+            if comm == name or base == name:
+                key = name
+                break
+        if key is None:
+            continue
+        joined = " ".join(argv)
+        if key == "opencode":
+            if comm.endswith(".exe") or "opencode-pty" in joined or " serve" in (" " + joined) or "--service" in joined:
+                continue
+        candidates.append((pid, p, key))
+
+    windows = hypr_window_pids() if candidates else set()
+    agents = []
+    for pid, p, key in candidates:
+        agent_id, name = AGENTS[key]
+        cwd = ""
+        try:
+            cwd = os.readlink("/proc/%d/cwd" % pid)
+        except OSError:
+            pass
+        started = starts[pid]
+        elapsed = max(0, int(now - started))
+        state = "running" if elapsed >= 60 else "starting"
+        status = "running"
+        detail = {}
+        if key == "pi" and p["state"] in ("T", "t"):
+            detail = pi_session(cwd, started, now) or {}
+            if detail:
+                detail["status"] = "idle"
+        elif key == "pi":
+            detail = pi_session(cwd, started, now) or {}
+        elif key == "opencode":
+            detail = opencode_session(cwd, now) or {}
+            if p["state"] in ("T", "t") and detail:
+                detail["status"] = "idle"
+        if detail.get("status"):
+            status = detail["status"]
+
+        window_pid = 0
+        if windows:
+            for ancestor in ancestors(pid, procs):
+                if ancestor in windows:
+                    window_pid = ancestor
+                    break
+
+        entry = {
+            "id": agent_id,
+            "name": name,
+            "pid": pid,
+            "state": state,
+            "status": status,
+            "elapsed": elapsed,
+            "started": int(detail.get("started") or started),
+            "project": basename(cwd),
+            "cwd": cwd,
+            "sandbox": sandbox_of(pid, procs),
+            "title": detail.get("title", ""),
+            "prompt": detail.get("prompt", ""),
+            "action": detail.get("action", ""),
+            "model": detail.get("model", ""),
+            "windowPid": window_pid,
+        }
+        if detail.get("tokens_out"):
+            entry["tokensOut"] = detail["tokens_out"]
+        if detail.get("cost"):
+            entry["cost"] = round(detail["cost"], 4)
+        agents.append(entry)
+
+    agents.sort(key=lambda a: (STATUS_RANK.get(a["status"], 9), a["started"]))
+    print(json.dumps({"agents": agents}, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

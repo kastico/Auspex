@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+# Workspace layout mode adapter: dwindle (tiled), floating, scrolling.
+#   workspace-mode current [workspace-id]
+#   workspace-mode cycle [workspace-id]   -> prints the new mode
+#
+# Modes are remembered per workspace under
+# $XDG_STATE_HOME/auspex/workspace-modes/<id>.json. Floating is applied to the
+# workspace's windows (those we floated are restored when leaving floating);
+# scrolling/dwindle use Hyprland's per-workspace layout rule.
+
+import json
+import os
+import subprocess
+import sys
+
+
+def hyprctl(*args):
+    try:
+        return subprocess.run(
+            ["hyprctl", *args],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        ).stdout
+    except Exception:
+        return ""
+
+
+def eval_lua(code):
+    hyprctl("eval", code)
+
+
+def active_workspace_id():
+    try:
+        data = json.loads(hyprctl("activeworkspace", "-j") or "{}")
+        return int(data.get("id", 0))
+    except Exception:
+        return 0
+
+
+def workspace_clients(ws):
+    try:
+        clients = json.loads(hyprctl("clients", "-j") or "[]")
+    except Exception:
+        clients = []
+    out = []
+    for c in clients:
+        try:
+            if int(c.get("workspace", {}).get("id", -1)) == ws:
+                out.append(c)
+        except Exception:
+            pass
+    return out
+
+
+def workspace_tiled_layout(ws):
+    try:
+        spaces = json.loads(hyprctl("workspaces", "-j") or "[]")
+    except Exception:
+        spaces = []
+    for space in spaces:
+        try:
+            if int(space.get("id", -1)) == ws:
+                return str(space.get("tiledLayout") or "dwindle")
+        except Exception:
+            pass
+    return "dwindle"
+
+
+def state_path(ws):
+    state_home = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(state_home, "auspex", "workspace-modes", "%s.json" % ws)
+
+
+def load_state(ws):
+    try:
+        with open(state_path(ws), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            mode = data.get("mode")
+            if mode in ("dwindle", "floating", "scrolling"):
+                return {"mode": mode, "floated": list(data.get("floated") or [])}
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def save_state(ws, mode, floated=None):
+    path = state_path(ws)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        payload = {"mode": mode, "floated": list(floated or [])}
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def current_mode(ws):
+    state = load_state(ws)
+    if state:
+        return state
+    layout = workspace_tiled_layout(ws)
+    mode = "scrolling" if layout == "scrolling" else "dwindle"
+    return {"mode": mode, "floated": []}
+
+
+def restore_floating(ws, state):
+    floated = state.get("floated") or []
+    if not floated:
+        return
+    addrs = ",".join('"%s"' % a.replace('"', "") for a in floated)
+    eval_lua(
+        'for _, addr in ipairs({%s}) do '
+        'local w = hl.get_window("address:" .. addr); '
+        'if w then hl.dispatch(hl.dsp.window.float({ action = "off", window = w })) end '
+        'end' % addrs
+    )
+
+
+def apply_mode(ws, next_mode, state):
+    # Leaving floating: put back only the windows this mode floated.
+    if next_mode != "floating" and state.get("mode") == "floating":
+        restore_floating(ws, state)
+    if next_mode in ("dwindle", "floating"):
+        eval_lua('hl.workspace_rule({ workspace = "%s", layout = "dwindle" })' % ws)
+    elif next_mode == "scrolling":
+        eval_lua('hl.workspace_rule({ workspace = "%s", layout = "scrolling" })' % ws)
+
+    floated = []
+    if next_mode == "floating":
+        floated = [
+            c.get("address") for c in workspace_clients(ws)
+            if c.get("address") and not c.get("floating")
+        ]
+        addrs = ",".join('"%s"' % a.replace('"', "") for a in floated)
+        if addrs:
+            eval_lua(
+                'for _, addr in ipairs({%s}) do '
+                'local w = hl.get_window("address:" .. addr); '
+                'if w then hl.dispatch(hl.dsp.window.float({ action = "on", window = w })) end '
+                'end' % addrs
+            )
+    save_state(ws, next_mode, floated)
+    return next_mode
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else "current"
+    ws = int(sys.argv[2]) if len(sys.argv) > 2 and str(sys.argv[2]).isdigit() else active_workspace_id()
+    if ws <= 0:
+        print("dwindle")
+        return 0
+
+    if action == "current":
+        print(current_mode(ws)["mode"])
+        return 0
+
+    if action == "cycle":
+        state = current_mode(ws)
+        order = ["dwindle", "floating", "scrolling"]
+        mode = state["mode"]
+        next_mode = order[(order.index(mode) + 1) % len(order)] if mode in order else "dwindle"
+        print(apply_mode(ws, next_mode, state))
+        return 0
+
+    print("usage: workspace-mode current [id] | cycle [id]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

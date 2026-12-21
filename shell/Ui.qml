@@ -1,0 +1,36 @@
+import QtQuick
+
+// Shell-local UI state shared by the bar, menus and popups.
+QtObject {
+  id: root
+
+  property string popup: ""
+  property real popupAnchorX: -1
+  property real popupAnchorY: -1
+  property bool islandPinned: false
+  property var island: null
+  property var workbench: null
+  readonly property bool popupOpen: root.popup !== ""
+
+  function togglePopup(name, x, y) {
+    if (root.popup === name) {
+      root.popup = ""
+      return
+    }
+    root.openPopup(name, x, y)
+  }
+
+  function openPopup(name, x, y) {
+    root.popup = name
+    root.popupAnchorX = (x === undefined || x === null) ? -1 : x
+    root.popupAnchorY = (y === undefined || y === null) ? -1 : y
+  }
+
+  function closePopup() {
+    root.popup = ""
+  }
+
+  function toggleIsland() {
+    root.islandPinned = !root.islandPinned
+  }
+}

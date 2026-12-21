@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+# Auspex action registry: one catalogue for Workbench rows, keybindings and
+# `auspex run <action-id>`.
+#   action list          -> merged registry JSON
+#   action run <id>      -> execute one action
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+SHELL_DIR = REPO / "shell"
+DEFAULT_REGISTRY = SHELL_DIR / "actions.json"
+
+
+def user_registry_path():
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return Path(config) / "auspex" / "actions.json"
+
+
+def load_registry():
+    try:
+        base = json.loads(DEFAULT_REGISTRY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        base = {"groups": []}
+
+    user_path = user_registry_path()
+    if user_path.is_file():
+        try:
+            user = json.loads(user_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            user = None
+        if isinstance(user, dict) and isinstance(user.get("groups"), list):
+            groups = back = base.get("groups", [])
+            index = {}
+            for i, group in enumerate(groups):
+                if isinstance(group, dict) and isinstance(group.get("id"), str):
+                    index[group["id"]] = i
+            for group in user["groups"]:
+                if not isinstance(group, dict) or not isinstance(group.get("id"), str):
+                    continue
+                if group["id"] in index:
+                    groups[index[group["id"]]] = group
+                else:
+                    groups.append(group)
+            base["groups"] = groups
+
+    if not isinstance(base, dict) or not isinstance(base.get("groups"), list):
+        base = {"groups": []}
+    return base
+
+
+def all_actions(registry):
+    for group in registry.get("groups", []):
+        if not isinstance(group, dict):
+            continue
+        for action in group.get("actions", []):
+            if isinstance(action, dict) and isinstance(action.get("id"), str):
+                yield action
+
+
+def spawn(argv):
+    subprocess.Popen(
+        [str(a) for a in argv],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def qs_call(args):
+    spawn(["qs", "-p", str(SHELL_DIR), "ipc", "call", *args])
+
+
+def run_action(action):
+    if "qs" in action and isinstance(action["qs"], list):
+        qs_call(action["qs"])
+        return 0
+    if "open" in action:
+        spawn([HERE / "defaults", "open", str(action["open"])])
+        return 0
+    if "exec" in action and isinstance(action["exec"], list) and action["exec"]:
+        spawn([str(a) for a in action["exec"]])
+        return 0
+    view = action.get("view")
+    if view == "defaults":
+        qs_call(["workbench", "openDefaults"])
+        return 0
+    if view == "keybindings":
+        qs_call(["workbench", "openKeybindings"])
+        return 0
+    if view == "sandboxes":
+        qs_call(["workbench", "openSandboxes"])
+        return 0
+    if isinstance(view, str) and view.startswith("settings-"):
+        args = ["workbench", "openSettingsSection", view[len("settings-"):]]
+        if isinstance(action.get("filter"), str) and action["filter"]:
+            args.append(action["filter"])
+        qs_call(args)
+        return 0
+    print("action: %s has no runnable handler" % action.get("id", "?"), file=sys.stderr)
+    return 2
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else "list"
+    registry = load_registry()
+
+    if command == "list":
+        print(json.dumps(registry, ensure_ascii=False))
+        return 0
+
+    if command == "run":
+        if len(sys.argv) != 3:
+            print("usage: action run <id>", file=sys.stderr)
+            return 2
+        wanted = sys.argv[2]
+        for action in all_actions(registry):
+            if action.get("id") == wanted:
+                return run_action(action)
+        print("action: unknown id %s" % wanted, file=sys.stderr)
+        return 2
+
+    print("usage: action list | action run <id>", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,460 @@
+{
+  "groups": [
+    {
+      "id": "cast",
+      "label": "Cast",
+      "glyph": "󰀻",
+      "hint": "Launch and open your tools",
+      "actions": [
+        {
+          "id": "app.launcher",
+          "label": "Open App Launcher",
+          "glyph": "󰀻",
+          "hint": "Search and open any installed app",
+          "qs": [
+            "launcher",
+            "toggle"
+          ]
+        },
+        {
+          "id": "app.browser",
+          "label": "Open Browser",
+          "glyph": "󰖟",
+          "hint": "Launch your default browser",
+          "open": "browser"
+        },
+        {
+          "id": "app.terminal",
+          "label": "Open Terminal",
+          "glyph": "󰆍",
+          "hint": "Launch your default terminal",
+          "open": "terminal"
+        },
+        {
+          "id": "app.files",
+          "label": "Open Files",
+          "glyph": "󰉋",
+          "hint": "Browse files with your default file manager",
+          "open": "files"
+        },
+        {
+          "id": "app.editor",
+          "label": "Open Editor",
+          "glyph": "󰏫",
+          "hint": "Open your default editor",
+          "open": "editor"
+        }
+      ]
+    },
+    {
+      "id": "shape",
+      "label": "Shape",
+      "glyph": "󰘮",
+      "hint": "Defaults and shortcuts",
+      "actions": [
+        {
+          "id": "workbench.defaults",
+          "label": "Default Apps",
+          "glyph": "󰒓",
+          "hint": "Choose browser, terminal, file manager and editor",
+          "view": "defaults"
+        },
+        {
+          "id": "workbench.keybindings",
+          "label": "Keyboard Shortcuts",
+          "glyph": "󰌌",
+          "hint": "Inspect live Hyprland shortcuts",
+          "view": "keybindings"
+        }
+      ]
+    },
+    {
+      "id": "scry",
+      "label": "Scry",
+      "glyph": "󰈈",
+      "hint": "Live system and session lenses",
+      "actions": [
+        {
+          "id": "lens.display",
+          "label": "Display",
+          "glyph": "󰍹",
+          "hint": "Open the Display lens",
+          "qs": [
+            "popup",
+            "open",
+            "display"
+          ]
+        },
+        {
+          "id": "lens.audio",
+          "label": "Sound",
+          "glyph": "󰕾",
+          "hint": "Open outputs, inputs and volumes",
+          "qs": [
+            "popup",
+            "open",
+            "audio"
+          ]
+        },
+        {
+          "id": "lens.network",
+          "label": "Network",
+          "glyph": "󰖟",
+          "hint": "Open Ethernet and Wi-Fi",
+          "qs": [
+            "popup",
+            "open",
+            "network"
+          ]
+        },
+        {
+          "id": "lens.bluetooth",
+          "label": "Bluetooth",
+          "glyph": "󰂯",
+          "hint": "Open adapter and devices",
+          "qs": [
+            "popup",
+            "open",
+            "bluetooth"
+          ]
+        },
+        {
+          "id": "lens.notifications",
+          "label": "Notifications",
+          "glyph": "󰂚",
+          "hint": "Open the notification list",
+          "qs": [
+            "popup",
+            "open",
+            "notifications"
+          ]
+        },
+        {
+          "id": "lens.system",
+          "label": "System Monitor",
+          "glyph": "󰍛",
+          "hint": "Open CPU, RAM and GPU meters",
+          "qs": [
+            "popup",
+            "open",
+            "system"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "label": "AI",
+      "glyph": "󰚩",
+      "hint": "Agents, tools and usage",
+      "actions": [
+        {
+          "id": "lens.ai",
+          "label": "AI Usage",
+          "glyph": "󰚩",
+          "hint": "Open provider usage meters",
+          "qs": [
+            "popup",
+            "open",
+            "ai"
+          ]
+        },
+        {
+          "id": "ai.tools",
+          "label": "AI Agents & Tools",
+          "glyph": "󰧑",
+          "hint": "Install coding agents and local AI",
+          "view": "settings-devtools",
+          "filter": "ai"
+        },
+        {
+          "id": "ai.sandbox",
+          "label": "AI Sandbox",
+          "glyph": "󰒃",
+          "hint": "Open a sandboxed terminal for agent work",
+          "exec": [
+            "numen",
+            "sandbox",
+            "open"
+          ]
+        },
+        {
+          "id": "ai.sandboxes",
+          "label": "Sandboxes",
+          "glyph": "󰒃",
+          "hint": "Pick a sandbox, see shares, network and live agents",
+          "view": "sandboxes"
+        }
+      ]
+    },
+    {
+      "id": "forge",
+      "label": "Forge",
+      "glyph": "󰘬",
+      "hint": "Dev tools and languages",
+      "actions": [
+        {
+          "id": "forge.devtools",
+          "label": "All Dev Tools",
+          "glyph": "󰘬",
+          "hint": "Every tool in one searchable list",
+          "view": "settings-devtools"
+        },
+        {
+          "id": "forge.cpp",
+          "label": "C / C++",
+          "glyph": "󰙲",
+          "hint": "Compilers, build tools and inspection",
+          "view": "settings-devtools",
+          "filter": "cpp"
+        },
+        {
+          "id": "forge.python",
+          "label": "Python",
+          "glyph": "󰌠",
+          "hint": "Interpreter, uv, quality and notebooks",
+          "view": "settings-devtools",
+          "filter": "python"
+        },
+        {
+          "id": "forge.qt",
+          "label": "Qt",
+          "glyph": "󰫱",
+          "hint": "Qt framework, tools and Qt Creator",
+          "view": "settings-devtools",
+          "filter": "qt"
+        },
+        {
+          "id": "forge.lang",
+          "label": "Languages",
+          "glyph": "󱧼",
+          "hint": "Zig, Go, Rust, Node, Bun and Lua",
+          "view": "settings-devtools",
+          "filter": "lang"
+        },
+        {
+          "id": "forge.shells",
+          "label": "Shells",
+          "glyph": "󰆍",
+          "hint": "Bash, zsh, fish and script tooling",
+          "view": "settings-devtools",
+          "filter": "shells"
+        },
+        {
+          "id": "forge.terminal",
+          "label": "Terminal",
+          "glyph": "󰞷",
+          "hint": "Git, ripgrep, fzf, tmux and Neovim",
+          "view": "settings-devtools",
+          "filter": "terminal"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "glyph": "󰒓",
+      "hint": "Shape Numen yourself",
+      "actions": [
+        {
+          "id": "settings.bar",
+          "label": "Bar",
+          "glyph": "󰍛",
+          "hint": "Height, padding, spacing and chip radius",
+          "view": "settings-bar"
+        },
+        {
+          "id": "settings.extensions",
+          "label": "Extensions",
+          "glyph": "󰏗",
+          "hint": "Widgets and extensions placed on the bar",
+          "view": "settings-extensions"
+        },
+        {
+          "id": "settings.menus",
+          "label": "Menus",
+          "glyph": "󰀻",
+          "hint": "Workbench and Launcher size, rows and fonts",
+          "view": "settings-menus"
+        },
+        {
+          "id": "settings.numen",
+          "label": "Numen",
+          "glyph": "󰘳",
+          "hint": "Colors, typography, borders, padding and chamfer",
+          "view": "settings-numen"
+        },
+        {
+          "id": "settings.workspaces",
+          "label": "Workspaces",
+          "glyph": "󰝥",
+          "hint": "See which apps are open in every workspace",
+          "view": "settings-workspaces"
+        },
+        {
+          "id": "settings.files",
+          "label": "Config Files",
+          "glyph": "󰉋",
+          "hint": "Open Numen, action and Hyprland config files",
+          "view": "settings-files"
+        }
+      ]
+    },
+    {
+      "id": "capture",
+      "label": "Capture",
+      "glyph": "󰹑",
+      "hint": "Screenshots of the screen, a window or a region",
+      "actions": [
+        {
+          "id": "capture.screen",
+          "label": "Screenshot Screen",
+          "glyph": "󰹑",
+          "hint": "Whole monitor",
+          "exec": ["hyprshot", "-m", "output", "-s"]
+        },
+        {
+          "id": "capture.region",
+          "label": "Screenshot Region",
+          "glyph": "󰒅",
+          "hint": "Select an area",
+          "exec": ["hyprshot", "-m", "region", "-s"]
+        },
+        {
+          "id": "capture.window",
+          "label": "Screenshot Window",
+          "glyph": "󰖯",
+          "hint": "Click a window",
+          "exec": ["hyprshot", "-m", "window", "-s"]
+        },
+        {
+          "id": "capture.active",
+          "label": "Screenshot Active Window",
+          "glyph": "󰖲",
+          "hint": "The focused window",
+          "exec": ["hyprshot", "-m", "window", "-m", "active", "-s"]
+        },
+        {
+          "id": "capture.clipboard",
+          "label": "Screenshot to Clipboard",
+          "glyph": "󰅌",
+          "hint": "Region, clipboard only",
+          "exec": ["hyprshot", "-m", "region", "--clipboard-only"]
+        }
+      ]
+    },
+    {
+      "id": "tend",
+      "label": "Tend",
+      "glyph": "󰐥",
+      "hint": "Session",
+      "actions": [
+        {
+          "id": "session.lock",
+          "label": "Lock Screen",
+          "glyph": "󰌾",
+          "hint": "Lock the session now",
+          "exec": [
+            "numen",
+            "lock"
+          ]
+        },
+        {
+          "id": "session.logout",
+          "label": "Log Out",
+          "glyph": "󰈆",
+          "hint": "Exit the Hyprland session",
+          "exec": [
+            "hyprctl",
+            "eval",
+            "hl.dispatch(hl.dsp.exit())"
+          ]
+        },
+        {
+          "id": "session.reboot",
+          "label": "Reboot",
+          "glyph": "󰜉",
+          "hint": "Restart the computer",
+          "exec": [
+            "systemctl",
+            "reboot"
+          ]
+        },
+        {
+          "id": "session.shutdown",
+          "label": "Shut Down",
+          "glyph": "󰐥",
+          "hint": "Power off the computer",
+          "exec": [
+            "systemctl",
+            "poweroff"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "internal",
+      "label": "Internal",
+      "glyph": "",
+      "hidden": true,
+      "actions": [
+        {
+          "id": "ui.launcher",
+          "label": "Launcher",
+          "qs": [
+            "launcher",
+            "toggle"
+          ]
+        },
+        {
+          "id": "ui.island",
+          "label": "Island",
+          "qs": [
+            "island",
+            "toggle"
+          ]
+        },
+        {
+          "id": "ui.workbench",
+          "label": "Workbench",
+          "qs": [
+            "workbench",
+            "toggle"
+          ]
+        },
+        {
+          "id": "ui.power",
+          "label": "Power menu",
+          "qs": [
+            "workbench",
+            "openPower"
+          ]
+        },
+        {
+          "id": "ui.defaults",
+          "label": "Defaults menu",
+          "qs": [
+            "workbench",
+            "openDefaults"
+          ]
+        },
+        {
+          "id": "ui.keybindings",
+          "label": "Keybindings menu",
+          "qs": [
+            "workbench",
+            "openKeybindings"
+          ]
+        },
+        {
+          "id": "ui.settings",
+          "label": "Settings menu",
+          "qs": [
+            "workbench",
+            "openSettings"
+          ]
+        }
+      ]
+    }
+  ]
+}

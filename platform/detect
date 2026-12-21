@@ -1,0 +1,8 @@
+#!/bin/sh
+# Print the distro id (cachyos, arch, debian, ...) or "unknown".
+if [ -r /etc/os-release ]; then
+  . /etc/os-release
+  printf '%s\n' "${ID:-unknown}"
+else
+  printf 'unknown\n'
+fi

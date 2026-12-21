@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+# Manage which widgets/extensions show inside the Island (island.widgets in
+# ~/.config/auspex/tokens.json), independent of bar.right.
+#   island-widgets list          -> {"widgets":[...],"available":[{"id","title","kind"}]}
+#   island-widgets toggle <id>   -> toggles id in island.widgets, prints {"widgets":[...]}
+
+import json
+import os
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_TOKENS = os.path.join(CONFIG_DIR, "auspex", "tokens.json")
+REPO_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+SHELL_DIR = os.path.join(REPO_DIR, "shell")
+BUILTIN_DIR = os.path.join(SHELL_DIR, "widgets")
+USER_WIDGETS = os.path.join(CONFIG_DIR, "auspex", "widgets")
+USER_EXTENSIONS = os.path.join(CONFIG_DIR, "auspex", "extensions")
+
+TITLES = {
+    "AiUsage": "AI usage",
+    "Sandboxes": "Sandboxes",
+    "System": "System",
+    "Display": "Display",
+    "Bluetooth": "Bluetooth",
+    "Audio": "Sound",
+    "Network": "Network",
+    "Battery": "Battery",
+    "Updates": "Updates",
+    "Notifications": "Notifications",
+    "Clock": "Clock",
+    "Workspaces": "Workspaces",
+    "Menu": "Menu",
+}
+ORDER = list(TITLES)
+
+
+def read_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def user_tokens():
+    if not os.path.exists(USER_TOKENS):
+        return {}
+    try:
+        with open(USER_TOKENS, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("tokens.json is not an object")
+        return data
+    except (OSError, ValueError) as error:
+        raise SystemExit("island-widgets: invalid %s: %s" % (USER_TOKENS, error))
+
+
+def effective_widgets():
+    defaults = read_json(os.path.join(SHELL_DIR, "tokens.json"))
+    default_island = defaults.get("island") if isinstance(defaults.get("island"), dict) else {}
+    user = user_tokens()
+    user_island = user.get("island") if isinstance(user.get("island"), dict) else {}
+    raw = user_island.get("widgets", default_island.get("widgets", []))
+    return [str(x) for x in raw] if isinstance(raw, list) else []
+
+
+def save_widgets(widgets):
+    user = user_tokens()
+    island = user.get("island")
+    if not isinstance(island, dict):
+        island = {}
+    island["widgets"] = widgets
+    user["island"] = island
+    directory = os.path.dirname(USER_TOKENS)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tokens-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(user, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, USER_TOKENS)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def available():
+    out = []
+    seen = set()
+
+    def add(identifier, title, kind):
+        if not identifier or identifier in seen:
+            return
+        seen.add(identifier)
+        out.append({"id": identifier, "title": title, "kind": kind})
+
+    found = set()
+    try:
+        for name in os.listdir(BUILTIN_DIR):
+            if name.endswith(".qml") and name != "Island.qml":
+                found.add(name[:-4])
+    except OSError:
+        pass
+    for identifier in ORDER:
+        if identifier in found:
+            add(identifier, TITLES[identifier], "builtin")
+    for identifier in sorted(found - set(ORDER)):
+        add(identifier, identifier, "builtin")
+
+    try:
+        for name in sorted(os.listdir(USER_WIDGETS)):
+            if name.endswith(".qml"):
+                identifier = name[:-4]
+                if identifier not in seen:
+                    add(identifier, identifier, "widget")
+    except OSError:
+        pass
+
+    try:
+        for name in sorted(os.listdir(USER_EXTENSIONS)):
+            folder = os.path.join(USER_EXTENSIONS, name)
+            if not os.path.isdir(folder):
+                continue
+            manifest = read_json(os.path.join(folder, "manifest.json"))
+            if manifest or os.path.exists(os.path.join(folder, "BarWidget.qml")):
+                title = manifest.get("name") or manifest.get("title") or name
+                add(name, str(title), "extension")
+    except OSError:
+        pass
+
+    for identifier in effective_widgets():
+        if identifier not in seen:
+            add(identifier, identifier, "extension")
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        print(json.dumps({"widgets": effective_widgets(), "available": available()}, separators=(",", ":")))
+        return
+    if command == "toggle" and len(args) >= 2:
+        target = args[1]
+        widgets = effective_widgets()
+        if target in widgets:
+            widgets = [item for item in widgets if item != target]
+        else:
+            widgets.append(target)
+        save_widgets(widgets)
+        print(json.dumps({"widgets": widgets}, separators=(",", ":")))
+        return
+    raise SystemExit("usage: island-widgets [list | toggle <id>]")
+
+
+if __name__ == "__main__":
+    main()

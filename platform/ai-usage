@@ -1,0 +1,12 @@
+#!/bin/sh
+# Print AI provider usage as JSON for the AiUsage widget/popup.
+# Reads the Auspex snapshot at $XDG_STATE_HOME/auspex/ai-usage.json:
+#   {"providers":[{"name":"Claude","percent":42,"detail":"5h window"}]}
+# Without a snapshot it prints an empty provider list.
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/auspex"
+snapshot="$state_dir/ai-usage.json"
+if [ -r "$snapshot" ]; then
+  cat "$snapshot"
+else
+  printf '{"providers":[]}\n'
+fi

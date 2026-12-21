@@ -1,0 +1,12 @@
+singleton Config 1.0 Config.qml
+singleton Services 1.0 Services.qml
+Ui 1.0 Ui.qml
+Notifier 1.0 Notifier.qml
+Island 1.0 Island.qml
+BarButton 1.0 BarButton.qml
+ChamferPanel 1.0 ChamferPanel.qml
+Meter 1.0 Meter.qml
+MiniSlider 1.0 MiniSlider.qml
+PopupCard 1.0 PopupCard.qml
+ExtensionHostBar 1.0 ExtensionHostBar.qml
+WidgetHost 1.0 WidgetHost.qml

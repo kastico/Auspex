@@ -1,0 +1,30 @@
+#!/bin/sh
+# Print pending updates as JSON: {"count": N, "manager": "pacman"}
+# This is the contract the bar's Updates widget consumes.
+
+here=$(dirname "$0")
+id=$("$here/detect")
+
+count=0
+manager=unknown
+
+case "$id" in
+arch | cachyos | endeavouros | manjaro | garuda)
+  manager=pacman
+  if command -v checkupdates >/dev/null 2>&1; then
+    count=$(checkupdates 2>/dev/null | wc -l)
+  else
+    count=$(pacman -Qu 2>/dev/null | wc -l)
+  fi
+  ;;
+debian | ubuntu | linuxmint | pop)
+  manager=apt
+  count=$(apt list --upgradable 2>/dev/null | grep -c upgradable)
+  ;;
+fedora | rhel | centos)
+  manager=dnf
+  count=$(dnf -q check-update 2>/dev/null | grep -Ec '^[a-zA-Z0-9]')
+  ;;
+esac
+
+printf '{"count": %d, "manager": "%s"}\n' "$count" "$manager"

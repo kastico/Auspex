@@ -1,0 +1,46 @@
+#!/bin/sh
+# Print or set display brightness.
+#   brightness                 -> {"available":bool,"percent":N}
+#   brightness set <0-100>
+set -u
+
+dev=""
+for d in /sys/class/backlight/*; do
+  [ -d "$d" ] && dev="$d" && break
+done
+
+if [ "${1:-}" = "set" ]; then
+  pct=${2:-}
+  case "$pct" in ''|*[!0-9]*) exit 2 ;; esac
+  [ "$pct" -gt 100 ] && pct=100
+  if command -v brightnessctl >/dev/null 2>&1 && brightnessctl -c backlight info >/dev/null 2>&1; then
+    brightnessctl -c backlight set "${pct}%" >/dev/null 2>&1 && exit 0
+  fi
+  if [ -n "$dev" ] && [ -w "$dev/brightness" ]; then
+    max=$(cat "$dev/max_brightness")
+    printf '%s\n' "$((max * pct / 100))" > "$dev/brightness" && exit 0
+  fi
+  exit 1
+fi
+
+if [ -n "$dev" ] && [ -r "$dev/brightness" ] && [ -r "$dev/max_brightness" ]; then
+  cur=$(cat "$dev/brightness")
+  max=$(cat "$dev/max_brightness")
+  pct=0
+  [ "$max" -gt 0 ] && pct=$((cur * 100 / max))
+  printf '{"available":true,"percent":%d}\n' "$pct"
+  exit 0
+fi
+
+if command -v brightnessctl >/dev/null 2>&1; then
+  info=$(brightnessctl -m -c backlight info 2>/dev/null | head -n 1)
+  if [ -n "$info" ]; then
+    pct=$(printf '%s' "$info" | awk -F, '{ gsub(/%/, "", $4); print $4 }')
+    case "$pct" in ''|*[!0-9]*) ;; *)
+      printf '{"available":true,"percent":%d}\n' "$pct"
+      exit 0
+    ;; esac
+  fi
+fi
+
+printf '{"available":false,"percent":0}\n'

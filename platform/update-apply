@@ -1,0 +1,23 @@
+#!/bin/sh
+# Run the distro's updater in this terminal. The Updates widget opens it in
+# the terminal from tokens.json ("terminal").
+
+here=$(dirname "$0")
+id=$("$here/detect")
+
+case "$id" in
+arch | cachyos | endeavouros | manjaro | garuda)
+  exec sudo pacman -Syu
+  ;;
+debian | ubuntu | linuxmint | pop)
+  exec sudo sh -c 'apt update && apt upgrade'
+  ;;
+fedora | rhel | centos)
+  exec sudo dnf upgrade
+  ;;
+*)
+  echo "Auspex: no update command for '$id'"
+  printf 'Press Enter to close...'
+  read _
+  ;;
+esac

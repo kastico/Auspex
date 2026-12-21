@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+# Scaffold and inspect Auspex bar extensions.
+#   extension new <id> [Name] [--no-enable] [--section right|left|center]
+#   extension list
+#   extension template
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+TEMPLATE = REPO / "templates" / "extension"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")) / "auspex"
+EXTENSIONS = CONFIG_DIR / "extensions"
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def title_for(identifier):
+    return " ".join(word.capitalize() for word in re.split(r"[._-]+", identifier) if word) or identifier
+
+
+def list_extensions():
+    if not EXTENSIONS.is_dir():
+        print(json.dumps({"extensions": []}, indent=2))
+        return 0
+    items = []
+    for folder in sorted(EXTENSIONS.iterdir()):
+        if not folder.is_dir():
+            continue
+        manifest = folder / "manifest.json"
+        name = folder.name
+        if manifest.exists():
+            try:
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+                name = data.get("name") or (data.get("barWidget") or {}).get("displayName") or name
+            except (OSError, ValueError):
+                pass
+        items.append({"id": folder.name, "name": name, "path": str(folder)})
+    print(json.dumps({"extensions": items}, indent=2))
+    return 0
+
+
+def new_extension(args):
+    positional = []
+    enable = True
+    section = "right"
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--no-enable":
+            enable = False
+        elif arg == "--section" and i + 1 < len(args):
+            section = args[i + 1].lower()
+            i += 1
+        elif arg in ("-h", "--help"):
+            print("usage: auspex ext new <id> [Name] [--no-enable] [--section right|left|center]")
+            return 0
+        elif arg.startswith("--"):
+            print("extension: unknown option " + arg, file=sys.stderr)
+            return 2
+        else:
+            positional.append(arg)
+        i += 1
+    if not positional:
+        print("usage: auspex ext new <id> [Name] [--no-enable] [--section right|left|center]", file=sys.stderr)
+        return 2
+    identifier = positional[0]
+    name = " ".join(positional[1:]).strip() or title_for(identifier)
+    if not ID_RE.match(identifier):
+        print("extension: id must match [a-z0-9][a-z0-9._-]*", file=sys.stderr)
+        return 2
+    if section not in ("left", "center", "right"):
+        print("extension: section must be left, center or right", file=sys.stderr)
+        return 2
+    if not TEMPLATE.is_dir():
+        print("extension: template missing at " + str(TEMPLATE), file=sys.stderr)
+        return 1
+    target = EXTENSIONS / identifier
+    if target.exists():
+        print("extension: " + identifier + " already exists at " + str(target), file=sys.stderr)
+        return 1
+    EXTENSIONS.mkdir(parents=True, exist_ok=True)
+    target.mkdir()
+    for source in sorted(TEMPLATE.iterdir()):
+        if not source.is_file():
+            continue
+        text = source.read_text(encoding="utf-8")
+        text = text.replace("__ID__", identifier).replace("__NAME__", name)
+        (target / source.name).write_text(text, encoding="utf-8")
+
+    if enable:
+        settings = REPO / "platform" / "settings"
+        list_path = "bar." + section
+        # A freshly scaffolded id cannot be in the list yet, so toggle appends it.
+        rc = subprocess.call([str(settings), "toggle", list_path, identifier])
+        if rc != 0:
+            print("extension: created but could not enable automatically", file=sys.stderr)
+            enable = False
+
+    print("created " + str(target))
+    print("edit   " + str(target / "BarWidget.qml"))
+    print("toggle Settings → Extensions" + (" (enabled on " + section + ")" if enable else ""))
+    return 0
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print("usage: auspex ext new <id> [Name] [--no-enable] [--section right|left|center] | list | template")
+        return 0 if args else 2
+    command = args[0]
+    if command == "new":
+        return new_extension(args[1:])
+    if command == "list":
+        return list_extensions()
+    if command == "template":
+        print(str(TEMPLATE))
+        return 0
+    print("extension: unknown command " + command, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

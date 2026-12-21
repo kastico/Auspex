@@ -1,0 +1,155 @@
+{
+  "categories": [
+    {
+      "id": "cpp-core",
+      "label": "C / C++ core",
+      "glyph": "󰙲",
+      "tools": [
+        { "id": "gcc", "name": "GCC", "hint": "C and C++ compiler", "check": "gcc", "pkg": { "pacman": "gcc", "apt": "g++", "dnf": "gcc-c++" } },
+        { "id": "clang", "name": "Clang", "hint": "LLVM C/C++ compiler", "check": "clang", "pkg": { "pacman": "clang", "apt": "clang", "dnf": "clang" } },
+        { "id": "make", "name": "Make", "hint": "Classic build tool", "check": "make", "pkg": "make" },
+        { "id": "cmake", "name": "CMake", "hint": "Build system generator", "check": "cmake", "pkg": "cmake" },
+        { "id": "ninja", "name": "Ninja", "hint": "Fast build runner", "check": "ninja", "pkg": { "pacman": "ninja", "apt": "ninja-build", "dnf": "ninja-build" } },
+        { "id": "pkgconf", "name": "pkg-config", "hint": "Library flags helper", "check": "pkg-config", "pkg": { "pacman": "pkgconf", "apt": "pkg-config", "dnf": "pkgconf-pkg-config" } }
+      ]
+    },
+    {
+      "id": "cpp-quality",
+      "label": "C / C++ inspection",
+      "glyph": "󰃢",
+      "tools": [
+        { "id": "gdb", "name": "GDB", "hint": "Debugger", "check": "gdb", "pkg": "gdb" },
+        { "id": "valgrind", "name": "Valgrind", "hint": "Memory and leak checker", "check": "valgrind", "pkg": "valgrind" },
+        { "id": "clangd", "name": "clangd", "hint": "C/C++ language server", "check": "clangd", "pkg": { "pacman": "clang", "apt": "clangd", "dnf": "clang-tools-extra" } },
+        { "id": "clang-tidy", "name": "clang-tidy", "hint": "Static analyzer and linter", "check": "clang-tidy", "pkg": { "pacman": "clang", "apt": "clang-tidy", "dnf": "clang-tools-extra" } },
+        { "id": "clang-format", "name": "clang-format", "hint": "Code formatter", "check": "clang-format", "pkg": { "pacman": "clang", "apt": "clang-format", "dnf": "clang-tools-extra" } },
+        { "id": "cppcheck", "name": "Cppcheck", "hint": "Static analysis for C/C++", "check": "cppcheck", "pkg": "cppcheck" }
+      ]
+    },
+    {
+      "id": "python-core",
+      "label": "Python core",
+      "glyph": "󰌠",
+      "tools": [
+        { "id": "python3", "name": "Python 3", "hint": "Interpreter and standard library", "check": "python3", "pkg": { "pacman": "python", "apt": "python3", "dnf": "python3" } },
+        { "id": "uv", "name": "uv", "hint": "Fast package and tool runner", "check": "uv", "pkg": { "pacman": "uv", "apt": null, "dnf": "uv" } },
+        { "id": "pipx", "name": "pipx", "hint": "Install Python apps in isolation", "check": "pipx", "pkg": { "pacman": "python-pipx", "apt": "pipx", "dnf": "pipx" } }
+      ]
+    },
+    {
+      "id": "python-quality",
+      "label": "Python quality",
+      "glyph": "󰄬",
+      "tools": [
+        { "id": "ruff", "name": "Ruff", "hint": "Fast linter and formatter", "check": "ruff", "uv": "ruff" },
+        { "id": "pytest", "name": "pytest", "hint": "Test runner", "check": "pytest", "uv": "pytest" },
+        { "id": "mypy", "name": "mypy", "hint": "Static type checker", "check": "mypy", "uv": "mypy" },
+        { "id": "pyright", "name": "Pyright", "hint": "Type checker and language server", "check": "pyright", "npm": "pyright" }
+      ]
+    },
+    {
+      "id": "python-notebooks",
+      "label": "Python notebooks",
+      "glyph": "󰠮",
+      "tools": [
+        { "id": "ipython", "name": "IPython", "hint": "Interactive shell", "check": "ipython", "pkg": { "pacman": "ipython", "apt": "ipython3", "dnf": "python3-ipython" } },
+        { "id": "jupyterlab", "name": "JupyterLab", "hint": "Notebooks and data console", "check": "jupyter-lab", "pkg": { "pacman": "jupyterlab", "apt": "jupyter", "dnf": null } }
+      ]
+    },
+    {
+      "id": "qt-framework",
+      "label": "Qt framework",
+      "glyph": "󰫱",
+      "tools": [
+        { "id": "qt-base", "name": "Qt 6 Base", "hint": "Core, GUI and Widgets", "check": "qmake", "pkg": { "pacman": "qt6-base", "apt": "qt6-base-dev", "dnf": "qt6-qtbase-devel" } },
+        { "id": "qt-declarative", "name": "Qt Quick", "hint": "QML, Qt Quick and qmllint", "check": "qml", "pkg": { "pacman": "qt6-declarative", "apt": "qt6-declarative-dev", "dnf": "qt6-qtdeclarative-devel" } }
+      ]
+    },
+    {
+      "id": "qt-studio",
+      "label": "Qt studio",
+      "glyph": "󰘬",
+      "tools": [
+        { "id": "qt-tools", "name": "Qt Tools", "hint": "Designer, Linguist, Assistant", "check": "linguist", "pkg": { "pacman": "qt6-tools", "apt": "qt6-tools-dev", "dnf": "qt6-qttools-devel" } },
+        { "id": "qtcreator", "name": "Qt Creator", "hint": "Qt IDE", "check": "qtcreator", "pkg": { "pacman": "qtcreator", "apt": "qtcreator", "dnf": "qt-creator" } }
+      ]
+    },
+    {
+      "id": "lang-systems",
+      "label": "Systems languages",
+      "glyph": "󱧼",
+      "tools": [
+        { "id": "zig", "name": "Zig", "hint": "Systems language and C toolchain", "check": "zig", "pkg": { "pacman": "zig", "apt": null, "dnf": "zig" } },
+        { "id": "go", "name": "Go", "hint": "Go toolchain", "check": "go", "pkg": { "pacman": "go", "apt": "golang", "dnf": "golang" } },
+        { "id": "rust", "name": "Rust", "hint": "rustc and Cargo", "check": "rustc", "pkg": { "pacman": "rust", "apt": "rustc", "dnf": "rust" } }
+      ]
+    },
+    {
+      "id": "lang-runtimes",
+      "label": "Runtimes",
+      "glyph": "󰎙",
+      "tools": [
+        { "id": "node", "name": "Node.js", "hint": "JavaScript runtime", "check": "node", "pkg": { "pacman": "nodejs", "apt": "nodejs", "dnf": "nodejs" } },
+        { "id": "bun", "name": "Bun", "hint": "Fast JavaScript runtime", "check": "bun", "pkg": { "pacman": "bun-bin", "apt": null, "dnf": null } },
+        { "id": "lua", "name": "Lua", "hint": "Small embeddable scripting language", "check": "lua", "pkg": { "pacman": "lua", "apt": "lua5.4", "dnf": "lua" } }
+      ]
+    },
+    {
+      "id": "shells",
+      "label": "Shells and scripts",
+      "glyph": "󰆍",
+      "tools": [
+        { "id": "bash", "name": "Bash", "hint": "Shell", "check": "bash", "pkg": "bash" },
+        { "id": "zsh", "name": "Zsh", "hint": "Shell", "check": "zsh", "pkg": "zsh" },
+        { "id": "fish", "name": "Fish", "hint": "Friendly interactive shell", "check": "fish", "pkg": "fish" },
+        { "id": "shellcheck", "name": "ShellCheck", "hint": "Shell script linter", "check": "shellcheck", "pkg": "shellcheck" },
+        { "id": "shfmt", "name": "shfmt", "hint": "Shell formatter", "check": "shfmt", "pkg": { "pacman": "shfmt", "apt": "shfmt", "dnf": null } },
+        { "id": "bashls", "name": "bash-language-server", "hint": "Bash language server", "check": "bash-language-server", "pkg": { "pacman": "bash-language-server", "apt": "bash-language-server", "dnf": null } }
+      ]
+    },
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "glyph": "󰞷",
+      "tools": [
+        { "id": "git", "name": "Git", "hint": "Version control", "check": "git", "pkg": "git" },
+        { "id": "ripgrep", "name": "ripgrep", "hint": "Fast text search", "check": "rg", "pkg": { "pacman": "ripgrep", "apt": "ripgrep", "dnf": "ripgrep" } },
+        { "id": "fd", "name": "fd", "hint": "Fast file finder", "check": ["fd", "fdfind"], "pkg": { "pacman": "fd", "apt": "fd-find", "dnf": "fd-find" } },
+        { "id": "fzf", "name": "fzf", "hint": "Fuzzy finder", "check": "fzf", "pkg": "fzf" },
+        { "id": "jq", "name": "jq", "hint": "JSON processor", "check": "jq", "pkg": "jq" },
+        { "id": "tmux", "name": "tmux", "hint": "Terminal multiplexer", "check": "tmux", "pkg": "tmux" },
+        { "id": "neovim", "name": "Neovim", "hint": "Terminal editor", "check": "nvim", "pkg": { "pacman": "neovim", "apt": "neovim", "dnf": "neovim" } },
+        { "id": "bat", "name": "bat", "hint": "Cat with syntax highlighting", "check": ["bat", "batcat"], "pkg": { "pacman": "bat", "apt": "bat", "dnf": "bat" } },
+        { "id": "btop", "name": "btop", "hint": "System monitor", "check": "btop", "pkg": "btop" }
+      ]
+    },
+    {
+      "id": "ai-agents",
+      "label": "AI coding agents",
+      "glyph": "󰚩",
+      "tools": [
+        { "id": "claude-code", "name": "Claude Code", "hint": "Anthropic's terminal coding agent", "check": "claude", "npm": "@anthropic-ai/claude-code" },
+        { "id": "codex", "name": "Codex CLI", "hint": "OpenAI's terminal coding agent", "check": "codex", "npm": "@openai/codex" },
+        { "id": "opencode", "name": "OpenCode", "hint": "Open-source terminal agent", "check": "opencode", "npm": "opencode-ai" },
+        { "id": "gemini-cli", "name": "Gemini CLI", "hint": "Google's terminal agent", "check": "gemini", "npm": "@google/gemini-cli" },
+        { "id": "aider", "name": "Aider", "hint": "Pair-programming agent for git repos", "check": "aider", "uv": "aider-chat" }
+      ]
+    },
+    {
+      "id": "ai-local",
+      "label": "Local AI",
+      "glyph": "󰧑",
+      "tools": [
+        { "id": "ollama", "name": "Ollama", "hint": "Run language models locally", "check": "ollama", "pkg": { "pacman": "ollama", "apt": null, "dnf": null } }
+      ]
+    },
+    {
+      "id": "ai-sandbox",
+      "label": "AI sandboxing",
+      "glyph": "󰒃",
+      "tools": [
+        { "id": "bubblewrap", "name": "Bubblewrap", "hint": "Unprivileged sandbox behind auspex sandbox", "check": "bwrap", "pkg": { "pacman": "bubblewrap", "apt": "bubblewrap", "dnf": "bubblewrap" } }
+      ]
+    }
+  ]
+}
