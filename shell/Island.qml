@@ -405,7 +405,7 @@ Item {
 
   function focusAgent(agent) {
     if (!agent || !agent.windowPid || agent.windowPid <= 0) return
-    Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "pid:" + agent.windowPid])
+    Quickshell.execDetached([Config.platformDir + "/focus-window", String(agent.windowPid)])
     root.close()
   }
 

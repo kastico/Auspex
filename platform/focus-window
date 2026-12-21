@@ -1,0 +1,22 @@
+#!/bin/sh
+# Focus the toplevel window that owns a pid on the running compositor.
+#   focus-window <pid>
+# Exits 1 when the compositor has no pid-based focus (the caller stays quiet).
+set -u
+pid=${1:-}
+case "$pid" in ''|*[!0-9]*) exit 2 ;; esac
+
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
+  exec hyprctl dispatch focuswindow "pid:$pid" >/dev/null
+fi
+
+if [ -n "${SWAYSOCK:-}" ] && command -v swaymsg >/dev/null 2>&1; then
+  exec swaymsg "[pid=$pid]" focus >/dev/null
+fi
+
+if [ "${XDG_SESSION_TYPE:-}" = x11 ] && command -v xdotool >/dev/null 2>&1; then
+  wid=$(xdotool search --pid "$pid" 2>/dev/null | head -1)
+  [ -n "$wid" ] && exec xdotool windowactivate "$wid"
+fi
+
+exit 1
