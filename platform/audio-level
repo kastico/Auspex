@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+# Stream a 0..1 loudness level (~10 per second) from the default sink monitor
+# for the live equalizer. Exits quietly when parec or pactl is missing.
+
+import math
+import os
+import shutil
+import struct
+import subprocess
+
+
+def sink_monitor():
+    if not shutil.which("pactl"):
+        return ""
+    try:
+        out = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=2).stdout.strip()
+    except Exception:
+        return ""
+    return out + ".monitor" if out else ""
+
+
+def main():
+    if not shutil.which("parec"):
+        return
+    monitor = sink_monitor()
+    if monitor == "":
+        return
+    command = ["parec", "--raw", "--format=s16le", "--rate=22050", "--channels=1", "-d", monitor]
+    try:
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return
+    shown = 0.0
+    try:
+        while True:
+            chunk = proc.stdout.read(4410)
+            if not chunk:
+                break
+            count = len(chunk) // 2
+            if count == 0:
+                continue
+            samples = struct.unpack("<%dh" % count, chunk[: count * 2])
+            sampled = samples[::4]
+            energy = sum(value * value for value in sampled) / len(sampled)
+            rms = math.sqrt(energy) / 32768.0
+            raw = min(1.0, rms * 5.0)
+            shown = shown * 0.5 + raw * 0.5
+            try:
+                print("%.2f" % shown, flush=True)
+            except BrokenPipeError:
+                os._exit(0)
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main()

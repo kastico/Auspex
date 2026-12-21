@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# Synced lyrics for a track from the public LRCLIB API.
+#   lyrics <title> <artist> -> {"synced": [{"t": seconds, "text": "..."}], "plain": "..."}
+# Successful answers are cached in $XDG_CACHE_HOME/auspex/lyrics. Offline or
+# unknown tracks return empty fields.
+
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "auspex", "lyrics")
+UA = "Auspex/0.1 (https://github.com/kastico/Auspex)"
+
+
+def parse_lrc(text):
+    out = []
+    for line in text.splitlines():
+        stamps = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", line)
+        if not stamps:
+            continue
+        body = re.sub(r"\[[^\]]*\]", "", line).strip()
+        if body == "":
+            continue
+        for minutes, seconds in stamps:
+            out.append({"t": round(int(minutes) * 60 + float(seconds), 2), "text": body})
+    out.sort(key=lambda item: item["t"])
+    return out
+
+
+def fetch(title, artist):
+    query = urllib.parse.urlencode({"track_name": title, "artist_name": artist})
+    request = urllib.request.Request("https://lrclib.net/api/search?" + query, headers={"User-Agent": UA})
+    with urllib.request.urlopen(request, timeout=8) as response:
+        data = json.load(response)
+    candidates = data if isinstance(data, list) else []
+    synced = []
+    plain = ""
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        if not synced and item.get("syncedLyrics"):
+            synced = parse_lrc(item["syncedLyrics"])
+        if not plain and item.get("plainLyrics"):
+            plain = str(item["plainLyrics"])
+        if synced:
+            break
+    return {"synced": synced, "plain": plain}
+
+
+def cache_path(title, artist):
+    key = hashlib.sha1((title.lower() + "|" + artist.lower()).encode("utf-8")).hexdigest()
+    return os.path.join(CACHE, key + ".json")
+
+
+def main():
+    title = sys.argv[1].strip() if len(sys.argv) > 1 else ""
+    artist = sys.argv[2].strip() if len(sys.argv) > 2 else ""
+    if title == "":
+        print(json.dumps({"synced": [], "plain": ""}))
+        return
+    path = cache_path(title, artist)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            cached = json.load(f)
+        if isinstance(cached, dict) and isinstance(cached.get("synced"), list):
+            print(json.dumps(cached, separators=(",", ":")))
+            return
+    except (OSError, ValueError):
+        pass
+    try:
+        result = fetch(title, artist)
+    except Exception as error:
+        print(json.dumps({"synced": [], "plain": "", "error": str(error)[:80]}))
+        return
+    if result["synced"] or result["plain"]:
+        try:
+            os.makedirs(CACHE, exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(result, f)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+    print(json.dumps(result, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

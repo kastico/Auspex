@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+# Upcoming appointments from iCalendar files in the calendar folder.
+#   calendar -> {"dir": "...", "events": [{"summary", "start", "end", "allday"}]}
+# Folder: AUSPEX_CALENDAR_DIR, then ~/.config/auspex/calendar. Times are epoch
+# seconds. Recurring events (RRULE) are skipped for now.
+# shortcut: top-level *.ics only and no RRULE/VALARM parsing; move to a real
+# iCalendar library when recurrence matters.
+
+import calendar as _cal
+import glob
+import json
+import os
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+
+
+def calendar_dir():
+    return os.environ.get("AUSPEX_CALENDAR_DIR") or os.path.join(CONFIG_DIR, "auspex", "calendar")
+
+
+def unfold(text):
+    lines = []
+    for raw in text.splitlines():
+        if raw[:1] in (" ", "\t") and lines:
+            lines[-1] += raw[1:]
+        else:
+            lines.append(raw)
+    return lines
+
+
+def parse_dt(line):
+    raw = line.split(":", 1)[1].strip() if ":" in line else ""
+    if not raw:
+        return None, False
+    all_day = len(raw) == 8 and raw.isdigit()
+    utc = raw.endswith("Z")
+    raw = raw.rstrip("Z")
+    try:
+        if "T" in raw:
+            date, clock = raw.split("T", 1)
+            y, m, d = int(date[0:4]), int(date[4:6]), int(date[6:8])
+            hh = int(clock[0:2])
+            mm = int(clock[2:4])
+            ss = int(clock[4:6]) if len(clock) >= 6 else 0
+            if utc:
+                t = _cal.timegm((y, m, d, hh, mm, ss, 0, 0, 0))
+            else:
+                t = int(time.mktime((y, m, d, hh, mm, ss, 0, 0, -1)))
+            return int(t), False
+        y, m, d = int(raw[0:4]), int(raw[4:6]), int(raw[6:8])
+        return int(time.mktime((y, m, d, 0, 0, 0, 0, 0, -1))), True
+    except (ValueError, IndexError):
+        return None, False
+
+
+def clean(text):
+    return text.replace("\\n", " ").replace("\\,", ",").replace("\\;", ";").strip()
+
+
+def read_events(folder, now):
+    events = []
+    for path in sorted(glob.glob(os.path.join(folder, "*.ics"))):
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                lines = unfold(f.read())
+        except OSError:
+            continue
+        block = None
+        for line in lines:
+            upper = line.upper()
+            if upper.startswith("BEGIN:VEVENT"):
+                block = {}
+                continue
+            if upper.startswith("END:VEVENT") and block is not None:
+                start, allday = parse_dt(block["DTSTART"]) if "DTSTART" in block else (None, False)
+                if start is not None:
+                    end = start + (86400 if allday else 3600)
+                    if "DTEND" in block:
+                        parsed, _ = parse_dt(block["DTEND"])
+                        if parsed is not None:
+                            end = parsed
+                    if end >= now:
+                        summary = clean(block["SUMMARY"].split(":", 1)[1]) if "SUMMARY" in block else "(no title)"
+                        events.append({"summary": summary, "start": start, "end": end, "allday": allday})
+                block = None
+                continue
+            if block is None or ":" not in line:
+                continue
+            key = line.split(":", 1)[0].split(";", 1)[0].strip().upper()
+            if key in ("SUMMARY", "DTSTART", "DTEND"):
+                block[key] = line
+    events.sort(key=lambda item: item["start"])
+    return events[:12]
+
+
+def main():
+    folder = calendar_dir()
+    now = int(time.time())
+    events = read_events(folder, now)
+    print(json.dumps({"dir": folder, "events": events}, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

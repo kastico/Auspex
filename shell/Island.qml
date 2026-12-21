@@ -87,6 +87,9 @@ Item {
     if (Features.isInstalled("notchNotifications")) shell.push({ id: "notifications", title: "Notifications", glyph: "󰂚", page: "notifications" })
     if (Features.isInstalled("notchDownloads")) shell.push({ id: "downloads", title: "Downloads", glyph: "↓", page: "downloads" })
     if (Features.isInstalled("notchMascot")) shell.push({ id: "companion", title: "Companion", glyph: "○", page: "companion" })
+    if (Features.isInstalled("notchCalendar")) shell.push({ id: "calendar", title: "Calendar", glyph: "󰃭", page: "calendar" })
+    if (Features.isInstalled("notchQueue")) shell.push({ id: "queue", title: "Up next", glyph: "󰐑", page: "queue" })
+    if (Features.isInstalled("notchAccessories")) shell.push({ id: "accessories", title: "Accessories", glyph: "󰁹", page: "accessories" })
     shell.push({ id: "tools", title: "Tools", glyph: "▦", page: "tools" })
     shell.push({ id: "settings", title: "Settings", glyph: "⚙", page: "settings" })
     var utilities = []
@@ -125,6 +128,9 @@ Item {
     case "notifications": return "Notifications"
     case "downloads": return "Downloads"
     case "companion": return "Companion"
+    case "calendar": return "Calendar"
+    case "queue": return "Up next"
+    case "accessories": return "Accessories"
     case "tools": return "Tools"
     case "capture": return "Screenshot"
     case "caffeine": return "Caffeine"
@@ -173,6 +179,9 @@ Item {
     case "notifications": return notificationsLoader.item ? notificationsLoader.item.contentHeight : 0
     case "downloads": return downloadsLoader.item ? downloadsLoader.item.contentHeight : 0
     case "companion": return companionLoader.item ? companionLoader.item.contentHeight : 0
+    case "calendar": return calendarLoader.item ? calendarLoader.item.contentHeight : 0
+    case "queue": return queueLoader.item ? queueLoader.item.contentHeight : 0
+    case "accessories": return accessoriesLoader.item ? accessoriesLoader.item.contentHeight : 0
     case "capture": return captureLoader.item ? captureLoader.item.contentHeight : 0
     case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
     case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
@@ -818,6 +827,7 @@ Item {
                 visible: root.showMusic
                 anchors.verticalCenter: parent.verticalCenter
                 moving: root.showMusic && root.reveal < 0.4
+                level: AudioLevel.level
               }
             }
           }
@@ -954,6 +964,7 @@ Item {
           EqBars {
             anchors.verticalCenter: parent.verticalCenter
             moving: root.titleMode && root.reveal < 0.4
+            level: AudioLevel.level
           }
         }
       }
@@ -1253,6 +1264,33 @@ Item {
             sourceComponent: companionComponent
           }
 
+          // ----- Calendar -----
+          Loader {
+            id: calendarLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchCalendar")
+            visible: active && root.extension === "" && root.page === "calendar"
+            sourceComponent: calendarComponent
+          }
+
+          // ----- Up next -----
+          Loader {
+            id: queueLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchQueue")
+            visible: active && root.extension === "" && root.page === "queue"
+            sourceComponent: queueComponent
+          }
+
+          // ----- Accessories -----
+          Loader {
+            id: accessoriesLoader
+            anchors.fill: parent
+            active: Features.isInstalled("notchAccessories")
+            visible: active && root.extension === "" && root.page === "accessories"
+            sourceComponent: accessoriesComponent
+          }
+
           // ----- Tools: live widgets hosted by the Island -----
           ToolsPage {
             id: toolsPage
@@ -1360,6 +1398,28 @@ Item {
           Component {
             id: companionComponent
             CompanionPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: calendarComponent
+            CalendarPage {
+              anchors.fill: parent
+            }
+          }
+
+          Component {
+            id: queueComponent
+            QueuePage {
+              anchors.fill: parent
+              player: root.activePlayer
+            }
+          }
+
+          Component {
+            id: accessoriesComponent
+            AccessoriesPage {
               anchors.fill: parent
             }
           }

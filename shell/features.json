@@ -115,6 +115,51 @@
       "default": true
     },
     {
+      "id": "notchCalendar",
+      "title": "Calendar",
+      "group": "island",
+      "glyph": "󰃭",
+      "chip": "iCalendar files",
+      "summary": "Browse the month and upcoming appointments in the Island.",
+      "default": true
+    },
+    {
+      "id": "notchLyrics",
+      "title": "Lyrics",
+      "group": "island",
+      "glyph": "󰎆",
+      "chip": "Looks up lyrics online",
+      "summary": "Follow the current song's lyrics in the Music page.",
+      "default": true
+    },
+    {
+      "id": "notchQueue",
+      "title": "Up next",
+      "group": "island",
+      "glyph": "󰐑",
+      "chip": "Player queue",
+      "summary": "See the upcoming tracks shared by your player.",
+      "default": true
+    },
+    {
+      "id": "notchLiveEqualizer",
+      "title": "Live equalizer",
+      "group": "island",
+      "glyph": "≈",
+      "chip": "Listens to the audio",
+      "summary": "The Island's bars move with the sound your player makes.",
+      "default": true
+    },
+    {
+      "id": "notchAccessories",
+      "title": "Accessories",
+      "group": "island",
+      "glyph": "󰁹",
+      "chip": "UPower battery",
+      "summary": "Connected wireless accessories, with a warning when battery is low.",
+      "default": true
+    },
+    {
       "id": "keepAwake",
       "title": "Keep awake",
       "group": "display",

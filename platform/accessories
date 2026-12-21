@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+# Connected wireless accessories and their battery, from UPower (system bus).
+#   accessories -> {"devices": [{"key", "name", "percent", "state"}]}
+# State is the UPower state number (1 charging, 2 discharging, 4 full, ...).
+
+import json
+import subprocess
+
+
+def busctl(*args):
+    try:
+        out = subprocess.run(
+            ["busctl", "--system", "call", *args, "--json=short"],
+            capture_output=True, text=True, timeout=3,
+        ).stdout
+        return json.loads(out)
+    except Exception:
+        return None
+
+
+def prop_value(obj, name):
+    entry = obj.get(name) if isinstance(obj, dict) else None
+    return entry.get("data") if isinstance(entry, dict) else None
+
+
+def main():
+    devices = []
+    listing = busctl(
+        "org.freedesktop.UPower", "/org/freedesktop/UPower",
+        "org.freedesktop.UPower", "EnumerateDevices",
+    )
+    raw = listing.get("data") if isinstance(listing, dict) and isinstance(listing.get("data"), list) else []
+    paths = raw[0] if raw and isinstance(raw[0], list) else raw
+    for path in paths or []:
+        path = str(path)
+        if path.endswith("/DisplayDevice"):
+            continue
+        data = busctl(
+            "org.freedesktop.UPower", path,
+            "org.freedesktop.DBus.Properties", "GetAll", "s", "org.freedesktop.UPower.Device",
+        )
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list) or not data["data"]:
+            continue
+        props = data["data"][0]
+        if not isinstance(props, dict):
+            continue
+        if prop_value(props, "PowerSupply"):
+            continue
+        percent = prop_value(props, "Percentage")
+        if percent is None:
+            continue
+        try:
+            percent = int(round(float(percent)))
+        except (TypeError, ValueError):
+            continue
+        if percent < 0:
+            continue
+        name = prop_value(props, "Model") or prop_value(props, "NativePath") or "device"
+        state = prop_value(props, "State") or 0
+        devices.append({
+            "key": path.rsplit("/", 1)[-1],
+            "name": str(name),
+            "percent": percent,
+            "state": int(state),
+        })
+    devices.sort(key=lambda item: item["percent"])
+    print(json.dumps({"devices": devices}, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

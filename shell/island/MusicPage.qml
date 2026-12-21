@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Io
 import Quickshell.Services.Mpris
 import ".."
 
@@ -19,6 +20,47 @@ Item {
   readonly property bool canSeek: page.hasPlayer && page.active.canSeek && page.active.positionSupported
   readonly property color tint: Config.color("accent", "#f04a32")
   property real pulse: 0
+  property bool lyricsEnabled: Features.isInstalled("notchLyrics")
+  property string trackKey: (page.player && page.player.trackTitle ? page.player.trackTitle : "") + "|" + (page.player && page.player.trackArtist ? page.player.trackArtist : "")
+  property var lyricLines: []
+  readonly property string lyricLine: {
+    if (!page.lyricsEnabled) return ""
+    var lines = page.lyricLines
+    var idx = -1
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].t <= page.position + 0.25) idx = i
+      else break
+    }
+    return idx >= 0 ? String(lines[idx].text) : ""
+  }
+
+  function fetchLyrics() {
+    page.lyricLines = []
+    var title = page.player && page.player.trackTitle ? String(page.player.trackTitle) : ""
+    var artist = page.player && page.player.trackArtist ? String(page.player.trackArtist) : ""
+    if (!page.lyricsEnabled || title === "") return
+    lyricsProc.command = [Config.platformDir + "/lyrics", title, artist]
+    if (!lyricsProc.running) lyricsProc.running = true
+  }
+
+  onTrackKeyChanged: page.fetchLyrics()
+  onLyricsEnabledChanged: page.fetchLyrics()
+  Component.onCompleted: page.fetchLyrics()
+
+  Process {
+    id: lyricsProc
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.lyricLines = Array.isArray(data.synced) ? data.synced : []
+        } catch (e) {
+          page.lyricLines = []
+        }
+      }
+    }
+  }
 
   SequentialAnimation on pulse {
     running: page.playing
@@ -183,6 +225,7 @@ Item {
           Layout.alignment: Qt.AlignVCenter
           visible: page.playing
           moving: page.playing
+          level: AudioLevel.level
           tint: Config.color("foreground", "#ffffff")
         }
       }
@@ -203,6 +246,17 @@ Item {
         color: Config.color("muted", "#9a9a9a")
         opacity: 0.7
         elide: Text.ElideRight
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 10
+      }
+
+      Text {
+        Layout.fillWidth: true
+        visible: page.lyricsEnabled && page.lyricLine !== ""
+        text: page.lyricLine
+        color: Config.color("accent", "#f04a32")
+        elide: Text.ElideRight
+        topPadding: 3
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 10
       }
