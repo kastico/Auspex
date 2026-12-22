@@ -76,9 +76,16 @@ Item {
   readonly property var targetScreen: root.screen || (QsWindow.window ? QsWindow.window.screen : null)
   readonly property real screenWidth: root.targetScreen && root.targetScreen.width ? root.targetScreen.width : 1920
   readonly property real screenHeight: root.targetScreen && root.targetScreen.height ? root.targetScreen.height : 1080
-  readonly property int panelWidth: Math.max(320, Math.min(Config.value(root.cfg, "width", 520), root.screenWidth - 24))
-  readonly property int maxPanelHeight: Math.max(160, Math.min(Config.value(root.cfg, "maxHeight", 420), root.screenHeight - 48))
+  readonly property int panelWidth: Math.max(320, Math.min(Config.value(root.cfg, "width", 540), root.screenWidth - 24))
+  readonly property int maxPanelHeight: Math.max(160, Math.min(Config.value(root.cfg, "maxHeight", 640), root.screenHeight - 48))
+  readonly property int cornerRadius: Config.value(root.cfg, "cornerRadius", 24)
+  readonly property bool sideButtons: Config.value(root.cfg, "sideButtons", true)
+  readonly property bool musicButton: Config.value(root.cfg, "musicButton", true)
+  readonly property int tileColumns: Config.value(root.cfg, "tileColumns", 5)
+  readonly property bool tileListMode: String(Config.value(root.cfg, "tileLayout", "grid")) === "list"
   readonly property bool pinned: root.ui ? root.ui.islandPinned : false
+  readonly property bool sideHovered: leftTopBtn.hovered || leftBottomBtn.hovered
+    || rightTopBtn.hovered || rightBottomBtn.hovered || bottomMusicBtn.hovered
   readonly property var islandWidgets: Array.isArray(root.cfg.widgets) ? root.cfg.widgets : []
   readonly property var gallerySections: {
     var rev = Features.revision
@@ -156,11 +163,33 @@ Item {
     }
     function byTitle(a, b) { return String(a.title).localeCompare(String(b.title)) }
     extensions.sort(byTitle)
-    return [
+    var sections = [
       { label: "Shell", tiles: shell },
       { label: "Utilities", tiles: utilities },
       { label: "Extensions", tiles: extensions }
     ]
+    var hidden = Array.isArray(root.cfg.hiddenTiles) ? root.cfg.hiddenTiles : []
+    var order = Array.isArray(root.cfg.tileOrder) ? root.cfg.tileOrder : []
+    var flat = []
+    for (var si = 0; si < sections.length; si++) {
+      for (var ti = 0; ti < sections[si].tiles.length; ti++) {
+        var tile = sections[si].tiles[ti]
+        if (hidden.indexOf(tile.id) < 0) flat.push(tile)
+      }
+    }
+    if (order.length > 0) {
+      var indexed = []
+      for (var oi = 0; oi < flat.length; oi++) {
+        indexed.push({ tile: flat[oi], at: oi, rank: order.indexOf(flat[oi].id) })
+      }
+      indexed.sort(function(a, b) {
+        var ra = a.rank < 0 ? 999 : a.rank
+        var rb = b.rank < 0 ? 999 : b.rank
+        return ra === rb ? a.at - b.at : ra - rb
+      })
+      flat = indexed.map(function(item) { return item.tile })
+    }
+    return [{ label: "", tiles: flat }]
   }
   readonly property var galleryTiles: {
     var out = []
@@ -229,7 +258,7 @@ Item {
     case "accessories": return "Accessories"
     case "watch": return "Watch"
     case "monitor": return "Monitor"
-    case "mixer": return "Sound"
+    case "mixer": return "Volume mixer"
     case "clipboard": return "Clipboard"
     case "shelf": return "Shelf"
     case "tools": return "Tools"
@@ -427,8 +456,8 @@ Item {
   readonly property real islandHeight: root.mix(root.pillHeight, root.panelHeight)
   readonly property real islandY: root.mix(root.pillTop, 10)
   // Rounded pill when compact, floating rounded card when expanded.
-  readonly property real topCorner: root.mix(root.pillRadius, 24)
-  readonly property real bottomCorner: root.mix(root.pillRadius, 24)
+  readonly property real topCorner: root.mix(root.pillRadius, root.cornerRadius)
+  readonly property real bottomCorner: root.mix(root.pillRadius, root.cornerRadius)
   readonly property var islandColor: root.parseHexColor(Config.color("islandBackground", "#101010"), { a: 1, r: 0.063, g: 0.063, b: 0.063 })
   readonly property var barColor: root.parseHexColor(Config.color("barBackground", "#191919"), { a: 1, r: 0.098, g: 0.098, b: 0.098 })
   readonly property color shapeFill: root.mixColor(root.islandColor, root.barColor, root.reveal)
@@ -610,7 +639,17 @@ Item {
     } else {
       openTimer.stop()
       root.dismissed = false
-      if (root.open && !root.pinned && root.extension === "") closeTimer.restart()
+      if (root.open && !root.pinned && !root.sideHovered && root.extension === "") closeTimer.restart()
+    }
+  }
+
+  onSideHoveredChanged: {
+    if (root.sideHovered) {
+      closeTimer.stop()
+      openTimer.stop()
+      root.dismissed = false
+    } else if (root.open && !root.pinned && !root.hovered && root.extension === "") {
+      closeTimer.restart()
     }
   }
 
@@ -621,7 +660,7 @@ Item {
       closeTimer.stop()
       root.open = true
       root.nowMs = Date.now()
-    } else if (!root.hovered && root.extension === "") {
+    } else if (!root.hovered && !root.sideHovered && root.extension === "") {
       root.open = false
     }
   }
@@ -665,7 +704,7 @@ Item {
   Timer {
     id: closeTimer
     interval: Config.value(root.cfg, "closeDelay", 180)
-    onTriggered: if (!root.pinned && !root.hovered && root.extension === "") root.open = false
+    onTriggered: if (!root.pinned && !root.hovered && !root.sideHovered && root.extension === "") root.open = false
   }
 
   // Caffeine: inhibit idle on the always-alive Island surface, so it keeps
@@ -871,7 +910,7 @@ Item {
       id: leftTopBtn
       x: Math.round((overlay.width - root.panelWidth) / 2 - width - 12)
       y: 10 + Math.max(10, Math.round(root.panelHeight * 0.22))
-      visible: root.reveal > 0.55 && root.open
+      visible: root.reveal > 0.55 && root.open && root.sideButtons
       opacity: Math.max(0, Math.min(1, (root.reveal - 0.55) / 0.35))
       glyph: (root.page === "home" && root.extension === "") ? "‹" : "▦"
       onTriggered: {
@@ -932,7 +971,7 @@ Item {
       id: bottomMusicBtn
       x: Math.round((overlay.width - width) / 2)
       y: 10 + root.panelHeight + 10
-      visible: leftTopBtn.visible
+      visible: leftTopBtn.visible && root.musicButton
       opacity: leftTopBtn.opacity
       glyph: "♪"
       onTriggered: root.openTab({ id: "music", page: "music" })
@@ -1603,6 +1642,8 @@ Item {
             anchors.fill: parent
             visible: root.home
             sections: root.gallerySections
+            columns: root.tileColumns
+            listMode: root.tileListMode
             query: root.searchText
             onOpen: function(id) { root.openTile(id) }
           }

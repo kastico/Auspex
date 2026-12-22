@@ -70,8 +70,9 @@ still needs a live environment, another adapter, or extra polish. See
 - [ ] Tray icon: live test with a watcher host; DBusMenu context menu (icon
       asset, tooltip and click actions done)
 - [x] Hub: first-run welcome card with preset/recommended actions
-- [ ] Per-feature settings surfaced in the settings window (most live in
-      Island pages today)
+- [x] Island layout customizer: width, max height, corner radius, tile
+      columns, grid/list home layout, side buttons, music button, accent
+      themes, home tile show/hide and reorder
 - [ ] Packaging: AUR/distro packages, uninstall script (`install.sh` now
       installs launcher entry/icon, `--autostart`, help/version, setup-input)
 - [x] Cleanup: removed dead adapters (`settings`, `dev-tools`) and

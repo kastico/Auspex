@@ -1,12 +1,18 @@
 import QtQuick
+import QtQuick.Layouts
+import Quickshell
 import ".."
 
-// Sound controls: outputs (switcher + preference), per-app mixer with pinning
-// and boost past 100%, and microphone inputs with one master mute.
+// Sound controls in the Vorssaint-like mixer layout: output selector, vertical
+// faders for the output and every app (boost past 100%), per-app output
+// picker, mic controls and an advanced drawer for outputs, priorities and
+// inputs.
 Item {
   id: page
 
   property int pickerIndex: -1
+  property bool showAdvanced: false
+  property bool dragging: false
 
   readonly property bool showOutputs: Features.isInstalled("soundOutputSwitcher")
   readonly property bool showApps: Features.isInstalled("mixer")
@@ -16,22 +22,34 @@ Item {
   readonly property var outputs: Sound.sinks
   readonly property var apps: Sound.streams
   readonly property var inputs: Sound.sources
+  readonly property var master: {
+    for (var i = 0; i < page.outputs.length; i++) if (page.outputs[i].default) return page.outputs[i]
+    return page.outputs.length > 0 ? page.outputs[0] : null
+  }
+  readonly property var palette: ["#5865f2", "#fa2e4a", "#4c8dff", "#30d158", "#ff9f0a", "#bf5af2", "#64d2ff", "#ff375f"]
 
-  readonly property int blocks: (page.showOutputs ? 1 : 0) + (page.showApps ? 1 : 0) + (page.showInputs ? 1 : 0)
-  readonly property int outputsHeight: page.showOutputs
-    ? 20 + 6 + (page.outputs.length === 0 ? 16 : page.outputs.length * 36 + (page.outputs.length - 1) * 6)
-    : 0
-  readonly property int appsHeight: page.showApps
-    ? 20 + 6 + (page.apps.length === 0 ? 16 : page.apps.length * 80 + (page.apps.length - 1) * 6)
-    : 0
-  readonly property int inputsHeight: page.showInputs
-    ? 28 + 6 + (page.inputs.length === 0 ? 16 : page.inputs.length * 36 + (page.inputs.length - 1) * 6)
-    : 0
-  readonly property int totalHeight: page.outputsHeight + page.appsHeight + page.inputsHeight
-    + Math.max(0, page.blocks - 1) * 8
-  readonly property int contentHeight: Math.min(342, Math.max(64, page.totalHeight))
-
+  readonly property int contentHeight: Math.min(342, Math.max(80, cards.implicitHeight))
   implicitHeight: page.contentHeight
+
+  function appColor(name) {
+    var text = String(name || "app")
+    var hash = 0
+    for (var i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) % 9973
+    return page.palette[hash % page.palette.length]
+  }
+
+  function appInitial(name) {
+    var text = String(name || "?").trim()
+    return text === "" ? "?" : text.charAt(0).toUpperCase()
+  }
+
+  function faderVolume(track, y) {
+    return Math.max(0, Math.min(150, Math.round((1 - Math.max(0, Math.min(track.height, y)) / track.height) * 150)))
+  }
+
+  function cycleOutput() {
+    if (page.outputs.length >= 2) Sound.cycleSink()
+  }
 
   onVisibleChanged: if (page.visible) Sound.refresh()
   Component.onCompleted: Sound.refresh()
@@ -48,335 +66,349 @@ Item {
     Column {
       id: cards
       width: parent.width
-      spacing: 8
+      spacing: 10
 
-      // ----- Outputs -----
-      Column {
-        visible: page.showOutputs
-        width: cards.width
-        spacing: 6
+      // ----- Output selector -----
+      Item {
+        width: parent.width
+        height: 30
+        visible: page.outputs.length > 0
 
-        Item {
-          width: parent.width
-          height: 20
+        Rectangle {
+          anchors.left: parent.left
+          anchors.right: advancedBtn.left
+          anchors.rightMargin: 8
+          height: parent.height
+          radius: 10
+          color: outMouse.containsMouse ? Config.color("buttonHover", "#48484a") : Config.color("surface", "#2c2c2e")
+          Behavior on color { ColorAnimation { duration: 120 } }
+
+          RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 8
+
+            Text {
+              text: "󰕾"
+              color: Config.color("foreground", "#f5f5f7")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 12
+            }
+
+            Text {
+              Layout.fillWidth: true
+              elide: Text.ElideRight
+              text: page.master ? (page.master.description || page.master.name || "output") : "no output"
+              color: Config.color("foreground", "#f5f5f7")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 11
+              font.weight: Font.DemiBold
+            }
+
+            Text {
+              visible: page.outputs.length > 1
+              text: "⌄"
+              color: Config.color("muted", "#98989d")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 13
+            }
+          }
+
+          MouseArea {
+            id: outMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: page.outputs.length > 1 ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: page.cycleOutput()
+          }
+        }
+
+        Rectangle {
+          id: advancedBtn
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          width: 30
+          height: 30
+          radius: 10
+          color: page.showAdvanced ? Config.color("accent", "#4c8dff")
+            : (advMouse.containsMouse ? Config.color("buttonHover", "#48484a") : Config.color("surface", "#2c2c2e"))
+          border.width: 1
+          border.color: page.showAdvanced ? Config.color("accent", "#4c8dff") : Config.color("border", "#3a3a3c")
 
           Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: "outputs"
-            color: Config.color("muted", "#8b918f")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 8
-            font.bold: true
+            anchors.centerIn: parent
+            text: "☰"
+            color: page.showAdvanced ? "#ffffff" : Config.color("foreground", "#f5f5f7")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
+            font.pixelSize: 12
           }
 
-          Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
-
-            HubButton {
-              label: "drop " + Sound.dropVolume + "%"
-              onClicked: {
-                var values = [0, 10, 20, 30, 50]
-                var idx = values.indexOf(Number(Sound.dropVolume))
-                Sound.setDropVolume(values[(idx + 1) % values.length])
-              }
-            }
-
-            HubButton {
-              label: "cycle"
-              onClicked: Sound.cycleSink()
-            }
-          }
-        }
-
-        Text {
-          visible: page.outputs.length === 0
-          width: parent.width
-          elide: Text.ElideRight
-          text: "no audio outputs found"
-          color: Config.color("muted", "#8b918f")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-        }
-
-        Repeater {
-          model: page.outputs
-
-          Rectangle {
-            id: sinkRow
-            required property var modelData
-            width: cards.width
-            height: 36
-            radius: 10
-            color: Config.color("islandSurface", "#12e6dfd1")
-            border.width: 1
-            border.color: sinkRow.modelData.default
-              ? Config.color("islandHairlineStrong", "#4df04a32")
-              : Config.color("islandHairline", "#26f04a32")
-
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              onClicked: if (!sinkRow.modelData.default) Sound.setDefaultSink(sinkRow.modelData)
-            }
-
-            Item {
-              anchors.fill: parent
-              anchors.leftMargin: 10
-              anchors.rightMargin: 8
-
-              Text {
-                id: sinkDot
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: sinkRow.modelData.default ? "●" : "○"
-                color: sinkRow.modelData.default
-                  ? Config.color("accent", "#f04a32")
-                  : Config.color("muted", "#8b918f")
-                font.family: Config.value(Config.font, "family", "monospace")
-                font.pixelSize: 10
-              }
-
-              Text {
-                anchors.left: sinkDot.right
-                anchors.leftMargin: 8
-                anchors.right: sinkButtons.left
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: sinkRow.modelData.description || sinkRow.modelData.name || ""
-                color: Config.color("foreground", "#e6dfd1")
-                font.family: Config.value(Config.font, "family", "monospace")
-                font.pixelSize: 10
-                font.bold: sinkRow.modelData.default
-              }
-
-              Row {
-                id: sinkButtons
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-
-                HubButton {
-                  visible: page.showPriority && Sound.isPreferred(sinkRow.modelData.name)
-                  label: "↑"
-                  onClicked: Sound.movePrefer(sinkRow.modelData.name, "up")
-                }
-
-                HubButton {
-                  visible: page.showPriority && Sound.isPreferred(sinkRow.modelData.name)
-                  label: "↓"
-                  onClicked: Sound.movePrefer(sinkRow.modelData.name, "down")
-                }
-
-                HubButton {
-                  visible: page.showPriority
-                  label: Sound.isPreferred(sinkRow.modelData.name) ? "preferred" : "prefer"
-                  selected: Sound.isPreferred(sinkRow.modelData.name)
-                  onClicked: Sound.togglePrefer(sinkRow.modelData.name)
-                }
-
-                HubButton {
-                  label: sinkRow.modelData.muted ? "unmute" : "mute"
-                  selected: sinkRow.modelData.muted
-                  onClicked: Sound.toggleSinkMute(sinkRow.modelData)
-                }
-              }
-            }
+          MouseArea {
+            id: advMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: page.showAdvanced = !page.showAdvanced
           }
         }
       }
 
-      // ----- Applications -----
-      Column {
-        visible: page.showApps
-        width: cards.width
-        spacing: 6
+      // ----- Vertical faders -----
+      Item {
+        width: parent.width
+        height: page.showApps || page.master ? 222 : 0
+        visible: page.showApps || page.master
 
-        Text {
-          text: "applications"
-          color: Config.color("muted", "#8b918f")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 8
-          font.bold: true
-        }
+        Flickable {
+          anchors.fill: parent
+          clip: true
+          contentWidth: faderRow.implicitWidth
+          contentHeight: height
+          flickableDirection: Flickable.HorizontalFlick
+          boundsBehavior: Flickable.StopAtBounds
+          interactive: contentWidth > width
 
-        Text {
-          visible: page.apps.length === 0
-          width: parent.width
-          elide: Text.ElideRight
-          text: "no apps playing · start audio to set its volume"
-          color: Config.color("muted", "#8b918f")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-        }
+          Row {
+            id: faderRow
+            spacing: 2
 
-        Repeater {
-          model: page.apps
-
-          Rectangle {
-            id: appRow
-            required property var modelData
-            width: cards.width
-            height: 80 + (page.pickerIndex === appRow.modelData.index ? 30 : 0)
-            radius: 10
-            color: Config.color("islandSurface", "#12e6dfd1")
-            border.width: 1
-            border.color: Config.color("islandHairline", "#26f04a32")
-
+            // Master output fader
             Column {
-              x: 10
-              y: 8
-              width: parent.width - 20
-              spacing: 5
+              visible: page.master !== null
+              width: 68
+              spacing: 6
 
-              Item {
-                width: parent.width
-                height: 16
-
-                Text {
-                  anchors.left: parent.left
-                  anchors.right: percentText.left
-                  anchors.rightMargin: 8
-                  anchors.verticalCenter: parent.verticalCenter
-                  elide: Text.ElideRight
-                  text: appRow.modelData.app || "Application"
-                  color: Config.color("foreground", "#e6dfd1")
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 10
-                  font.bold: true
-                }
+              Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 36
+                height: 36
+                radius: 10
+                color: Config.color("surface", "#2c2c2e")
+                border.width: 1
+                border.color: Config.color("border", "#3a3a3c")
 
                 Text {
-                  id: percentText
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: (appRow.modelData.volume || 0) + "%"
-                  color: Number(appRow.modelData.volume) > 100
-                    ? Config.color("accent", "#f04a32")
-                    : (appRow.modelData.muted
-                      ? Config.color("muted", "#8b918f")
-                      : Config.color("foreground", "#e6dfd1"))
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 10
-                  font.bold: true
+                  anchors.centerIn: parent
+                  text: "󰕾"
+                  color: Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 16
                 }
               }
 
               Item {
-                width: parent.width
-                height: 10
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 26
+                height: 126
 
                 Rectangle {
+                  id: masterTrack
                   anchors.fill: parent
-                  anchors.topMargin: 2
-                  anchors.bottomMargin: 2
-                  radius: 3
-                  color: Config.color("border", "#2a3035")
+                  radius: 13
+                  color: Config.color("surface", "#2c2c2e")
+                  border.width: 1
+                  border.color: Config.color("border", "#3a3a3c")
 
                   Rectangle {
-                    height: parent.height
-                    radius: 3
-                    width: parent.width * Math.max(0, Math.min(1, (Number(appRow.modelData.volume) || 0) / 150))
-                    color: appRow.modelData.muted
-                      ? Config.color("muted", "#8b918f")
-                      : Config.color("accent", "#f04a32")
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 2
+                    height: Math.max(6, Math.round((parent.height - 4)
+                      * Math.min(1, (Number(page.master ? page.master.volume : 0)) / 150)))
+                    radius: 11
+                    color: page.master && page.master.muted
+                      ? Config.color("muted", "#98989d")
+                      : (Number(page.master ? page.master.volume : 0) > 100
+                        ? Config.color("warning", "#ff9f0a")
+                        : Config.color("foreground", "#f5f5f7"))
                   }
-                }
 
-                MouseArea {
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: Sound.setStreamVolume(
-                    appRow.modelData.index,
-                    Math.round(Math.max(0, Math.min(1, mouseX / width)) * 150))
+                  MouseArea {
+                    anchors.fill: parent
+                    onPressed: function(mouse) {
+                      if (page.master) Sound.setSinkVolume(page.master.index, page.faderVolume(masterTrack, mouse.y))
+                    }
+                    onPositionChanged: function(mouse) {
+                      if (pressed && page.master) Sound.setSinkVolume(page.master.index, page.faderVolume(masterTrack, mouse.y))
+                    }
+                  }
                 }
               }
 
-              Item {
-                width: parent.width
-                height: 28
-
-                Text {
-                  anchors.left: parent.left
-                  anchors.right: appButtons.left
-                  anchors.rightMargin: 8
-                  anchors.verticalCenter: parent.verticalCenter
-                  elide: Text.ElideRight
-                  text: appRow.modelData.media && appRow.modelData.media !== appRow.modelData.app
-                    ? appRow.modelData.media
-                    : (appRow.modelData.muted ? "muted" : "playing")
-                  color: Config.color("muted", "#8b918f")
-                  font.family: Config.value(Config.font, "family", "monospace")
-                  font.pixelSize: 8
-                }
-
-                Row {
-                  id: appButtons
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: 6
-
-                  HubButton {
-                    label: "-"
-                    onClicked: Sound.setStreamVolume(appRow.modelData.index, (Number(appRow.modelData.volume) || 0) - 5)
-                  }
-
-                  HubButton {
-                    label: "+"
-                    onClicked: Sound.setStreamVolume(appRow.modelData.index, (Number(appRow.modelData.volume) || 0) + 5)
-                  }
-
-                  HubButton {
-                    label: "out"
-                    selected: page.pickerIndex === appRow.modelData.index
-                    onClicked: page.pickerIndex = page.pickerIndex === appRow.modelData.index ? -1 : appRow.modelData.index
-                  }
-
-                  HubButton {
-                    label: appRow.modelData.muted ? "unmute" : "mute"
-                    selected: appRow.modelData.muted
-                    onClicked: Sound.toggleStreamMute(appRow.modelData)
-                  }
-
-                  HubButton {
-                    visible: Sound.isPinned(appRow.modelData.app)
-                    label: "↑"
-                    onClicked: Sound.movePin(appRow.modelData.app, "up")
-                  }
-
-                  HubButton {
-                    visible: Sound.isPinned(appRow.modelData.app)
-                    label: "↓"
-                    onClicked: Sound.movePin(appRow.modelData.app, "down")
-                  }
-
-                  HubButton {
-                    label: Sound.isPinned(appRow.modelData.app) ? "pinned" : "pin"
-                    selected: Sound.isPinned(appRow.modelData.app)
-                    onClicked: Sound.togglePin(appRow.modelData.app)
-                  }
-                }
+              Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: (page.master ? Number(page.master.volume) : 0) + "%"
+                color: page.master && Number(page.master.volume) > 100
+                  ? Config.color("warning", "#ff9f0a")
+                  : Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
               }
 
               Row {
-                visible: page.pickerIndex === appRow.modelData.index
-                spacing: 5
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
 
-                Repeater {
-                  model: page.pickerIndex === appRow.modelData.index ? page.outputs : []
+                Text {
+                  text: page.master && page.master.muted ? "󰝟" : "󰕾"
+                  color: page.master && page.master.muted
+                    ? Config.color("accent", "#4c8dff")
+                    : Config.color("muted", "#98989d")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 11
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (page.master) Sound.toggleSinkMute(page.master)
+                  }
+                }
+              }
+            }
 
-                  HubButton {
-                    required property var modelData
-                    implicitHeight: 22
-                    label: modelData.description || modelData.name || "output"
-                    selected: String(modelData.index) === String(appRow.modelData.sink)
-                    onClicked: {
-                      Sound.setStreamSink(appRow.modelData.index, modelData.index)
-                      page.pickerIndex = -1
+            // One fader per app stream
+            Repeater {
+              model: page.showApps ? page.apps : []
+
+              Column {
+                id: appCol
+                required property var modelData
+                width: 68
+                spacing: 6
+
+                Rectangle {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: 36
+                  height: 36
+                  radius: 10
+                  color: page.appColor(appCol.modelData.app)
+                  border.width: 1
+                  border.color: appCol.modelData.pinned ? Config.color("accent", "#4c8dff") : "transparent"
+
+                  Text {
+                    anchors.centerIn: parent
+                    text: page.appInitial(appCol.modelData.app)
+                    color: "#ffffff"
+                    font.family: Config.value(Config.font, "family", "Noto Sans")
+                    font.pixelSize: 14
+                    font.weight: Font.Bold
+                  }
+
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: page.pickerIndex = page.pickerIndex === appCol.modelData.index ? -1 : appCol.modelData.index
+                  }
+                }
+
+                Item {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: 26
+                  height: 126
+
+                  Rectangle {
+                    id: appTrack
+                    anchors.fill: parent
+                    radius: 13
+                    color: Config.color("surface", "#2c2c2e")
+                    border.width: 1
+                    border.color: Config.color("border", "#3a3a3c")
+
+                    Rectangle {
+                      anchors.left: parent.left
+                      anchors.right: parent.right
+                      anchors.bottom: parent.bottom
+                      anchors.margins: 2
+                      height: Math.max(6, Math.round((parent.height - 4)
+                        * Math.min(1, Number(appCol.modelData.volume || 0) / 150)))
+                      radius: 11
+                      color: appCol.modelData.muted
+                        ? Config.color("muted", "#98989d")
+                        : (Number(appCol.modelData.volume || 0) > 100
+                          ? Config.color("warning", "#ff9f0a")
+                          : Config.color("foreground", "#f5f5f7"))
+                    }
+
+                    MouseArea {
+                      anchors.fill: parent
+                      onPressed: function(mouse) {
+                        Sound.setStreamVolume(appCol.modelData.index, page.faderVolume(appTrack, mouse.y))
+                      }
+                      onPositionChanged: function(mouse) {
+                        if (pressed) Sound.setStreamVolume(appCol.modelData.index, page.faderVolume(appTrack, mouse.y))
+                      }
+                    }
+                  }
+                }
+
+                Text {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  text: Number(appCol.modelData.volume || 0) + "%"
+                  color: Number(appCol.modelData.volume || 0) > 100
+                    ? Config.color("warning", "#ff9f0a")
+                    : Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 10
+                  font.weight: Font.DemiBold
+                }
+
+                Row {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  spacing: 5
+
+                  Text {
+                    visible: appCol.modelData.pinned
+                    text: "↑"
+                    color: Config.color("muted", "#98989d")
+                    font.family: Config.value(Config.font, "family", "Noto Sans")
+                    font.pixelSize: 9
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: Sound.movePin(appCol.modelData.app, "up")
+                    }
+                  }
+
+                  Text {
+                    visible: appCol.modelData.pinned
+                    text: "↓"
+                    color: Config.color("muted", "#98989d")
+                    font.family: Config.value(Config.font, "family", "Noto Sans")
+                    font.pixelSize: 9
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: Sound.movePin(appCol.modelData.app, "down")
+                    }
+                  }
+
+                  Text {
+                    text: appCol.modelData.pinned ? "★" : "☆"
+                    color: appCol.modelData.pinned
+                      ? Config.color("accent", "#4c8dff")
+                      : Config.color("muted", "#98989d")
+                    font.family: Config.value(Config.font, "family", "Noto Sans")
+                    font.pixelSize: 10
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: Sound.togglePin(appCol.modelData.app)
+                    }
+                  }
+
+                  Text {
+                    text: appCol.modelData.muted ? "󰝟" : "󰕾"
+                    color: appCol.modelData.muted
+                      ? Config.color("accent", "#4c8dff")
+                      : Config.color("muted", "#98989d")
+                    font.family: Config.value(Config.font, "family", "Noto Sans")
+                    font.pixelSize: 10
+                    MouseArea {
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: Sound.toggleStreamMute(appCol.modelData)
                     }
                   }
                 }
@@ -386,114 +418,283 @@ Item {
         }
       }
 
-      // ----- Microphone -----
-      Column {
-        visible: page.showInputs
-        width: cards.width
-        spacing: 6
+      Text {
+        visible: page.showApps && page.apps.length === 0
+        width: parent.width
+        elide: Text.ElideRight
+        text: "no apps playing · start audio to set its volume"
+        color: Config.color("muted", "#98989d")
+        font.family: Config.value(Config.font, "family", "Noto Sans")
+        font.pixelSize: 9
+      }
 
-        Item {
-          width: parent.width
-          height: 28
+      // Per-app output picker
+      Rectangle {
+        visible: page.pickerIndex >= 0
+        width: parent.width
+        height: visible ? pickerCol.implicitHeight + 14 : 0
+        radius: 12
+        color: Config.color("surface", "#2c2c2e")
+        border.width: 1
+        border.color: Config.color("border", "#3a3a3c")
+
+        Column {
+          id: pickerCol
+          x: 8
+          y: 7
+          width: parent.width - 16
+          spacing: 5
 
           Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: Sound.micMuted ? "microphone · muted" : "microphone"
-            color: Sound.micMuted
-              ? Config.color("accent", "#f04a32")
-              : Config.color("muted", "#8b918f")
-            font.family: Config.value(Config.font, "family", "monospace")
+            text: "play on output"
+            color: Config.color("muted", "#98989d")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 8
-            font.bold: true
+            font.weight: Font.DemiBold
           }
 
           Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+            spacing: 5
 
-            HubButton {
-              label: "indicator " + (Sound.micIndicator ? "on" : "off")
-              selected: Sound.micIndicator
-              onClicked: Sound.toggleMicIndicator()
+            Repeater {
+              model: page.outputs
+
+              HubButton {
+                required property var modelData
+                implicitHeight: 24
+                label: modelData.description || modelData.name || "output"
+                selected: modelData.default
+                onClicked: {
+                  if (page.pickerIndex >= 0) Sound.setStreamSink(page.pickerIndex, modelData.index)
+                  page.pickerIndex = -1
+                }
+              }
             }
+          }
+        }
+      }
 
-            HubButton {
-              label: Sound.micMuted ? "unmute mic" : "mute mic"
-              selected: Sound.micMuted
-              onClicked: Sound.toggleMicMute()
+      // Microphone
+      Rectangle {
+        visible: page.showInputs
+        width: parent.width
+        height: visible ? micRow.implicitHeight + 16 : 0
+        radius: 12
+        color: Config.color("surface", "#2c2c2e")
+        border.width: 1
+        border.color: Config.color("border", "#3a3a3c")
+
+        RowLayout {
+          id: micRow
+          x: 10
+          y: 8
+          width: parent.width - 20
+          spacing: 6
+
+          Text {
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            text: Sound.micMuted ? "microphone muted" : "microphone"
+            color: Sound.micMuted ? Config.color("accent", "#4c8dff") : Config.color("foreground", "#f5f5f7")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+          }
+
+          HubButton {
+            implicitHeight: 24
+            label: "indicator " + (Sound.micIndicator ? "on" : "off")
+            selected: Sound.micIndicator
+            onClicked: Sound.toggleMicIndicator()
+          }
+
+          HubButton {
+            implicitHeight: 24
+            label: Sound.micMuted ? "unmute" : "mute"
+            selected: Sound.micMuted
+            onClicked: Sound.toggleMicMute()
+          }
+        }
+      }
+
+      // ----- Advanced drawer: outputs, priorities and inputs -----
+      Column {
+        visible: page.showAdvanced
+        width: parent.width
+        spacing: 8
+
+        Column {
+          visible: page.showOutputs
+          width: parent.width
+          spacing: 4
+
+          Text {
+            text: "outputs"
+            color: Config.color("muted", "#98989d")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
+            font.pixelSize: 8
+            font.weight: Font.DemiBold
+          }
+
+          Repeater {
+            model: page.outputs
+
+            Rectangle {
+              id: sinkRow
+              required property var modelData
+              width: parent.width
+              height: 34
+              radius: 9
+              color: Config.color("islandSurface", "#14ffffff")
+              border.width: 1
+              border.color: sinkRow.modelData.default ? Config.color("accent", "#4c8dff") : "transparent"
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: if (!sinkRow.modelData.default) Sound.setDefaultSink(sinkRow.modelData)
+              }
+
+              Row {
+                anchors.left: parent.left
+                anchors.leftMargin: 9
+                anchors.right: sinkButtons.left
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: sinkRow.modelData.default ? "●" : "○"
+                  color: sinkRow.modelData.default ? Config.color("accent", "#4c8dff") : Config.color("muted", "#98989d")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 9
+                }
+
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - 16
+                  elide: Text.ElideRight
+                  text: (sinkRow.modelData.description || sinkRow.modelData.name || "")
+                    + "  " + (sinkRow.modelData.volume || 0) + "%"
+                  color: Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 10
+                }
+              }
+
+              Row {
+                id: sinkButtons
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                HubButton {
+                  visible: page.showPriority && Sound.isPreferred(sinkRow.modelData.name)
+                  implicitHeight: 22
+                  label: "↑"
+                  onClicked: Sound.movePrefer(sinkRow.modelData.name, "up")
+                }
+
+                HubButton {
+                  visible: page.showPriority && Sound.isPreferred(sinkRow.modelData.name)
+                  implicitHeight: 22
+                  label: "↓"
+                  onClicked: Sound.movePrefer(sinkRow.modelData.name, "down")
+                }
+
+                HubButton {
+                  visible: page.showPriority
+                  implicitHeight: 22
+                  label: Sound.isPreferred(sinkRow.modelData.name) ? "preferred" : "prefer"
+                  selected: Sound.isPreferred(sinkRow.modelData.name)
+                  onClicked: Sound.togglePrefer(sinkRow.modelData.name)
+                }
+
+                HubButton {
+                  implicitHeight: 22
+                  label: sinkRow.modelData.muted ? "unmute" : "mute"
+                  selected: sinkRow.modelData.muted
+                  onClicked: Sound.toggleSinkMute(sinkRow.modelData)
+                }
+              }
             }
           }
         }
 
-        Text {
-          visible: page.inputs.length === 0
+        Column {
+          visible: page.showInputs
           width: parent.width
-          elide: Text.ElideRight
-          text: "no microphone inputs found"
-          color: Config.color("muted", "#8b918f")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 9
-        }
+          spacing: 4
 
-        Repeater {
-          model: page.inputs
+          Text {
+            text: "inputs"
+            color: Config.color("muted", "#98989d")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
+            font.pixelSize: 8
+            font.weight: Font.DemiBold
+          }
 
-          Rectangle {
-            id: sourceRow
-            required property var modelData
-            width: cards.width
-            height: 36
-            radius: 10
-            color: Config.color("islandSurface", "#12e6dfd1")
-            border.width: 1
-            border.color: Config.color("islandHairline", "#26f04a32")
+          Repeater {
+            model: page.showInputs ? page.inputs : []
 
-            Item {
-              anchors.fill: parent
-              anchors.leftMargin: 10
-              anchors.rightMargin: 8
+            Rectangle {
+              id: sourceRow
+              required property var modelData
+              width: parent.width
+              height: 34
+              radius: 9
+              color: Config.color("islandSurface", "#14ffffff")
+              border.width: 1
+              border.color: sourceRow.modelData.default ? Config.color("accent", "#4c8dff") : "transparent"
 
-              Text {
+              Row {
                 anchors.left: parent.left
+                anchors.leftMargin: 9
                 anchors.right: sourceButtons.left
-                anchors.rightMargin: 8
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: (sourceRow.modelData.description || sourceRow.modelData.name || "")
-                  + "  " + (sourceRow.modelData.muted ? "muted" : (sourceRow.modelData.volume || 0) + "%")
-                color: sourceRow.modelData.muted
-                  ? Config.color("muted", "#8b918f")
-                  : Config.color("foreground", "#e6dfd1")
-                font.family: Config.value(Config.font, "family", "monospace")
-                font.pixelSize: 10
-                font.bold: !!sourceRow.modelData.default
+
+                Text {
+                  width: parent.width
+                  elide: Text.ElideRight
+                  text: (sourceRow.modelData.description || sourceRow.modelData.name || "")
+                    + "  " + (sourceRow.modelData.muted ? "muted" : (sourceRow.modelData.volume || 0) + "%")
+                  color: Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 10
+                }
               }
 
               Row {
                 id: sourceButtons
                 anchors.right: parent.right
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 4
 
                 HubButton {
+                  implicitHeight: 22
                   label: "-"
                   onClicked: Sound.setSourceVolume(sourceRow.modelData.index, (Number(sourceRow.modelData.volume) || 0) - 5)
                 }
 
                 HubButton {
+                  implicitHeight: 22
                   label: "+"
                   onClicked: Sound.setSourceVolume(sourceRow.modelData.index, (Number(sourceRow.modelData.volume) || 0) + 5)
                 }
 
                 HubButton {
+                  implicitHeight: 22
                   label: sourceRow.modelData.default ? "default" : "use"
                   selected: sourceRow.modelData.default
                   onClicked: Sound.setDefaultSource(sourceRow.modelData.index)
                 }
 
                 HubButton {
+                  implicitHeight: 22
                   label: sourceRow.modelData.muted ? "unmute" : "mute"
                   selected: sourceRow.modelData.muted
                   onClicked: Sound.toggleSourceMute(sourceRow.modelData)

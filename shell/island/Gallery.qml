@@ -12,6 +12,7 @@ Item {
   property int columns: 5
   property int tileHeight: 62
   property int gap: 8
+  property bool listMode: false
   property int selected: 0
   property var tileYs: ({})
   signal open(string id)
@@ -51,6 +52,7 @@ Item {
 
   readonly property int contentHeight: {
     if (gallery.filtered.length === 0) return 108
+    if (gallery.listMode) return gallery.filtered.length * 40 + Math.max(0, gallery.filtered.length - 1) * 4
     var height = 0
     for (var s = 0; s < gallery.visibleSections.length; s++) {
       var section = gallery.visibleSections[s]
@@ -106,6 +108,7 @@ Item {
 
   Flickable {
     id: flick
+    visible: !gallery.listMode
     anchors.fill: parent
     clip: true
     contentWidth: width
@@ -229,4 +232,81 @@ Item {
     font.family: Config.value(Config.font, "family", "monospace")
     font.pixelSize: 11
   }
+
+  Flickable {
+    visible: gallery.listMode
+    anchors.fill: parent
+    clip: true
+    contentWidth: width
+    contentHeight: listColumn.implicitHeight
+    boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
+    interactive: contentHeight > height
+
+    Column {
+      id: listColumn
+      width: parent.width
+      spacing: 4
+
+      Repeater {
+        model: gallery.listMode ? gallery.filtered : []
+
+        Rectangle {
+          id: listRow
+          required property var modelData
+          readonly property bool hovered: listMouse.containsMouse
+          readonly property bool current: gallery.selected === listRow.modelData.index
+          width: listColumn.width
+          height: 40
+          radius: 10
+          color: listRow.hovered || listRow.current
+            ? Config.color("surface", "#2c2c2e")
+            : Config.color("islandSurface", "#14ffffff")
+          border.width: 1
+          border.color: listRow.current ? Config.color("accent", "#4c8dff") : "transparent"
+
+          Row {
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
+
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              width: 18
+              horizontalAlignment: Text.AlignHCenter
+              text: listRow.modelData.tile.glyph || "◆"
+              color: listRow.hovered || listRow.current
+                ? Config.color("accent", "#4c8dff")
+                : Config.color("foreground", "#f5f5f7")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 15
+            }
+
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width - 28
+              elide: Text.ElideRight
+              text: listRow.modelData.tile.title || listRow.modelData.tile.id
+              color: Config.color("foreground", "#f5f5f7")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 11
+            }
+          }
+
+          MouseArea {
+            id: listMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: gallery.selected = listRow.modelData.index
+            onClicked: gallery.open(listRow.modelData.tile.id)
+          }
+        }
+      }
+    }
+  }
+
 }

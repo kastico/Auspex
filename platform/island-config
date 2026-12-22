@@ -2,9 +2,10 @@
 # Read/write Island settings in ~/.config/auspex/tokens.json (island.<key>).
 #   island-config get
 #   island-config set <key> <value>
-# Keys: badges (finished|running|off), musicWings, notifyFinish, notifyAttention,
-#       badgeDuration (ms). Values are typed and validated; other overrides are
-#       preserved.
+# Keys: badges (finished|running|off), musicWings, musicStyle, notifyFinish,
+#       notifyAttention, badgeDuration (ms), width, maxHeight, cornerRadius,
+#       tileColumns, tileLayout (grid|list), sideButtons, musicButton,
+#       hiddenTiles, tileOrder. `theme <name>` writes accent palette overrides.
 
 import json
 import os
@@ -24,10 +25,28 @@ DEFAULTS = {
     "notifyFinish": True,
     "notifyAttention": True,
     "badgeDuration": 12000,
+    "width": 540,
+    "maxHeight": 640,
+    "cornerRadius": 24,
+    "tileColumns": 5,
+    "tileLayout": "grid",
+    "sideButtons": True,
+    "musicButton": True,
+    "hiddenTiles": [],
+    "tileOrder": [],
 }
-BOOLS = ("musicWings", "notifyFinish", "notifyAttention")
+BOOLS = ("musicWings", "notifyFinish", "notifyAttention", "sideButtons", "musicButton")
 BADGES = ("finished", "running", "off")
 MUSIC_STYLES = ("art", "title")
+TILE_LAYOUTS = ("grid", "list")
+THEMES = {
+    "blue": "#4c8dff",
+    "orange": "#ff9f0a",
+    "green": "#30d158",
+    "purple": "#bf5af2",
+    "pink": "#ff375f",
+    "red": "#ff453a",
+}
 
 
 def read_json(path):
@@ -62,6 +81,15 @@ def effective():
         for key in DEFAULTS:
             if key in source:
                 out[key] = source[key]
+    return out
+
+
+def parse_list(raw):
+    out = []
+    for part in str(raw).split(","):
+        item = part.strip()
+        if item and item not in out:
+            out.append(item)
     return out
 
 
@@ -110,7 +138,53 @@ def parse(key, raw):
         except ValueError:
             raise SystemExit("island-config: badgeDuration expects milliseconds")
         return max(1000, min(120000, value))
+    if key in ("width", "maxHeight", "cornerRadius", "tileColumns"):
+        try:
+            value = int(raw)
+        except ValueError:
+            raise SystemExit("island-config: %s expects a number" % key)
+        limits = {"width": (360, 820), "maxHeight": (320, 960), "cornerRadius": (0, 40), "tileColumns": (3, 6)}
+        low, high = limits[key]
+        return max(low, min(high, value))
+    if key == "tileLayout":
+        if raw not in TILE_LAYOUTS:
+            raise SystemExit("island-config: tileLayout expects %s" % "/".join(TILE_LAYOUTS))
+        return raw
+    if key in ("hiddenTiles", "tileOrder"):
+        return parse_list(raw)
     raise SystemExit("island-config: unknown key %s" % key)
+
+
+def save_theme(name):
+    if name not in THEMES:
+        raise SystemExit("island-config: theme expects %s" % "/".join(THEMES))
+    hex_color = THEMES[name]
+    user = load_user()
+    colors = user.get("colors") if isinstance(user.get("colors"), dict) else {}
+    colors["accent"] = hex_color
+    colors["selectedText"] = hex_color
+    colors["activeWorkspace"] = hex_color
+    colors["selectedFill"] = "#33" + hex_color[1:]
+    colors["barHairline"] = "#26" + hex_color[1:]
+    user["colors"] = colors
+    island = user.get("island") if isinstance(user.get("island"), dict) else {}
+    island["theme"] = name
+    user["island"] = island
+    directory = os.path.dirname(USER_TOKENS)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tokens-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(user, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, USER_TOKENS)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return name
 
 
 def main():
@@ -121,11 +195,17 @@ def main():
         return
     if command == "set" and len(args) >= 3:
         key = args[1]
-        value = parse(key, args[2])
+        value = parse(key, " ".join(args[2:]))
         save(key, value)
         print(json.dumps(effective(), separators=(",", ":")))
         return
-    raise SystemExit("usage: island-config [get | set <key> <value>]")
+    if command == "theme" and len(args) >= 2:
+        save_theme(args[1])
+        out = effective()
+        out["theme"] = args[1]
+        print(json.dumps(out, separators=(",", ":")))
+        return
+    raise SystemExit("usage: island-config [get | set <key> <value> | theme <name>]")
 
 
 if __name__ == "__main__":
