@@ -2,10 +2,11 @@ import QtQuick
 import QtQuick.Dialogs
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 // Scratchpad: autosaved markdown notes with tabs, a preview and export.
 // Notes live under ~/.config/auspex/scratchpad/ through platform/scratchpad.
-FloatingWindow {
+PanelWindow {
   id: window
 
   property var ui
@@ -17,12 +18,23 @@ FloatingWindow {
   property string currentId: ""
   property string currentPath: ""
 
+  readonly property var targetScreen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  readonly property int boxW: Math.min(720, (window.targetScreen ? window.targetScreen.width : 1920) - 90)
+  readonly property int boxH: Math.min(540, (window.targetScreen ? window.targetScreen.height : 1080) - 110)
+  screen: window.targetScreen
+  anchors.top: true
+  anchors.left: true
+  margins.top: Math.max(24, Math.round(((window.targetScreen ? window.targetScreen.height : 1080) - window.boxH) * 0.2))
+  margins.left: Math.max(20, Math.round(((window.targetScreen ? window.targetScreen.width : 1920) - window.boxW) / 2))
+  implicitWidth: window.boxW
+  implicitHeight: window.boxH
+  color: "transparent"
+  exclusionMode: ExclusionMode.Ignore
+  aboveWindows: true
+  focusable: window.visible
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.keyboardFocus: window.visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   visible: window.ui ? window.ui.scratchpadOpen : false
-  title: "Auspex Scratchpad"
-  implicitWidth: 620
-  implicitHeight: 440
-  minimumSize: Qt.size(380, 280)
-  color: Config.color("background", "#0e1114")
 
   onVisibleChanged: {
     if (window.visible) {
@@ -172,8 +184,17 @@ FloatingWindow {
     }
   }
 
-  Item {
+  Rectangle {
     anchors.fill: parent
+    radius: 16
+    color: Config.color("background", "#1c1c1e")
+    border.width: 1
+    border.color: Config.color("border", "#3a3a3c")
+    clip: true
+
+    Item {
+      anchors.fill: parent
+      anchors.margins: 2
 
     Item {
       x: 16
@@ -268,9 +289,9 @@ FloatingWindow {
       width: parent.width - 24
       height: parent.height - 108
       radius: 12
-      color: Config.color("surface", "#171d21")
+      color: Config.color("surface", "#2c2c2e")
       border.width: 1
-      border.color: Config.color("border", "#2a3035")
+      border.color: Config.color("border", "#3a3a3c")
 
       Flickable {
         visible: !window.preview
@@ -327,6 +348,7 @@ FloatingWindow {
       opacity: 0.7
       font.family: Config.value(Config.font, "family", "monospace")
       font.pixelSize: 8
+    }
     }
   }
 }

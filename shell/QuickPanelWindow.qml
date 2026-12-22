@@ -1,10 +1,11 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import "pages.js" as Pages
 
 // Quick launcher: a floating palette of the installed Island pages and tools.
-FloatingWindow {
+PanelWindow {
   id: window
 
   property var ui
@@ -46,12 +47,28 @@ FloatingWindow {
     return ordered
   }
 
+  readonly property var targetScreen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  readonly property int boxW: Math.min(600, (window.targetScreen ? window.targetScreen.width : 1920) - 80)
+  readonly property int boxH: Math.min(500, (window.targetScreen ? window.targetScreen.height : 1080) - 110)
+  screen: window.targetScreen
+  anchors.top: true
+  anchors.left: true
+  margins.top: Math.max(24, Math.round(((window.targetScreen ? window.targetScreen.height : 1080) - window.boxH) * 0.2))
+  margins.left: Math.max(20, Math.round(((window.targetScreen ? window.targetScreen.width : 1920) - window.boxW) / 2))
+  implicitWidth: window.boxW
+  implicitHeight: window.boxH
+  color: "transparent"
+  exclusionMode: ExclusionMode.Ignore
+  aboveWindows: true
+  focusable: window.visible
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.keyboardFocus: window.visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   visible: window.ui ? window.ui.quickOpen : false
-  title: "Auspex Quick"
-  implicitWidth: 560
-  implicitHeight: 420
-  minimumSize: Qt.size(420, 320)
-  color: Config.color("background", "#0e1114")
+
+  Shortcut {
+    sequence: "Escape"
+    onActivated: window.ui.quickOpen = false
+  }
 
   onVisibleChanged: {
     if (window.visible) {
@@ -116,7 +133,11 @@ FloatingWindow {
 
   Rectangle {
     anchors.fill: parent
-    color: Config.color("background", "#0e1114")
+    radius: 16
+    color: Config.color("background", "#1c1c1e")
+    border.width: 1
+    border.color: Config.color("border", "#3a3a3c")
+    clip: true
 
     Item {
       x: 16

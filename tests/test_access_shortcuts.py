@@ -98,6 +98,12 @@ class ShortcutsTest(unittest.TestCase):
                       '{ description = "Auspex: Toggle Island" })', lua)
         log = self.log.read_text(encoding="utf-8")
         self.assertIn("eval hl.bind(", log)
+        self.assertIn("hl.dsp.window.drag()", lua)
+        off = self.shortcuts("mouse-drag", "off")
+        self.assertFalse(off["mouseDrag"])
+        self.assertNotIn("hl.dsp.window.drag()", (self.config / "auspex" / "hyprland-binds.lua").read_text())
+        on = self.shortcuts("mouse-drag", "on")
+        self.assertTrue(on["mouseDrag"])
 
     def test_autostart_toggles_desktop_file_and_lua_line(self):
         data = self.shortcuts("autostart", "on")

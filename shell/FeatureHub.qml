@@ -21,6 +21,7 @@ Item {
   property var shortcuts: []
   property bool shortcutHyprland: false
   property bool shortcutAutostart: false
+  property bool shortcutMouseDrag: true
   property bool shortcutIncluded: false
   property string shortcutFile: ""
 
@@ -158,6 +159,7 @@ Item {
     hub.shortcuts = Array.isArray(data.actions) ? data.actions : []
     hub.shortcutHyprland = !!data.hyprland
     hub.shortcutAutostart = !!data.autostart
+    hub.shortcutMouseDrag = data.mouseDrag !== false
     hub.shortcutIncluded = !!data.included
     hub.shortcutFile = String(data.file || "")
   }
@@ -180,6 +182,13 @@ Item {
   function resetShortcuts() {
     if (shortcutsProc.running) return
     shortcutsProc.command = [Config.platformDir + "/shortcuts", "reset"]
+    shortcutsProc.running = true
+  }
+
+  function toggleMouseDrag() {
+    if (shortcutsProc.running) return
+    shortcutsProc.command = [Config.platformDir + "/shortcuts", "mouse-drag",
+                             hub.shortcutMouseDrag ? "off" : "on"]
     shortcutsProc.running = true
   }
 
@@ -338,8 +347,8 @@ Item {
           height: 32
           radius: 8
           color: groupRow.current
-            ? Config.color("selectedFill", "#26f04a32")
-            : (groupMouse.containsMouse ? Config.color("hoverFill", "#14e6dfd1") : "transparent")
+            ? Config.color("accent", "#4c8dff")
+            : (groupMouse.containsMouse ? Config.color("buttonHover", "#48484a") : "transparent")
           Behavior on color { ColorAnimation { duration: 120 } }
 
           Text {
@@ -350,7 +359,7 @@ Item {
             width: 18
             horizontalAlignment: Text.AlignHCenter
             text: groupRow.modelData.glyph || "◆"
-            color: Config.color("accent", "#f04a32")
+            color: groupRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 13
           }
@@ -364,8 +373,8 @@ Item {
             text: groupRow.modelData.title
             elide: Text.ElideRight
             color: groupRow.current
-              ? Config.color("accent", "#f04a32")
-              : Config.color("foreground", "#e6dfd1")
+              ? "#ffffff"
+              : Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 11
             font.bold: groupRow.current
@@ -470,8 +479,8 @@ Item {
                 anchors.centerIn: parent
                 text: tabItem.modelData.title
                 color: tabItem.active
-                  ? Config.color("ink", "#0e1114")
-                  : Config.color("foreground", "#e6dfd1")
+                  ? "#ffffff"
+                  : Config.color("foreground", "#f5f5f7")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 11
                 font.bold: tabItem.active
@@ -1151,6 +1160,12 @@ Item {
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 8
             font.bold: true
+          }
+
+          HubButton {
+            label: "drag: " + (hub.shortcutMouseDrag ? "SUPER+drag on" : "off")
+            selected: hub.shortcutMouseDrag
+            onClicked: hub.toggleMouseDrag()
           }
 
           HubButton {

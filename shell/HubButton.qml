@@ -10,23 +10,22 @@ Rectangle {
 
   readonly property bool hovered: mouse.containsMouse && btn.enabled
 
-  implicitWidth: labelText.implicitWidth + 24
+  implicitWidth: labelText.implicitWidth + 20
   implicitHeight: 28
-  radius: 8
+  radius: 9
   opacity: btn.enabled ? 1 : 0.45
   activeFocusOnTab: btn.enabled
   Accessible.role: Accessible.Button
   Accessible.name: btn.label
   Accessible.description: btn.selected ? "selected" : ""
   color: btn.selected
-    ? Config.color("selectedFill", "#26f04a32")
-    : (btn.hovered ? Config.color("islandSurfaceHover", "#1fe6dfd1") : Config.color("surface", "#171d21"))
+    ? Config.color("accent", "#4c8dff")
+    : (btn.hovered ? Config.color("buttonHover", "#48484a")
+      : (btn.activeFocus ? Config.color("buttonHover", "#48484a") : Config.color("button", "#3a3a3c")))
   border.width: 1
   border.color: btn.activeFocus
-    ? Config.color("accent", "#f04a32")
-    : (btn.selected
-      ? Config.color("islandHairlineStrong", "#4df04a32")
-      : Config.color("border", "#2a3035"))
+    ? Config.color("accent", "#4c8dff")
+    : (btn.selected ? Config.color("accent", "#4c8dff") : Config.color("border", "#3a3a3c"))
   Keys.onPressed: function(event) {
     if (!btn.enabled) return
     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
@@ -40,9 +39,10 @@ Rectangle {
     id: labelText
     anchors.centerIn: parent
     text: btn.label
-    color: btn.selected ? Config.color("accent", "#f04a32") : Config.color("foreground", "#e6dfd1")
-    font.family: Config.value(Config.font, "family", "monospace")
+    color: btn.selected ? "#ffffff" : Config.color("foreground", "#f5f5f7")
+    font.family: Config.value(Config.font, "family", "Noto Sans")
     font.pixelSize: 10
+    font.weight: Font.DemiBold
   }
 
   MouseArea {

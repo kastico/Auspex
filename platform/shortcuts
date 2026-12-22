@@ -36,6 +36,12 @@ ACTIONS = [
     {"id": "output", "title": "Switch audio output", "command": "auspex ipc call auspex output", "default": "SUPER + SHIFT + O"},
 ]
 DEFAULT_BINDINGS = {action["id"]: action["default"] for action in ACTIONS}
+MOUSE_BINDINGS = [
+    {"id": "move", "title": "Move window (modifier-drag)", "keys": "SUPER + mouse:272",
+     "dispatch": "hl.dsp.window.drag()"},
+    {"id": "resize", "title": "Resize window (modifier-drag)", "keys": "SUPER + mouse:273",
+     "dispatch": "hl.dsp.window.resize()"},
+]
 
 
 def read_state():
@@ -52,7 +58,8 @@ def read_state():
     for key, value in bindings.items():
         if key in merged and isinstance(value, str):
             merged[key] = value.strip()
-    return {"bindings": merged, "autostart": bool(data.get("autostart"))}
+    return {"bindings": merged, "autostart": bool(data.get("autostart")),
+            "mouseDrag": data.get("mouseDrag") is not False}
 
 
 def write_state(state):
@@ -109,6 +116,11 @@ def write_lua(state):
     ]
     if state["autostart"]:
         lines.append(AUTOSTART_LINE)
+    if state.get("mouseDrag", True):
+        for mouse in MOUSE_BINDINGS:
+            lines.append('hl.bind(%s, %s, { mouse = true, description = %s })'
+                         % (lua_string(mouse["keys"]), mouse["dispatch"],
+                            lua_string("Auspex: " + mouse["title"])))
     for action in ACTIONS:
         binding = state["bindings"].get(action["id"], "")
         if binding == "":
@@ -159,6 +171,12 @@ def apply_runtime(previous=None):
             if action_id not in state["bindings"] or state["bindings"].get(action_id) != old:
                 if old:
                     hyprctl("eval", 'hl.unbind(%s)' % lua_string(old))
+    if state.get("mouseDrag", True):
+        for mouse in MOUSE_BINDINGS:
+            code = 'hl.bind(%s, %s, { mouse = true, description = %s })' % (
+                lua_string(mouse["keys"]), mouse["dispatch"],
+                lua_string("Auspex: " + mouse["title"]))
+            hyprctl("eval", code)
     for action in ACTIONS:
         binding = state["bindings"].get(action["id"], "")
         if binding == "":
@@ -176,6 +194,8 @@ def summary():
         "file": LUA_FILE,
         "included": included_in_config(),
         "autostart": state["autostart"],
+        "mouseDrag": state.get("mouseDrag", True),
+        "mouseBindings": MOUSE_BINDINGS,
         "desktopFile": AUTOSTART_DESKTOP,
         "actions": [
             {"id": action["id"], "title": action["title"], "command": action["command"],
@@ -227,6 +247,22 @@ def main():
         state = read_state()
         write_lua(state)
         apply_runtime()
+        emit()
+        return
+
+    if command == "mouse-drag" and len(args) >= 2:
+        state = read_state()
+        if args[1] not in ("on", "off"):
+            raise SystemExit("shortcuts: mouse-drag on|off")
+        state["mouseDrag"] = args[1] == "on"
+        write_state(state)
+        write_lua(state)
+        if hyprland():
+            if state["mouseDrag"]:
+                apply_runtime()
+            else:
+                for mouse in MOUSE_BINDINGS:
+                    hyprctl("eval", 'hl.unbind(%s)' % lua_string(mouse["keys"]))
         emit()
         return
 

@@ -1,11 +1,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import "pages.js" as Pages
 
 // The Command Bar: one field that finds installed Island pages, shell commands
 // and desktop applications. Enter runs the selected result, Esc closes.
-FloatingWindow {
+PanelWindow {
   id: window
 
   property var ui
@@ -43,12 +44,23 @@ FloatingWindow {
     { keys: "shrug maybe", char: "🤷" }
   ]
 
+  readonly property var targetScreen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  readonly property int boxW: Math.min(620, (window.targetScreen ? window.targetScreen.width : 1920) - 80)
+  readonly property int boxH: Math.min(440, (window.targetScreen ? window.targetScreen.height : 1080) - 110)
+  screen: window.targetScreen
+  anchors.top: true
+  anchors.left: true
+  margins.top: Math.max(24, Math.round(((window.targetScreen ? window.targetScreen.height : 1080) - window.boxH) * 0.22))
+  margins.left: Math.max(20, Math.round(((window.targetScreen ? window.targetScreen.width : 1920) - window.boxW) / 2))
+  implicitWidth: window.boxW
+  implicitHeight: window.boxH
+  color: "transparent"
+  exclusionMode: ExclusionMode.Ignore
+  aboveWindows: true
+  focusable: window.visible
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.keyboardFocus: window.visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   visible: window.ui ? window.ui.commandOpen : false
-  title: "Auspex Command"
-  implicitWidth: 560
-  implicitHeight: 400
-  minimumSize: Qt.size(420, 300)
-  color: Config.color("background", "#0e1114")
 
   onVisibleChanged: {
     if (window.visible) {
@@ -486,7 +498,11 @@ FloatingWindow {
 
   Rectangle {
     anchors.fill: parent
-    color: Config.color("background", "#0e1114")
+    radius: 16
+    color: Config.color("background", "#1c1c1e")
+    border.width: 1
+    border.color: Config.color("border", "#3a3a3c")
+    clip: true
 
     Rectangle {
       id: searchBox

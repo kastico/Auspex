@@ -9,8 +9,8 @@ Item {
 
   property var sections: []
   property string query: ""
-  property int columns: 5
-  property int tileHeight: 62
+  property int columns: 4
+  property int tileHeight: 64
   property int gap: 8
   property int selected: 0
   property var tileYs: ({})
@@ -133,7 +133,7 @@ Item {
             visible: modelData.label !== ""
             height: 14
             text: modelData.label
-            color: Config.color("muted", "#9a9a9a")
+            color: Config.color("muted", "#98989d")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 9
             font.bold: true
@@ -157,16 +157,14 @@ Item {
                 readonly property bool current: gallery.selected === tile.modelData.index
                 width: (parent.width - (gallery.columns - 1) * gallery.gap) / gallery.columns
                 height: gallery.tileHeight
-                radius: 16
+                radius: 14
                 color: tile.hovered || tile.current
-                  ? Config.color("islandSurfaceHover", "#1affffff")
-                  : Config.color("islandSurface", "#12ffffff")
+                  ? Config.color("buttonHover", "#48484a")
+                  : Config.color("surface", "#2c2c2e")
                 border.width: 1
                 border.color: tile.current
-                  ? Config.color("accent", "#f04a32")
-                  : (tile.hovered
-                    ? Config.color("islandHairlineStrong", "#40ffffff")
-                    : Config.color("islandHairline", "#1fffffff"))
+                  ? Config.color("accent", "#4c8dff")
+                  : Config.color("border", "#3a3a3c")
 
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on border.color { ColorAnimation { duration: 120 } }
@@ -183,8 +181,8 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: tile.entry.glyph || "◆"
                     color: tile.hovered || tile.current
-                      ? Config.color("accent", "#f04a32")
-                      : Config.color("foreground", "#ffffff")
+                      ? Config.color("accent", "#4c8dff")
+                      : Config.color("foreground", "#f5f5f7")
                     font.family: Config.value(Config.font, "family", "monospace")
                     font.pixelSize: 19
                   }
@@ -194,7 +192,7 @@ Item {
                     text: tile.entry.title || tile.entry.id
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    color: Config.color("muted", "#9a9a9a")
+                    color: Config.color("muted", "#98989d")
                     font.family: Config.value(Config.font, "family", "monospace")
                     font.pixelSize: 9
                   }
