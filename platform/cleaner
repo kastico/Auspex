@@ -81,11 +81,23 @@ def cache_root():
     return os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
 
 
+def has_files(path):
+    try:
+        for _root, _dirs, files in os.walk(path):
+            if files:
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def entry_mb(path):
     try:
         result = subprocess.run(["du", "-sm", "--", path], capture_output=True, text=True, timeout=4)
         if result.returncode == 0 and result.stdout.strip():
-            return int(result.stdout.split()[0])
+            mb = int(result.stdout.split()[0])
+            # Empty directories still occupy a block on ext4/overlayfs; ignore them.
+            return mb if mb > 0 and has_files(path) else 0
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return 0
