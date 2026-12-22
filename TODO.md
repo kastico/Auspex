@@ -42,19 +42,20 @@ Feature catalog is complete (73 Features, 8 groups: all 72 kept parity features
 - [x] Color picker: non-Hyprland fallback (slurp + grim), HEX/RGB/HSL formats
 - [x] Screen OCR: open-link confirmation for QR, result notifications
 - [x] Camera preview: device selection
-- [ ] Wallpaper: configurable folder, per-monitor selection, refresh on
-      external change, swaybg/swaybg fallback
-- [ ] Cleaner: schedule, logs/leftovers per app, confirmation, chosen folders
-- [ ] Uninstaller: Flatpak/AppImage entries, clean package leftovers,
-      unowned system entries
-- [ ] Packages: AUR results (paru), apt/dnf support, package details
-- [ ] Updates: apt/dnf/flatpak support, per-package actions
+- [x] Wallpaper: configurable folder, per-monitor selection, refresh button,
+      swaymsg/swww/swaybg fallback
+- [ ] Cleaner: schedule, logs, confirmation done; user-picked folders remain
+- [x] Uninstaller: Flatpak/AppImage entries (package leftovers + unowned
+      entries were already shown)
+- [x] Packages: AUR results (paru), apt/dnf support
+- [ ] Updates: apt/dnf/flatpak support done; per-package actions remain
 - [ ] Quick toggles: dark mode/appearance, desktop icons, eject disks, DND
-- [ ] Command Bar: files/windows search, snippets search, unit/currency
-      conversion, emoji, saved scripts; fuzzy ranking
-- [ ] Quick launcher: user favourites (pin/reorder)
-- [ ] Radial menu: customisable items/profiles/submenus, screen-edge clamping
-- [ ] Scratchpad: tabs, Markdown preview, export
+- [x] Command Bar: files/windows search, snippets search, unit/currency
+      conversion, emoji, saved scripts, fuzzy ranking
+- [x] Quick launcher: user favourites (pin/reorder)
+- [ ] Radial menu: customisable items + screen-edge clamping done; profiles
+      and submenus remain
+- [x] Scratchpad: tabs, Markdown preview, export
 - [ ] Quit apps: ignore tray apps, app grouping, force quit
 - [ ] Media tools file picker: xdg-desktop-portal chooser
 
@@ -66,16 +67,17 @@ Feature catalog is complete (73 Features, 8 groups: all 72 kept parity features
       prompt/action/model/token counters
 - [ ] Agents: subscription rate-limit meters
 - [ ] Calendar: RRULE recurrence, TZID handling, multiple calendar sources
-- [ ] Up next: fallback for players without TrackList, current track marker
-- [ ] Live equalizer: multi-band FFT instead of one loudness scalar
-- [ ] Watch: per-window region, text-wait with tesseract once installed,
-      poll interval/notification options, alert history
+- [x] Up next: fallback for players without TrackList, current track marker
+- [x] Live equalizer: 5-band FFT
+- [x] Watch: per-window region, poll interval/notification options, alert
+      history, text-wait (OCR path ready, blocked on tesseract)
 - [ ] Gestures: touchpad swipes (3-finger tracks, swipe to change track)
 - [ ] Companion: richer moods/reactions, settings
 - [ ] Lyrics: karaoke offset, plain fallback, offline state, cache controls
-- [ ] Timer: multiple timers/alarms, finish OS notification, focus settings
-- [ ] Downloads: progress, folder config, open-file action, notifications
-- [ ] Accessories: BlueZ battery devices, OS notification at 20%
+- [x] Timer: multiple extra timers, OS notification on finish, focus settings
+- [x] Downloads: partial-file progress, folder config, open actions,
+      finish notifications
+- [x] Accessories: BlueZ battery devices, OS notification at 20%
 
 ### Sound
 

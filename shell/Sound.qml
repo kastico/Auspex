@@ -15,6 +15,8 @@ QtObject {
   property var pinned: []
   property var priority: []
   property bool micMuted: false
+  property bool micIndicator: true
+  property int dropVolume: 30
   property bool loaded: false
   property var queue: []
   property var lastSinkNames: []
@@ -53,6 +55,10 @@ QtObject {
     root.run(["stream", String(stream.index), "sink", "next"])
   }
 
+  function setStreamSink(index, sinkIndex) {
+    root.run(["stream", String(index), "sink", String(sinkIndex)])
+  }
+
   function setSinkVolume(index, percent) {
     root.run(["sink", String(index), "volume", String(Math.max(0, Math.min(150, Math.round(percent))))])
   }
@@ -89,6 +95,26 @@ QtObject {
     root.run(["mic-mute", root.micMuted ? "off" : "on"])
   }
 
+  function setDefaultSource(index) {
+    root.run(["default-source", String(index)])
+  }
+
+  function setDropVolume(percent) {
+    root.run(["drop-volume", String(percent)])
+  }
+
+  function toggleMicIndicator() {
+    root.run(["mic-indicator", root.micIndicator ? "off" : "on"])
+  }
+
+  function movePin(app, direction) {
+    root.run(["pin-move", String(app), String(direction)])
+  }
+
+  function movePrefer(name, direction) {
+    root.run(["prefer-move", String(name), String(direction)])
+  }
+
   function isPreferred(name) {
     return root.priority.indexOf(String(name)) >= 0
   }
@@ -105,6 +131,8 @@ QtObject {
     root.pinned = Array.isArray(data.pinned) ? data.pinned : []
     root.priority = Array.isArray(data.priority) ? data.priority : []
     root.micMuted = !!data.micMuted
+    root.micIndicator = data.micIndicator !== false
+    root.dropVolume = Number(data.dropVolume !== undefined ? data.dropVolume : 30)
     root.loaded = true
 
     // Sound output switcher: the previous default output vanished (unplugged).
@@ -113,7 +141,9 @@ QtObject {
       var names = root.sinks.map(function(sink) { return String(sink.name) })
       if (root.lastSinkNames.indexOf(root.lastDefaultSink) >= 0 && names.indexOf(root.lastDefaultSink) < 0) {
         var current = root.sinks.filter(function(sink) { return sink.default })[0]
-        if (current && Number(current.volume) > 30) root.setSinkVolume(current.index, 30)
+        if (current && root.dropVolume > 0 && Number(current.volume) > root.dropVolume) {
+          root.setSinkVolume(current.index, root.dropVolume)
+        }
       }
     }
     root.lastSinkNames = root.sinks.map(function(sink) { return String(sink.name) })

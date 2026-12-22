@@ -4,13 +4,14 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 
-// One 0..1 loudness value from the default sink monitor while a track plays,
-// for the live equalizer. Started only while the Feature is installed and a
-// player is playing.
+// Multi-band loudness (5 bands, 0..1) from the default sink monitor while a
+// track plays, for the live equalizer. Started only while the Feature is
+// installed and a player is playing.
 QtObject {
   id: root
 
   property real level: -1
+  property var levels: []
 
   readonly property bool wanted: {
     var tick = Features.revision
@@ -28,6 +29,7 @@ QtObject {
     } else {
       if (levelProc.running) levelProc.running = false
       root.level = -1
+      root.levels = []
     }
   }
 
@@ -45,10 +47,29 @@ QtObject {
     command: [Config.platformDir + "/audio-level"]
     stdout: SplitParser {
       onRead: function(data) {
-        var value = parseFloat(data)
-        if (!isNaN(value)) root.level = Math.max(0, Math.min(1, value))
+        var parts = String(data || "").trim().split(/\s+/)
+        if (parts.length > 0 && parts[0] !== "") {
+          var values = []
+          var sum = 0
+          for (var i = 0; i < parts.length; i++) {
+            var value = parseFloat(parts[i])
+            if (isNaN(value)) continue
+            value = Math.max(0, Math.min(1, value))
+            values.push(value)
+            sum += value
+          }
+          if (values.length === 1) {
+            root.level = values[0]
+          } else if (values.length > 1) {
+            root.levels = values
+            root.level = sum / values.length
+          }
+        }
       }
     }
-    onRunningChanged: if (!running) root.level = -1
+    onRunningChanged: if (!running) {
+      root.level = -1
+      root.levels = []
+    }
   }
 }

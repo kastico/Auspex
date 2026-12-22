@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # Still wallpapers from the wallpapers folder.
-#   wallpaper list       -> {"dir", "current", "images": [{"name", "path"}]}
-#   wallpaper set <path> -> sets it on every monitor (hyprpaper, then swww),
-#                           prints the same JSON as list plus ok/error
-# Folder: AUSPEX_WALLPAPER_DIR, then ~/Pictures/wallpapers,
+#   wallpaper list                  -> {"dir", "current", "images", "monitors"}
+#   wallpaper set <path> [monitor]  -> sets on all monitors or one monitor
+#                                      (hyprpaper, swaymsg, swww or swaybg)
+#   wallpaper open-dir              -> open the folder
+#   wallpaper config get | config set dir <path|"">
+# Folder: config dir, then AUSPEX_WALLPAPER_DIR, ~/Pictures/wallpapers,
 # ~/Pictures/Wallpapers, ~/Pictures.
 
 import json
@@ -14,11 +16,43 @@ import sys
 
 HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
-STATE = os.path.join(CONFIG_DIR, "auspex", "wallpaper.json")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "wallpaper.json")
 EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
 
+def read_state():
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            per = data.get("perMonitor") if isinstance(data.get("perMonitor"), dict) else {}
+            return {
+                "dir": str(data.get("dir") or ""),
+                "current": str(data.get("current") or ""),
+                "perMonitor": {str(k): str(v) for k, v in per.items()},
+            }
+    except (OSError, ValueError):
+        pass
+    return {"dir": "", "current": "", "perMonitor": {}}
+
+
+def write_state(state):
+    try:
+        os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+        tmp = CONFIG + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"dir": state.get("dir", ""), "current": state.get("current", ""),
+                       "perMonitor": state.get("perMonitor", {})}, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, CONFIG)
+    except OSError:
+        pass
+
+
 def wallpaper_dir():
+    state = read_state()
+    if state["dir"]:
+        return os.path.abspath(os.path.expanduser(state["dir"]))
     override = os.environ.get("AUSPEX_WALLPAPER_DIR")
     if override:
         return os.path.expanduser(override)
@@ -44,46 +78,32 @@ def list_images(folder):
     return out[:24]
 
 
-def current_hyprpaper():
+def active_hyprpaper():
+    out = {}
     try:
         result = subprocess.run(["hyprctl", "hyprpaper", "listactive"],
                                 capture_output=True, text=True, timeout=2)
         if result.returncode != 0:
-            return ""
+            return out
         for line in result.stdout.splitlines():
             if ":" in line:
-                return line.split(":", 1)[1].strip()
+                monitor, path = line.split(":", 1)
+                if monitor.strip() and path.strip():
+                    out[monitor.strip()] = path.strip()
     except (OSError, subprocess.SubprocessError):
         pass
-    return ""
+    return out
 
 
 def current_state():
-    active = current_hyprpaper()
+    state = read_state()
+    active = active_hyprpaper()
     if active:
-        return active
-    try:
-        with open(STATE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, dict):
-                return str(data.get("current") or "")
-    except (OSError, ValueError):
-        pass
-    return ""
+        return next(iter(active.values()))
+    return state["current"]
 
 
-def save_current(path):
-    try:
-        directory = os.path.dirname(STATE)
-        os.makedirs(directory, exist_ok=True)
-        with open(STATE, "w", encoding="utf-8") as f:
-            json.dump({"current": path}, f, indent=2)
-            f.write("\n")
-    except OSError:
-        pass
-
-
-def monitors():
+def monitor_names():
     try:
         result = subprocess.run(["hyprctl", "monitors", "-j"],
                                 capture_output=True, text=True, timeout=2)
@@ -93,40 +113,101 @@ def monitors():
             return names
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
-    return [""]
+    return []
 
 
-def set_wallpaper(path):
+def monitor_current(state, active, name):
+    if name in active:
+        return active[name]
+    if name in state["perMonitor"]:
+        return state["perMonitor"][name]
+    return state["current"]
+
+
+def set_wallpaper(path, monitor=""):
     path = os.path.abspath(os.path.expanduser(path))
     if not os.path.isfile(path):
         return False, "not found"
+    state = read_state()
+    names = monitor_names()
+    if monitor and names and monitor not in names:
+        return False, "unknown monitor"
+    targets = [monitor] if monitor else (names if names else [""])
+
     if shutil.which("hyprctl"):
         ok = False
-        for monitor in monitors():
+        for name in targets:
             try:
-                result = subprocess.run(["hyprctl", "hyprpaper", "wallpaper", monitor + "," + path],
+                result = subprocess.run(["hyprctl", "hyprpaper", "wallpaper", name + "," + path],
                                         capture_output=True, text=True, timeout=3)
                 if result.returncode == 0:
                     ok = True
             except (OSError, subprocess.SubprocessError):
                 pass
         if ok:
-            save_current(path)
+            for name in targets:
+                if name:
+                    state["perMonitor"][name] = path
+            state["current"] = path
+            write_state(state)
             return True, ""
-    if shutil.which("swww"):
+
+    if shutil.which("swaymsg"):
         try:
-            result = subprocess.run(["swww", "img", path], capture_output=True, timeout=6)
+            target = monitor if monitor else "*"
+            result = subprocess.run(["swaymsg", "output", target, "bg", path, "fill"],
+                                    capture_output=True, timeout=4)
             if result.returncode == 0:
-                save_current(path)
+                if monitor:
+                    state["perMonitor"][monitor] = path
+                state["current"] = path
+                write_state(state)
                 return True, ""
         except (OSError, subprocess.SubprocessError):
             pass
-    return False, "hyprpaper or swww not available"
+
+    if shutil.which("swww"):
+        try:
+            command = ["swww", "img", path]
+            if monitor:
+                command += ["--outputs", monitor]
+            result = subprocess.run(command, capture_output=True, timeout=6)
+            if result.returncode == 0:
+                if monitor:
+                    state["perMonitor"][monitor] = path
+                state["current"] = path
+                write_state(state)
+                return True, ""
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    if shutil.which("swaybg"):
+        try:
+            command = ["swaybg", "-i", path]
+            if monitor:
+                command += ["-o", monitor]
+            subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            if monitor:
+                state["perMonitor"][monitor] = path
+            state["current"] = path
+            write_state(state)
+            return True, ""
+        except OSError:
+            pass
+    return False, "no wallpaper tool available (hyprpaper, swaymsg, swww, swaybg)"
 
 
 def emit(**extra):
     folder = wallpaper_dir()
-    out = {"dir": folder, "current": current_state(), "images": list_images(folder)}
+    state = read_state()
+    active = active_hyprpaper()
+    names = monitor_names()
+    monitors = [{"name": name, "current": monitor_current(state, active, name)} for name in names]
+    if not monitors:
+        monitors = [{"name": "default", "current": state["current"]}]
+    out = {"dir": folder, "current": current_state(), "images": list_images(folder),
+           "monitors": monitors}
     out.update(extra)
     print(json.dumps(out, separators=(",", ":")))
 
@@ -138,10 +219,35 @@ def main():
         emit()
         return
     if command == "set" and len(args) >= 2:
-        ok, error = set_wallpaper(args[1])
+        monitor = args[2] if len(args) >= 3 else ""
+        ok, error = set_wallpaper(args[1], monitor)
         emit(ok=ok, error=error)
         return
-    raise SystemExit("usage: wallpaper [list | set <path>]")
+    if command == "open-dir":
+        folder = wallpaper_dir()
+        if shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", folder], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            print(json.dumps({"ok": True, "dir": folder}))
+        else:
+            print(json.dumps({"ok": False, "dir": folder, "error": "xdg-open missing"}))
+        return
+    if command == "config":
+        if len(args) >= 2 and args[1] == "get":
+            state = read_state()
+            state["dir"] = wallpaper_dir()
+            print(json.dumps(state))
+            return
+        if len(args) >= 4 and args[1] == "set" and args[2] == "dir":
+            value = " ".join(args[3:]).strip()
+            state = read_state()
+            state["dir"] = "" if value in ("", "auto", "default") else os.path.abspath(os.path.expanduser(value))
+            write_state(state)
+            print(json.dumps(state))
+            return
+        raise SystemExit("wallpaper config get | wallpaper config set dir <path>")
+    raise SystemExit("usage: wallpaper [list | set <path> [monitor] | open-dir | config get|set]")
 
 
 if __name__ == "__main__":

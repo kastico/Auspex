@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+# Currency rates for the Command Bar (ECB via frankfurter.app), cached 1 hour.
+#   fx <from> <to> -> {"ok", "from", "to", "rate", "error"}
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from urllib.parse import quote
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"),
+                     "auspex", "fx.json")
+CURRENCIES = {"usd", "eur", "gbp", "jpy", "cny", "cad", "aud", "chf", "sek", "nok",
+              "dkk", "pln", "czk", "huf", "brl", "mxn", "inr", "krw", "nzd", "sgd",
+              "hkd", "try", "zar", "ron", "bgn", "isk", "idr", "ils", "myr", "php",
+              "thb", "aed", "sar", "rub", "uah"}
+
+
+def read_cache():
+    try:
+        with open(CACHE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("rates"), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def fetch(base):
+    if not shutil.which("curl"):
+        return None
+    url = "https://api.frankfurter.app/latest?from=" + quote(base)
+    try:
+        result = subprocess.run(["curl", "-fsS", "--max-time", "5", url],
+                                capture_output=True, text=True, timeout=8)
+        if result.returncode != 0:
+            return None
+        data = json.loads(result.stdout)
+        if isinstance(data, dict) and isinstance(data.get("rates"), dict):
+            return data["rates"]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return None
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) < 2:
+        raise SystemExit("fx <from> <to>")
+    source, target = args[0].lower(), args[1].lower()
+    if source not in CURRENCIES or target not in CURRENCIES:
+        print(json.dumps({"ok": False, "from": source, "to": target, "rate": 0,
+                          "error": "unsupported currency"}))
+        return
+    if source == target:
+        print(json.dumps({"ok": True, "from": source, "to": target, "rate": 1.0, "error": ""}))
+        return
+    cache = read_cache()
+    rates = cache.get("rates") if cache.get("base") == source and time.time() - float(cache.get("at") or 0) < 3600 else None
+    if rates is None:
+        rates = fetch(source)
+        if rates is not None:
+            try:
+                os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+                with open(CACHE, "w", encoding="utf-8") as f:
+                    json.dump({"base": source, "at": time.time(), "rates": rates}, f)
+            except OSError:
+                pass
+    rate = rates.get(target.upper()) if isinstance(rates, dict) else None
+    if rate is None:
+        print(json.dumps({"ok": False, "from": source, "to": target, "rate": 0,
+                          "error": "rate unavailable"}))
+        return
+    print(json.dumps({"ok": True, "from": source, "to": target,
+                      "rate": round(float(rate), 6), "error": ""}))
+
+
+if __name__ == "__main__":
+    main()

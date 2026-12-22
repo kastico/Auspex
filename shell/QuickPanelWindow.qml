@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "pages.js" as Pages
 
 // Quick launcher: a floating palette of the installed Island pages and tools.
@@ -7,8 +8,10 @@ FloatingWindow {
   id: window
 
   property var ui
+  property var favourites: []
+  property bool editMode: false
 
-  readonly property var entries: {
+  readonly property var available: {
     var tick = Features.revision
     var out = []
     for (var i = 0; i < Pages.list.length; i++) {
@@ -25,6 +28,24 @@ FloatingWindow {
     return out
   }
 
+  readonly property var entries: {
+    var list = window.available
+    if (window.favourites.length === 0) return list
+    var ordered = []
+    for (var i = 0; i < window.favourites.length; i++) {
+      for (var j = 0; j < list.length; j++) {
+        if (list[j].id === window.favourites[i]) {
+          ordered.push(list[j])
+          break
+        }
+      }
+    }
+    for (var k = 0; k < list.length; k++) {
+      if (window.favourites.indexOf(list[k].id) < 0) ordered.push(list[k])
+    }
+    return ordered
+  }
+
   visible: window.ui ? window.ui.quickOpen : false
   title: "Auspex Quick"
   implicitWidth: 560
@@ -32,7 +53,61 @@ FloatingWindow {
   minimumSize: Qt.size(420, 320)
   color: Config.color("background", "#0e1114")
 
-  onVisibleChanged: if (!window.visible && window.ui) window.ui.quickOpen = false
+  onVisibleChanged: {
+    if (window.visible) {
+      window.editMode = false
+      window.refreshFavourites()
+    } else if (window.ui) {
+      window.ui.quickOpen = false
+    }
+  }
+
+  function refreshFavourites() {
+    if (!quickProc.running) quickProc.running = true
+  }
+
+  function quickAction(args) {
+    if (actionProc.running) return
+    actionProc.command = [Config.platformDir + "/quick"].concat(args)
+    actionProc.running = true
+  }
+
+  function toggleFavourite(id) {
+    var next = window.favourites.slice()
+    var idx = next.indexOf(id)
+    if (idx >= 0) next.splice(idx, 1)
+    else next.push(id)
+    window.favourites = next
+    window.quickAction(["toggle", String(id)])
+  }
+
+  function moveFavourite(id, direction) {
+    window.quickAction(["move", String(id), String(direction)])
+  }
+
+  property Process quickProc: Process {
+    command: [Config.platformDir + "/quick", "list"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          window.favourites = Array.isArray(data.favourites) ? data.favourites : []
+        } catch (e) {}
+      }
+    }
+  }
+
+  property Process actionProc: Process {
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          if (Array.isArray(data.favourites)) window.favourites = data.favourites
+        } catch (e) {}
+      }
+    }
+  }
 
   function run(id) {
     window.ui.quickOpen = false
@@ -43,19 +118,37 @@ FloatingWindow {
     anchors.fill: parent
     color: Config.color("background", "#0e1114")
 
-    Text {
+    Item {
       x: 16
-      y: 12
-      text: "quick · " + window.entries.length + " tools"
-      color: Config.color("muted", "#8b918f")
-      font.family: Config.value(Config.font, "family", "monospace")
-      font.pixelSize: 9
-      font.bold: true
+      y: 8
+      width: parent.width - 32
+      height: 24
+
+      Text {
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        text: window.editMode
+          ? "quick · click to favourite, ★ mark, ↑↓ reorder"
+          : "quick · " + window.entries.length + " tools · right-click to favourite"
+        color: Config.color("muted", "#8b918f")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 9
+        font.bold: true
+      }
+
+      HubButton {
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        implicitHeight: 22
+        label: window.editMode ? "done" : "edit favourites"
+        selected: window.editMode
+        onClicked: window.editMode = !window.editMode
+      }
     }
 
     Flickable {
       x: 12
-      y: 38
+      y: 40
       width: parent.width - 24
       height: parent.height - 50
       clip: true
@@ -114,12 +207,60 @@ FloatingWindow {
               font.bold: true
             }
 
+            Text {
+              anchors.top: parent.top
+              anchors.topMargin: 7
+              anchors.right: parent.right
+              anchors.rightMargin: 9
+              text: window.favourites.indexOf(tile.modelData.id) >= 0 ? "★" : ""
+              color: Config.color("accent", "#f04a32")
+              font.family: Config.value(Config.font, "family", "monospace")
+              font.pixelSize: 10
+            }
+
+            Row {
+              visible: window.editMode && window.favourites.indexOf(tile.modelData.id) >= 0
+              anchors.left: parent.left
+              anchors.leftMargin: 6
+              anchors.top: parent.top
+              anchors.topMargin: 5
+              spacing: 6
+
+              Text {
+                text: "↑"
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 11
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: window.moveFavourite(tile.modelData.id, "up")
+                }
+              }
+
+              Text {
+                text: "↓"
+                color: Config.color("accent", "#f04a32")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 11
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: window.moveFavourite(tile.modelData.id, "down")
+                }
+              }
+            }
+
             MouseArea {
               id: tileMouse
               anchors.fill: parent
               hoverEnabled: true
+              acceptedButtons: Qt.LeftButton | Qt.RightButton
               cursorShape: Qt.PointingHandCursor
-              onClicked: window.run(tile.modelData.id)
+              onClicked: function(mouse) {
+                if (mouse.button === Qt.RightButton || window.editMode) window.toggleFavourite(tile.modelData.id)
+                else window.run(tile.modelData.id)
+              }
             }
           }
         }

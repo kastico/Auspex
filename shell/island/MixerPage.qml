@@ -6,6 +6,8 @@ import ".."
 Item {
   id: page
 
+  property int pickerIndex: -1
+
   readonly property bool showOutputs: Features.isInstalled("soundOutputSwitcher")
   readonly property bool showApps: Features.isInstalled("mixer")
   readonly property bool showInputs: Features.isInstalled("micMute")
@@ -72,6 +74,15 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
+
+            HubButton {
+              label: "drop " + Sound.dropVolume + "%"
+              onClicked: {
+                var values = [0, 10, 20, 30, 50]
+                var idx = values.indexOf(Number(Sound.dropVolume))
+                Sound.setDropVolume(values[(idx + 1) % values.length])
+              }
+            }
 
             HubButton {
               label: "cycle"
@@ -149,6 +160,18 @@ Item {
                 spacing: 6
 
                 HubButton {
+                  visible: page.showPriority && Sound.isPreferred(sinkRow.modelData.name)
+                  label: "↑"
+                  onClicked: Sound.movePrefer(sinkRow.modelData.name, "up")
+                }
+
+                HubButton {
+                  visible: page.showPriority && Sound.isPreferred(sinkRow.modelData.name)
+                  label: "↓"
+                  onClicked: Sound.movePrefer(sinkRow.modelData.name, "down")
+                }
+
+                HubButton {
                   visible: page.showPriority
                   label: Sound.isPreferred(sinkRow.modelData.name) ? "preferred" : "prefer"
                   selected: Sound.isPreferred(sinkRow.modelData.name)
@@ -197,7 +220,7 @@ Item {
             id: appRow
             required property var modelData
             width: cards.width
-            height: 80
+            height: 80 + (page.pickerIndex === appRow.modelData.index ? 30 : 0)
             radius: 10
             color: Config.color("islandSurface", "#12e6dfd1")
             border.width: 1
@@ -309,7 +332,8 @@ Item {
 
                   HubButton {
                     label: "out"
-                    onClicked: Sound.cycleStreamSink(appRow.modelData)
+                    selected: page.pickerIndex === appRow.modelData.index
+                    onClicked: page.pickerIndex = page.pickerIndex === appRow.modelData.index ? -1 : appRow.modelData.index
                   }
 
                   HubButton {
@@ -319,9 +343,41 @@ Item {
                   }
 
                   HubButton {
+                    visible: Sound.isPinned(appRow.modelData.app)
+                    label: "↑"
+                    onClicked: Sound.movePin(appRow.modelData.app, "up")
+                  }
+
+                  HubButton {
+                    visible: Sound.isPinned(appRow.modelData.app)
+                    label: "↓"
+                    onClicked: Sound.movePin(appRow.modelData.app, "down")
+                  }
+
+                  HubButton {
                     label: Sound.isPinned(appRow.modelData.app) ? "pinned" : "pin"
                     selected: Sound.isPinned(appRow.modelData.app)
                     onClicked: Sound.togglePin(appRow.modelData.app)
+                  }
+                }
+              }
+
+              Row {
+                visible: page.pickerIndex === appRow.modelData.index
+                spacing: 5
+
+                Repeater {
+                  model: page.pickerIndex === appRow.modelData.index ? page.outputs : []
+
+                  HubButton {
+                    required property var modelData
+                    implicitHeight: 22
+                    label: modelData.description || modelData.name || "output"
+                    selected: String(modelData.index) === String(appRow.modelData.sink)
+                    onClicked: {
+                      Sound.setStreamSink(appRow.modelData.index, modelData.index)
+                      page.pickerIndex = -1
+                    }
                   }
                 }
               }
@@ -355,6 +411,13 @@ Item {
           Row {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+
+            HubButton {
+              label: "indicator " + (Sound.micIndicator ? "on" : "off")
+              selected: Sound.micIndicator
+              onClicked: Sound.toggleMicIndicator()
+            }
 
             HubButton {
               label: Sound.micMuted ? "unmute mic" : "mute mic"
@@ -422,6 +485,12 @@ Item {
                 HubButton {
                   label: "+"
                   onClicked: Sound.setSourceVolume(sourceRow.modelData.index, (Number(sourceRow.modelData.volume) || 0) + 5)
+                }
+
+                HubButton {
+                  label: sourceRow.modelData.default ? "default" : "use"
+                  selected: sourceRow.modelData.default
+                  onClicked: Sound.setDefaultSource(sourceRow.modelData.index)
                 }
 
                 HubButton {

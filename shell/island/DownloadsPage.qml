@@ -9,11 +9,19 @@ Item {
   id: page
 
   property var files: []
+  property var partial: []
   property string dir: ""
   property bool failed: false
+  property bool notify: true
+  property var seen: ({})
+  property bool primed: false
 
   readonly property int shown: Math.min(page.files.length, 4)
-  readonly property int contentHeight: page.files.length === 0 ? 108 : 30 + page.shown * 54
+  readonly property int partialShown: Math.min(page.partial.length, 2)
+  readonly property int contentHeight: (page.files.length === 0 && page.partial.length === 0)
+    ? 108
+    : 30 + page.partialShown * 44 + page.shown * 54
+      + (page.partialShown > 0 ? 6 : 0)
 
   implicitHeight: page.contentHeight
 
@@ -37,6 +45,30 @@ Item {
     return Math.floor(s / 86400) + "d ago"
   }
 
+  function checkNew() {
+    var next = {}
+    for (var i = 0; i < page.files.length; i++) next[page.files[i].name] = true
+    if (page.primed) {
+      for (var name in next) {
+        if (page.seen[name]) continue
+        Companion.react("curious", "download finished: " + name)
+        if (page.notify) {
+          Quickshell.execDetached(["notify-send", "-a", "Auspex", "Download finished", name])
+        }
+      }
+    }
+    page.seen = next
+    page.primed = true
+  }
+
+  function openItem(name) {
+    Quickshell.execDetached([Config.platformDir + "/downloads", "open", String(name)])
+  }
+
+  function openFolder() {
+    Quickshell.execDetached([Config.platformDir + "/downloads", "open-dir"])
+  }
+
   onVisibleChanged: if (page.visible) page.refresh()
   Component.onCompleted: page.refresh()
 
@@ -49,7 +81,10 @@ Item {
           var data = JSON.parse(text)
           page.dir = String(data.dir || "")
           page.files = Array.isArray(data.files) ? data.files : []
+          page.partial = Array.isArray(data.partial) ? data.partial : []
+          page.notify = data.notify !== false
           page.failed = false
+          page.checkNew()
         } catch (e) {
           page.files = []
           page.failed = true
@@ -67,7 +102,7 @@ Item {
 
   // Empty state
   RowLayout {
-    visible: page.files.length === 0
+    visible: page.files.length === 0 && page.partial.length === 0
     anchors.fill: parent
     spacing: 14
 
@@ -112,18 +147,63 @@ Item {
 
   // List
   Column {
-    visible: page.files.length > 0
+    visible: page.files.length > 0 || page.partial.length > 0
     width: parent.width
     spacing: 6
 
-    Text {
+    Item {
       width: parent.width
-      elide: Text.ElideMiddle
-      text: "Downloads · " + page.dir
-      color: Config.color("muted", "#8b918f")
-      font.family: Config.value(Config.font, "family", "monospace")
-      font.pixelSize: 9
-      font.bold: true
+      height: 22
+
+      Text {
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: folderBtn.left
+        anchors.rightMargin: 8
+        elide: Text.ElideMiddle
+        text: "Downloads · " + page.dir
+        color: Config.color("muted", "#8b918f")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 9
+        font.bold: true
+      }
+
+      HubButton {
+        id: folderBtn
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        implicitHeight: 22
+        label: "open folder"
+        onClicked: page.openFolder()
+      }
+    }
+
+    Repeater {
+      model: page.partial
+
+      Rectangle {
+        id: partialRow
+        required property var modelData
+        width: parent.width
+        height: 38
+        radius: 10
+        color: Config.color("islandSurface", "#12e6dfd1")
+        border.width: 1
+        border.color: Config.color("islandHairline", "#26f04a32")
+
+        Text {
+          anchors.left: parent.left
+          anchors.leftMargin: 10
+          anchors.right: parent.right
+          anchors.rightMargin: 10
+          anchors.verticalCenter: parent.verticalCenter
+          elide: Text.ElideMiddle
+          text: "◌ " + String(partialRow.modelData.name) + " · " + page.fmtSize(partialRow.modelData.size) + " · downloading"
+          color: Config.color("accent", "#f04a32")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 9
+        }
+      }
     }
 
     Flickable {
@@ -154,6 +234,21 @@ Item {
             border.width: 1
             border.color: Config.color("islandHairline", "#26f04a32")
 
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: page.openItem(fileRow.modelData.name)
+            }
+
+            HubButton {
+              anchors.right: parent.right
+              anchors.rightMargin: 8
+              anchors.verticalCenter: parent.verticalCenter
+              implicitHeight: 22
+              label: "open"
+              onClicked: page.openItem(fileRow.modelData.name)
+            }
+
             Rectangle {
               id: fileIcon
               anchors.left: parent.left
@@ -177,7 +272,7 @@ Item {
               anchors.left: fileIcon.right
               anchors.leftMargin: 10
               anchors.right: parent.right
-              anchors.rightMargin: 10
+              anchors.rightMargin: 58
               anchors.verticalCenter: parent.verticalCenter
               spacing: 2
 

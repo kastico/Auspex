@@ -11,11 +11,19 @@ Item {
   property var player: null
 
   property var tracks: []
+  property var current: null
   property bool available: false
+  readonly property var shownTracks: {
+    if (page.tracks.length > 0) return page.tracks
+    if (page.current && page.current.title) {
+      return [{ title: page.current.title, artist: page.current.artist || "", current: true, fallback: true }]
+    }
+    return []
+  }
 
   readonly property string busName: page.player && page.player.dbusName ? String(page.player.dbusName) : ""
-  readonly property int shown: Math.min(page.tracks.length, 5)
-  readonly property int contentHeight: page.tracks.length === 0 ? 108 : 30 + page.shown * 42
+  readonly property int shown: Math.min(page.shownTracks.length, 5)
+  readonly property int contentHeight: page.shownTracks.length === 0 ? 108 : 30 + page.shown * 42
 
   implicitHeight: page.contentHeight
 
@@ -38,9 +46,11 @@ Item {
           var data = JSON.parse(text)
           page.available = !!data.available
           page.tracks = Array.isArray(data.tracks) ? data.tracks : []
+          page.current = data.current && typeof data.current === "object" ? data.current : null
         } catch (e) {
           page.available = false
           page.tracks = []
+          page.current = null
         }
       }
     }
@@ -55,7 +65,7 @@ Item {
 
   // Empty state
   RowLayout {
-    visible: page.tracks.length === 0
+    visible: page.shownTracks.length === 0
     anchors.fill: parent
     spacing: 14
 
@@ -102,13 +112,15 @@ Item {
 
   // Queue
   Column {
-    visible: page.tracks.length > 0
+    visible: page.shownTracks.length > 0
     width: parent.width
     spacing: 6
 
     Text {
       width: parent.width
-      text: "up next · " + page.tracks.length + (page.tracks.length === 1 ? " track" : " tracks")
+      text: page.tracks.length > 0
+        ? "up next · " + page.tracks.length + (page.tracks.length === 1 ? " track" : " tracks")
+        : "now playing · queue not shared"
       color: Config.color("muted", "#8b918f")
       font.family: Config.value(Config.font, "family", "monospace")
       font.pixelSize: 9
@@ -131,7 +143,7 @@ Item {
         spacing: 6
 
         Repeater {
-          model: page.tracks
+          model: page.shownTracks
 
           Rectangle {
             id: trackRow
@@ -142,15 +154,19 @@ Item {
             radius: 10
             color: Config.color("islandSurface", "#12e6dfd1")
             border.width: 1
-            border.color: Config.color("islandHairline", "#26f04a32")
+            border.color: trackRow.modelData.current
+              ? Config.color("islandHairlineStrong", "#4df04a32")
+              : Config.color("islandHairline", "#26f04a32")
 
             Text {
               anchors.left: parent.left
               anchors.leftMargin: 10
               anchors.verticalCenter: parent.verticalCenter
               width: 18
-              text: String(trackRow.index + 1)
-              color: Config.color("muted", "#8b918f")
+              text: trackRow.modelData.current ? "▶" : String(trackRow.index + 1)
+              color: trackRow.modelData.current
+                ? Config.color("accent", "#f04a32")
+                : Config.color("muted", "#8b918f")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 9
             }
@@ -167,7 +183,9 @@ Item {
                 width: parent.width
                 elide: Text.ElideRight
                 text: trackRow.modelData && trackRow.modelData.title ? String(trackRow.modelData.title) : ""
-                color: Config.color("foreground", "#e6dfd1")
+                color: trackRow.modelData && trackRow.modelData.current
+                  ? Config.color("accent", "#f04a32")
+                  : Config.color("foreground", "#e6dfd1")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 10
                 font.bold: true

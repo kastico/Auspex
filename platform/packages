@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-# Package search through pacman, with installed state.
-#   packages search <query> -> {"helper": "paru"|"pacman"|"",
-#                               "results": [{"name", "version", "repo",
-#                                            "installed", "description"}]}
-# Installing and removing happens in a terminal from the UI (paru when it is
-# installed, sudo pacman otherwise).
+# Package search with installed state: pacman (+ AUR via paru), apt or dnf.
+#   packages search <query> -> {"helper", "manager", "results": [{"name", "version",
+#                               "repo", "installed", "description", "aur"}]}
+# Installing and removing happens in a terminal from the UI.
 import json
 import re
 import shutil
@@ -17,6 +15,10 @@ def helper():
         return "paru"
     if shutil.which("pacman"):
         return "pacman"
+    if shutil.which("apt-cache"):
+        return "apt"
+    if shutil.which("dnf"):
+        return "dnf"
     return ""
 
 
@@ -28,7 +30,133 @@ def installed_set():
         return set()
 
 
+def search_pacman(query):
+    results = []
+    try:
+        result = subprocess.run(["pacman", "-Ss", "--", query],
+                                capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return results
+    installed = installed_set()
+    lines = result.stdout.splitlines()
+    index = 0
+    while index < len(lines) and len(results) < 12:
+        line = lines[index]
+        match = re.match(r"^(\S+)/(\S+) (\S+)", line)
+        if match:
+            repo, name, version = match.group(1), match.group(2), match.group(3)
+            description = ""
+            if index + 1 < len(lines) and lines[index + 1].startswith(" "):
+                description = lines[index + 1].strip()
+            results.append({
+                "name": name, "version": version, "repo": repo,
+                "installed": name in installed or "[installed" in line,
+                "description": description[:120], "aur": False,
+            })
+            index += 2
+            continue
+        index += 1
+    if shutil.which("paru") and len(results) < 12:
+        try:
+            aur = subprocess.run(["paru", "-Ss", "--aur", "--", query],
+                                 capture_output=True, text=True, timeout=10)
+            lines = aur.stdout.splitlines()
+            index = 0
+            seen = {item["name"] for item in results}
+            while index < len(lines) and len(results) < 12:
+                line = lines[index]
+                match = re.match(r"^(?:aur/)?(\S+) (\S+)", line)
+                if match and "/" in line:
+                    name, version = match.group(1), match.group(2)
+                    description = ""
+                    if index + 1 < len(lines) and lines[index + 1].startswith(" "):
+                        description = lines[index + 1].strip()
+                    if name not in seen:
+                        seen.add(name)
+                        results.append({
+                            "name": name, "version": version, "repo": "aur",
+                            "installed": name in installed,
+                            "description": description[:120], "aur": True,
+                        })
+                    index += 2
+                    continue
+                index += 1
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return results
+
+
+def apt_installed():
+    try:
+        out = subprocess.run(["dpkg-query", "-W", "-f=${Status} ${Package}\n"],
+                             capture_output=True, text=True, timeout=8).stdout
+        return {line.split(" ")[-1] for line in out.splitlines() if "install ok installed" in line}
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+def search_apt(query):
+    results = []
+    installed = apt_installed()
+    try:
+        out = subprocess.run(["apt-cache", "search", "--names-only", "--", query],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return results
+    for line in out.splitlines()[:12]:
+        if " - " not in line:
+            continue
+        name, description = line.split(" - ", 1)
+        name = name.split("/", 1)[0].strip()
+        if not name:
+            continue
+        results.append({"name": name, "version": "", "repo": "apt",
+                        "installed": name in installed, "description": description[:120], "aur": False})
+    return results
+
+
+def dnf_installed():
+    try:
+        out = subprocess.run(["rpm", "-qa", "--qf", "%{NAME}\n"],
+                             capture_output=True, text=True, timeout=8).stdout
+        return set(out.splitlines())
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+def search_dnf(query):
+    results = []
+    installed = dnf_installed()
+    try:
+        out = subprocess.run(["dnf", "-q", "search", query],
+                             capture_output=True, text=True, timeout=12).stdout
+    except (OSError, subprocess.SubprocessError):
+        return results
+    for line in out.splitlines():
+        if " : " not in line:
+            continue
+        left, description = line.split(" : ", 1)
+        name = left.split(".", 1)[0].strip()
+        if not name:
+            continue
+        results.append({"name": name, "version": "", "repo": "dnf",
+                        "installed": name in installed, "description": description[:120], "aur": False})
+        if len(results) >= 12:
+            break
+    return results
+
+
 def search(query):
+    if shutil.which("pacman"):
+        return search_pacman(query)
+    if shutil.which("apt-cache"):
+        return search_apt(query)
+    if shutil.which("dnf"):
+        return search_dnf(query)
+    return []
+
+
+def search_old(query):
     results = []
     try:
         result = subprocess.run(["pacman", "-Ss", "--", query],
@@ -64,9 +192,10 @@ def main():
     if len(args) >= 2 and args[0] == "search":
         query = " ".join(args[1:]).strip()
         if query == "" or query.startswith("-"):
-            print(json.dumps({"helper": helper(), "results": []}))
+            print(json.dumps({"helper": helper(), "manager": helper(), "results": []}))
             return
-        print(json.dumps({"helper": helper(), "results": search(query)}, separators=(",", ":")))
+        print(json.dumps({"helper": helper(), "manager": helper(), "results": search(query)},
+                         separators=(",", ":")))
         return
     raise SystemExit("usage: packages search <query>")
 

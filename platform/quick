@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# Quick launcher favourites.
+#   quick list                    -> {"ok": true, "favourites": [ids]}
+#   quick toggle <id>             -> add/remove a favourite
+#   quick move <id> up|down       -> reorder favourites
+# State: ~/.config/auspex/quick.json {"favourites": [...]}.
+
+import json
+import os
+import sys
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+STATE = os.path.join(CONFIG_DIR, "auspex", "quick.json")
+
+
+def read_state():
+    try:
+        with open(STATE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("favourites"), list):
+            return [str(item) for item in data["favourites"] if str(item)]
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def write_state(items):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump({"favourites": items}, f, indent=2)
+        f.write("\n")
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    favourites = read_state()
+    if command == "list":
+        print(json.dumps({"ok": True, "favourites": favourites}))
+        return
+    if command == "toggle" and len(args) >= 2:
+        ident = args[1].strip()
+        if ident in favourites:
+            favourites.remove(ident)
+        elif ident:
+            favourites.append(ident)
+        write_state(favourites)
+        print(json.dumps({"ok": True, "favourites": favourites}))
+        return
+    if command == "move" and len(args) >= 3:
+        ident, direction = args[1], args[2]
+        if ident in favourites and direction in ("up", "down"):
+            idx = favourites.index(ident)
+            swap = idx - 1 if direction == "up" else idx + 1
+            if 0 <= swap < len(favourites):
+                favourites[idx], favourites[swap] = favourites[swap], favourites[idx]
+                write_state(favourites)
+        print(json.dumps({"ok": True, "favourites": favourites}))
+        return
+    raise SystemExit("quick [list | toggle <id> | move <id> up|down]")
+
+
+if __name__ == "__main__":
+    main()

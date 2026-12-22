@@ -8,7 +8,7 @@ Item {
 
   property string matchField: Watch.match
 
-  readonly property int contentHeight: 198
+  readonly property int contentHeight: Math.min(342, Math.max(198, cards.implicitHeight))
   implicitHeight: page.contentHeight
 
   Connections {
@@ -21,6 +21,7 @@ Item {
   }
 
   Column {
+    id: cards
     width: parent.width
     spacing: 8
 
@@ -70,8 +71,13 @@ Item {
             spacing: 6
 
             HubButton {
-              label: Watch.geometry !== "" ? "re-pick" : "pick region"
+              label: Watch.geometry !== "" ? "region" : "pick region"
               onClicked: Watch.run(["pick"])
+            }
+
+            HubButton {
+              label: "window"
+              onClicked: Watch.run(["set-window"])
             }
 
             HubButton {
@@ -148,6 +154,26 @@ Item {
       }
     }
 
+    // Poll interval + notifications
+    Row {
+      spacing: 6
+
+      HubButton {
+        label: "every " + (Watch.intervalMs / 1000).toFixed(0) + "s"
+        onClicked: {
+          var values = [1000, 2000, 3000, 5000, 10000]
+          var idx = values.indexOf(Number(Watch.intervalMs))
+          Watch.run(["config", "set", "intervalMs", String(values[(idx + 1) % values.length])])
+        }
+      }
+
+      HubButton {
+        label: "notify " + (Watch.notify ? "on" : "off")
+        selected: Watch.notify
+        onClicked: Watch.run(["config", "set", "notify", Watch.notify ? "off" : "on"])
+      }
+    }
+
     // Live status
     Column {
       width: parent.width
@@ -177,6 +203,22 @@ Item {
         color: Config.color("muted", "#8b918f")
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 9
+      }
+
+      Repeater {
+        model: Watch.history.slice(-3).reverse()
+
+        Text {
+          required property var modelData
+          width: cards.width
+          elide: Text.ElideRight
+          text: (modelData.kind === "match" ? "✓ matched" : "◉ changed") + " · "
+            + Qt.formatDateTime(new Date(Number(modelData.at || 0) * 1000), "HH:mm:ss")
+            + (modelData.text ? " · " + String(modelData.text) : "")
+          color: Config.color("muted", "#8b918f")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 8
+        }
       }
     }
   }

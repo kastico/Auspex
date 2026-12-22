@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Read the upcoming queue from an MPRIS player that implements TrackList.
-#   queue [bus-name] -> {"available": bool, "tracks": [{"title", "artist"}]}
-# Players without org.mpris.MediaPlayer2.TrackList report available: false.
+#   queue [bus-name] -> {"available": bool, "tracks": [{"title", "artist", "current"}], "current": {...}|null}
+# Players without TrackList fall back to the current track metadata (via
+# playerctl) so the page still shows what is playing.
 
 import json
 import subprocess
@@ -19,6 +20,30 @@ def busctl(*args):
         return None
 
 
+def playerctl(*args):
+    try:
+        return subprocess.run(["playerctl", *args], capture_output=True, text=True, timeout=2).stdout.strip()
+    except Exception:
+        return ""
+
+
+def current_track(bus):
+    title = playerctl("-p", bus, "metadata", "xesam:title")
+    artist = playerctl("-p", bus, "metadata", "xesam:artist")
+    artist = artist.splitlines()[0].strip() if artist else ""
+    if not title and not artist:
+        return None
+    return {"title": title or "Unknown Title", "artist": artist}
+
+
+def same_track(track, current):
+    if not current:
+        return False
+    return (str(track.get("title") or "").lower() == str(current.get("title") or "").lower()
+            and (not current.get("artist") or str(current.get("artist") or "").lower()
+                 == str(track.get("artist") or "").lower()))
+
+
 def main():
     bus = sys.argv[1].strip() if len(sys.argv) > 1 else ""
     if bus == "":
@@ -28,17 +53,18 @@ def main():
         except Exception:
             bus = ""
     if bus == "":
-        print(json.dumps({"available": False, "tracks": []}))
+        print(json.dumps({"available": False, "tracks": [], "current": None}))
         return
 
+    current = current_track(bus)
     listing = busctl(bus, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.TrackList", "GetTracks")
     paths = listing.get("data") if isinstance(listing, dict) else None
     if not isinstance(paths, list):
-        print(json.dumps({"available": False, "tracks": []}))
+        print(json.dumps({"available": False, "tracks": [], "current": current}))
         return
     track_paths = [str(path) for path in paths][:20]
     if not track_paths:
-        print(json.dumps({"available": True, "tracks": []}))
+        print(json.dumps({"available": True, "tracks": [], "current": current}))
         return
 
     metadata = busctl(
@@ -47,7 +73,7 @@ def main():
     )
     rows = metadata.get("data") if isinstance(metadata, dict) else None
     if not isinstance(rows, list) or not rows or not isinstance(rows[0], list):
-        print(json.dumps({"available": True, "tracks": []}))
+        print(json.dumps({"available": True, "tracks": [], "current": current}))
         return
 
     tracks = []
@@ -57,8 +83,10 @@ def main():
         title = row.get("xesam:title", {}).get("data") if isinstance(row.get("xesam:title"), dict) else ""
         artists = row.get("xesam:artist", {}).get("data") if isinstance(row.get("xesam:artist"), dict) else []
         artist = ", ".join(str(a) for a in artists) if isinstance(artists, list) else ""
-        tracks.append({"title": str(title or "Unknown Title"), "artist": artist})
-    print(json.dumps({"available": True, "tracks": tracks}, separators=(",", ":")))
+        item = {"title": str(title or "Unknown Title"), "artist": artist}
+        item["current"] = same_track(item, current)
+        tracks.append(item)
+    print(json.dumps({"available": True, "tracks": tracks, "current": current}, separators=(",", ":")))
 
 
 if __name__ == "__main__":

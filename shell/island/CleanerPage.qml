@@ -13,6 +13,9 @@ Item {
   property string root: ""
   property string status: ""
   property bool scanning: false
+  property int scheduleDays: 0
+  property var log: []
+  property string pendingClean: ""
 
   readonly property int contentHeight: {
     var rows = page.entries.length === 0 ? 96 : page.entries.length * 44 + Math.max(0, page.entries.length - 1) * 6
@@ -25,6 +28,33 @@ Item {
     page.entries = Array.isArray(data.entries) ? data.entries : []
     page.totalMb = Number(data.totalMb) || 0
     page.root = String(data.root || "")
+    if (data.scheduleDays !== undefined) page.scheduleDays = Number(data.scheduleDays) || 0
+    if (Array.isArray(data.log)) page.log = data.log
+  }
+
+  function cycleSchedule() {
+    var values = [0, 1, 3, 7, 30]
+    var idx = values.indexOf(Number(page.scheduleDays))
+    var next = values[(idx + 1) % values.length]
+    page.scheduleDays = next
+    if (!cfgProc.running) {
+      cfgProc.command = [Config.platformDir + "/cleaner", "config", "set", "scheduleDays", String(next)]
+      cfgProc.running = true
+    }
+  }
+
+  function cleanConfirmed(name) {
+    if (page.pendingClean !== name) {
+      page.pendingClean = name
+      page.status = "click again to clear " + name
+      return
+    }
+    page.pendingClean = ""
+    page.clean(name)
+  }
+
+  function fmtSchedule(days) {
+    return days === 0 ? "off" : days + "d"
   }
 
   function refresh() {
@@ -43,6 +73,20 @@ Item {
 
   onVisibleChanged: if (page.visible) page.refresh()
   Component.onCompleted: page.refresh()
+
+  Process {
+    id: cfgProc
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.scheduleDays = Number(data.scheduleDays) || 0
+        } catch (e) {}
+        page.refresh()
+      }
+    }
+  }
 
   Process {
     id: scanProc
@@ -105,6 +149,12 @@ Item {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           spacing: 6
+
+          HubButton {
+            implicitHeight: 22
+            label: "auto: " + page.fmtSchedule(page.scheduleDays)
+            onClicked: page.cycleSchedule()
+          }
 
           HubButton {
             label: page.scanning ? "scanning…" : "scan"
@@ -202,11 +252,25 @@ Item {
             }
 
             HubButton {
-              label: "clean"
-              onClicked: page.clean(cacheRow.modelData.name)
+              label: page.pendingClean === cacheRow.modelData.name ? "confirm?" : "clean"
+              selected: page.pendingClean === cacheRow.modelData.name
+              onClicked: page.cleanConfirmed(cacheRow.modelData.name)
             }
           }
         }
+      }
+
+      Text {
+        visible: page.log.length > 0 && page.status === ""
+        width: parent.width
+        elide: Text.ElideRight
+        text: page.log.length > 0
+          ? "last cleared: " + String(page.log[page.log.length - 1].name || "") + " · "
+            + Qt.formatDateTime(new Date(Number(page.log[page.log.length - 1].at || 0) * 1000), "MMM d HH:mm")
+          : ""
+        color: Config.color("muted", "#8b918f")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 8
       }
 
       Text {

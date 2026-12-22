@@ -301,7 +301,7 @@ Item {
   readonly property bool showMascot: Features.isInstalled("notchMascot") && !root.titleMode
   readonly property bool watchAlert: Features.isInstalled("notchWatch") && Watch.geometry !== "" && (Watch.changed || Watch.matched)
   readonly property real watchWidth: root.watchAlert ? 10 : 0
-  readonly property bool micMuted: Features.isInstalled("micMute") && Sound.micMuted
+  readonly property bool micMuted: Features.isInstalled("micMute") && Sound.micMuted && Sound.micIndicator
   readonly property real micWidth: root.micMuted ? Math.ceil(micMetrics.advanceWidth) + 2 : 0
   readonly property bool monitorAlert: MonitorAlerts.alerts.length > 0
   readonly property bool monitorReadout: MonitorAlerts.readoutText !== ""
@@ -1036,6 +1036,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 moving: root.showMusic && root.reveal < 0.4
                 level: AudioLevel.level
+                levels: AudioLevel.levels
               }
             }
           }
@@ -1209,6 +1210,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             moving: root.titleMode && root.reveal < 0.4
             level: AudioLevel.level
+                levels: AudioLevel.levels
           }
         }
       }

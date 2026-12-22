@@ -226,6 +226,7 @@ Item {
           visible: page.playing
           moving: page.playing
           level: AudioLevel.level
+                levels: AudioLevel.levels
           tint: Config.color("foreground", "#ffffff")
         }
       }

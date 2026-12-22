@@ -16,6 +16,9 @@ QtObject {
   property bool matched: false
   property string text: ""
   property double lastChange: 0
+  property int intervalMs: 3000
+  property bool notify: true
+  property var history: []
 
   readonly property string geometry: root.state && root.state.geometry ? String(root.state.geometry) : ""
   readonly property string match: root.state && root.state.match ? String(root.state.match) : ""
@@ -25,9 +28,20 @@ QtObject {
     try {
       var data = root.stateText ? JSON.parse(root.stateText) : ({})
       root.state = data && typeof data === "object" ? data : ({ "geometry": "", "match": "" })
+      root.intervalMs = Math.max(500, Math.min(60000, Number(root.state.intervalMs) || 3000))
+      root.notify = root.state.notify !== false
+      root.history = Array.isArray(root.state.history) ? root.state.history : []
     } catch (e) {
       root.state = { "geometry": "", "match": "" }
+      root.intervalMs = 3000
+      root.notify = true
+      root.history = []
     }
+  }
+
+  function notifyEvent(title, body) {
+    if (!root.notify) return
+    Quickshell.execDetached(["notify-send", "-a", "Auspex", title, body])
   }
 
   function run(args) {
@@ -48,7 +62,7 @@ QtObject {
   }
 
   property Timer poll: Timer {
-    interval: 3000
+    interval: root.intervalMs
     repeat: true
     running: root.active
     onTriggered: root.check()
@@ -82,12 +96,17 @@ QtObject {
           root.changed = !!data.changed
           root.matched = !!data.matched
           root.text = String(data.text || "")
+          if (Array.isArray(data.history)) root.history = data.history
+          if (data.intervalMs) root.intervalMs = Math.max(500, Math.min(60000, Number(data.intervalMs)))
+          if (data.notify !== undefined) root.notify = data.notify !== false
           if (root.changed && !wasChanged) {
             root.lastChange = Date.now()
             Companion.react("curious", "the watched region changed")
+            root.notifyEvent("Watch", "the watched region changed")
           }
           if (root.matched && !wasMatched) {
             Companion.react("happy", "found what you were waiting for")
+            root.notifyEvent("Watch", "found \"" + root.match + "\"")
           }
         } catch (e) {}
       }

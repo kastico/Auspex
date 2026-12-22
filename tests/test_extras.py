@@ -78,6 +78,51 @@ done''')
         self.assertTrue(owned)
         self.assertEqual(owned[0]["package"], "fakepkg")
 
+    def test_uninstaller_lists_flatpak_and_appimage_entries(self):
+        self.fake("pacman", "exit 1")
+        self.fake("flatpak", 'if [ "$1" = "list" ]; then printf "org.example.App\tExample App\n"; fi')
+        appimages = self.base / "Applications"
+        appimages.mkdir()
+        image = appimages / "Tool.AppImage"
+        image.write_text("x", encoding="utf-8")
+        env = dict(self.env, HOME=str(self.base))
+        result = subprocess.run([str(PLATFORM / "uninstaller"), "list", ""], capture_output=True, text=True, env=env)
+        data = json.loads(result.stdout)
+        by_owner = {}
+        for item in data["applications"]:
+            by_owner.setdefault(item["owner"], []).append(item)
+        self.assertEqual(by_owner["flatpak"][0]["package"], "org.example.App")
+        self.assertEqual(by_owner["appimage"][0]["name"], "Tool")
+        removed = subprocess.run([str(PLATFORM / "uninstaller"), "remove", "flatpak:org.example.App"],
+                                 capture_output=True, text=True, env=env)
+        removed_data = json.loads(removed.stdout)
+        self.assertTrue(removed_data["ok"])
+        self.assertEqual(removed_data["kind"], "flatpak")
+        deleted = subprocess.run([str(PLATFORM / "uninstaller"), "remove", str(image)],
+                                 capture_output=True, text=True, env=env)
+        self.assertTrue(json.loads(deleted.stdout)["ok"])
+        self.assertFalse(image.exists())
+
+    def test_cleaner_log_schedule_and_auto(self):
+        cache = self.base / "cache2"
+        (cache / "big").mkdir(parents=True)
+        (cache / "big" / "blob").write_bytes(b"x" * 2048)
+        self.fake("du", 'if [ -f "$3/blob" ]; then printf "2\t%s\\n" "$3"; else printf "0\t%s\\n" "$3"; fi')
+        self.fake("systemctl", 'echo "$@" >> "$CALL_LOG"')
+        env = dict(self.env, XDG_CACHE_HOME=str(cache))
+        cfg = self.run_adapter("cleaner", "config", "set", "scheduleDays", "7", env=env)
+        self.assertEqual(cfg["scheduleDays"], 7)
+        timer = self.base / "config" / "systemd" / "user" / "auspex-cleaner.timer"
+        self.assertTrue(timer.exists())
+        self.assertIn("OnCalendar=weekly", timer.read_text())
+        auto = self.run_adapter("cleaner", "auto", env=env)
+        self.assertTrue(auto["ok"])
+        self.assertEqual(auto["entries"], [])
+        self.assertEqual(auto["log"][-1]["name"], "big")
+        bad = subprocess.run([str(PLATFORM / "cleaner"), "config", "set", "scheduleDays", "2"],
+                             capture_output=True, text=True, env=env)
+        self.assertNotEqual(bad.returncode, 0)
+
     def test_bluetooth_sleep_blocks_on_sleep_and_restores_on_wake(self):
         rf_log = self.base / "rfkill.log"
         env = dict(self.env, FAKE_RF_LOG=str(rf_log))

@@ -51,6 +51,8 @@ Item {
       next[device.key] = true
       changed = true
       Companion.react("curious", device.name + " battery " + device.percent + "%")
+      Quickshell.execDetached(["notify-send", "-a", "Auspex", "Low accessory battery",
+                               device.name + " at " + device.percent + "%"])
     }
     if (changed) page.warned = next
   }

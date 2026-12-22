@@ -80,13 +80,23 @@ class MonitorTest(unittest.TestCase):
 class WatchTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.env = dict(os.environ, XDG_CONFIG_HOME=self.tmp.name)
+        self.base = Path(self.tmp.name)
+        bin_dir = self.base / "bin"
+        bin_dir.mkdir()
+        self.bin = bin_dir
+        self.env = dict(os.environ, XDG_CONFIG_HOME=self.tmp.name,
+                        PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_watch(self, *args):
-        result = subprocess.run([str(WATCH), *args], capture_output=True, text=True, env=self.env)
+    def fake(self, name, body):
+        path = self.bin / name
+        path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+    def run_watch(self, *args, env=None):
+        result = subprocess.run([str(WATCH), *args], capture_output=True, text=True, env=env or self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -103,6 +113,36 @@ class WatchTest(unittest.TestCase):
         data = self.run_watch("check")
         self.assertFalse(data["changed"])
         self.assertFalse(data["matched"])
+
+    def test_set_window_config_and_history(self):
+        self.fake("hyprctl", '''case "$1" in
+  clients) printf '[{"address":"0x1","class":"zen","title":"Page","at":[100,120],"size":[800,600]}]' ;;
+  activewindow) printf '{"address":"0x1","class":"zen","title":"Page","at":[100,120],"size":[800,600]}' ;;
+esac''')
+        data = self.run_watch("set-window")
+        self.assertEqual(data["geometry"], "100,120 800x600")
+        data = self.run_watch("set-window", "zen")
+        self.assertTrue(data.get("ok"))
+        changed = self.run_watch("config", "set", "intervalMs", "1500")
+        self.assertEqual(changed["intervalMs"], 1500)
+        off = self.run_watch("config", "set", "notify", "off")
+        self.assertFalse(off["notify"])
+        bad = subprocess.run([str(WATCH), "config", "set", "intervalMs", "10"],
+                             capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(bad.returncode, 0)
+        self.fake("grim", '''if [ -f "$GATE" ]; then printf changed; exit 0; fi
+if [ -f "$FIRST" ]; then printf changed; exit 0; fi
+: > "$FIRST"; printf first''')
+        gate = self.base / "gate"
+        first = self.base / "first"
+        env = dict(self.env, GATE=str(gate), FIRST=str(first))
+        self.run_watch("set", "0,0 100x100", env=env)
+        first_check = json.loads(subprocess.run([str(WATCH), "check"], capture_output=True, text=True, env=env).stdout)
+        self.assertFalse(first_check["changed"])
+        gate.write_text("1", encoding="utf-8")
+        second = json.loads(subprocess.run([str(WATCH), "check"], capture_output=True, text=True, env=env).stdout)
+        self.assertTrue(second["changed"])
+        self.assertEqual(second["history"][-1]["kind"], "change")
 
 
 if __name__ == "__main__":

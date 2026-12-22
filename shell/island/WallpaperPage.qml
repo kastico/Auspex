@@ -12,6 +12,8 @@ Item {
   property string current: ""
   property string dir: ""
   property string status: ""
+  property var monitors: []
+  property string targetMonitor: ""
 
   readonly property int contentHeight: {
     var rows = page.images.length === 0 ? 96 : page.images.length * 54 + Math.max(0, page.images.length - 1) * 6
@@ -24,6 +26,23 @@ Item {
     page.images = Array.isArray(data.images) ? data.images : []
     page.current = String(data.current || "")
     page.dir = String(data.dir || "")
+    page.monitors = Array.isArray(data.monitors) ? data.monitors : []
+  }
+
+  function cycleTarget() {
+    if (page.monitors.length < 2) return
+    var names = [""]
+    for (var i = 0; i < page.monitors.length; i++) names.push(String(page.monitors[i].name))
+    var idx = names.indexOf(page.targetMonitor)
+    page.targetMonitor = names[(idx + 1) % names.length]
+  }
+
+  function targetLabel() {
+    return page.targetMonitor === "" ? "all displays" : page.targetMonitor
+  }
+
+  function openFolder() {
+    Quickshell.execDetached([Config.platformDir + "/wallpaper", "open-dir"])
   }
 
   function refresh() {
@@ -33,7 +52,9 @@ Item {
   function choose(path) {
     if (setProc.running) return
     page.status = "setting…"
-    setProc.command = [Config.platformDir + "/wallpaper", "set", String(path)]
+    setProc.command = page.targetMonitor === ""
+      ? [Config.platformDir + "/wallpaper", "set", String(path)]
+      : [Config.platformDir + "/wallpaper", "set", String(path), page.targetMonitor]
     setProc.running = true
   }
 
@@ -82,14 +103,44 @@ Item {
       width: parent.width
       spacing: 6
 
-      Text {
+      Item {
         width: parent.width
-        elide: Text.ElideMiddle
-        text: "wallpapers · " + page.images.length
-        color: Config.color("muted", "#8b918f")
-        font.family: Config.value(Config.font, "family", "monospace")
-        font.pixelSize: 8
-        font.bold: true
+        height: 24
+
+        Text {
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          text: "wallpapers · " + page.images.length
+          color: Config.color("muted", "#8b918f")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 8
+          font.bold: true
+        }
+
+        Row {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 6
+
+          HubButton {
+            visible: page.monitors.length > 1
+            implicitHeight: 22
+            label: page.targetLabel()
+            onClicked: page.cycleTarget()
+          }
+
+          HubButton {
+            implicitHeight: 22
+            label: "folder"
+            onClicked: page.openFolder()
+          }
+
+          HubButton {
+            implicitHeight: 22
+            label: "refresh"
+            onClicked: page.refresh()
+          }
+        }
       }
 
       RowLayout {

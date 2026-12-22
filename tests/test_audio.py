@@ -86,6 +86,29 @@ class AudioTest(unittest.TestCase):
         self.assertEqual(self.audio("pin", "music")["pinned"], ["music"])
         self.assertEqual(self.audio("pin", "music")["pinned"], [])
 
+    def test_explicit_stream_sink_default_source_and_settings(self):
+        self.audio("stream", "340", "sink", "57")
+        self.assertIn("move-sink-input 340 speaker2", self.calls())
+        bad = subprocess.run([str(AUDIO), "stream", "340", "sink", "999"],
+                             capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(bad.returncode, 0)
+        self.audio("default-source", "60")
+        self.assertIn("set-default-source mic", self.calls())
+        drop = self.audio("drop-volume", "15")
+        self.assertEqual(drop["dropVolume"], 15)
+        indicator = self.audio("mic-indicator", "off")
+        self.assertFalse(indicator["micIndicator"])
+
+    def test_reorder_pinned_apps_and_priority(self):
+        self.audio("pin", "music")
+        self.audio("pin", "zen")
+        moved = self.audio("pin-move", "zen", "up")
+        self.assertEqual(moved["pinned"], ["zen", "music"])
+        self.audio("prefer", "speaker")
+        self.audio("prefer", "speaker2")
+        reordered = self.audio("prefer-move", "speaker2", "up")
+        self.assertEqual(reordered["priority"], ["speaker2", "speaker"])
+
 
 if __name__ == "__main__":
     unittest.main()

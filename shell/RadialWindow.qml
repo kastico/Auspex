@@ -11,9 +11,13 @@ PanelWindow {
   property var ui
   property real cursorX: 960
   property real cursorY: 540
+  property var customOrder: []
 
   readonly property var targetScreen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
-  readonly property var items: {
+  readonly property real ringRadius: 118
+  readonly property real centerX: Math.max(ringRadius + 44, Math.min((window.targetScreen ? window.targetScreen.width : 1920) - ringRadius - 44, window.cursorX))
+  readonly property real centerY: Math.max(ringRadius + 44, Math.min((window.targetScreen ? window.targetScreen.height : 1080) - ringRadius - 44, window.cursorY))
+  readonly property var availableItems: {
     var tick = Features.revision
     var out = []
     out.push({ id: "lock", title: "Lock", glyph: "▣" })
@@ -22,11 +26,29 @@ PanelWindow {
     if (Features.isInstalled("mixer") || Features.isInstalled("soundOutputSwitcher")) {
       out.push({ id: "mixer", title: "Sound", glyph: "󰕾" })
     }
+    if (Features.isInstalled("soundOutputSwitcher")) {
+      out.push({ id: "output", title: "Output", glyph: "↔" })
+    }
     if (Features.isInstalled("commandBar")) out.push({ id: "command", title: "Command", glyph: "▸" })
     if (Features.isInstalled("scratchpad")) out.push({ id: "scratchpad", title: "Notes", glyph: "▫" })
     if (Features.isInstalled("quickToggles")) out.push({ id: "toggles", title: "Toggles", glyph: "◈" })
     out.push({ id: "island", title: "Island", glyph: "✦" })
     return out
+  }
+  readonly property var items: {
+    var available = window.availableItems
+    if (!Array.isArray(window.customOrder) || window.customOrder.length === 0) return available
+    var ordered = []
+    for (var i = 0; i < window.customOrder.length; i++) {
+      for (var j = 0; j < available.length; j++) {
+        if (available[j].id === window.customOrder[i]) {
+          ordered.push(available[j])
+          break
+        }
+      }
+    }
+    if (ordered.length === 0) return available
+    return ordered
   }
 
   screen: window.targetScreen
@@ -44,6 +66,7 @@ PanelWindow {
   onVisibleChanged: {
     if (window.visible) {
       cursorProc.running = true
+      radialListProc.running = true
       keyCatcher.forceActiveFocus()
     } else if (window.ui) {
       window.ui.radialOpen = false
@@ -57,6 +80,9 @@ PanelWindow {
   function runItem(id) {
     window.closeRadial()
     switch (id) {
+    case "output":
+      Quickshell.execDetached([Config.platformDir + "/audio", "cycle-sink"])
+      break
     case "lock":
       Quickshell.execDetached([Config.platformDir + "/toggles", "lock"])
       break
@@ -81,6 +107,18 @@ PanelWindow {
     case "island":
       Config.ipc("auspex", "toggle")
       break
+    }
+  }
+
+  property Process radialListProc: Process {
+    command: [Config.platformDir + "/radial", "list"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          window.customOrder = Array.isArray(data.items) ? data.items : []
+        } catch (e) {}
+      }
     }
   }
 
@@ -122,8 +160,8 @@ PanelWindow {
     }
 
     Rectangle {
-      x: Math.round(window.cursorX - 5)
-      y: Math.round(window.cursorY - 5)
+      x: Math.round(window.centerX - 5)
+      y: Math.round(window.centerY - 5)
       width: 10
       height: 10
       radius: 5
@@ -139,9 +177,9 @@ PanelWindow {
         required property var modelData
         required property int index
         readonly property real angle: (Math.PI * 2 * ringItem.index / window.items.length) - Math.PI / 2
-        readonly property real radius: 118
-        x: Math.round(window.cursorX + Math.cos(ringItem.angle) * ringItem.radius - 38)
-        y: Math.round(window.cursorY + Math.sin(ringItem.angle) * ringItem.radius - 38)
+        readonly property real radius: window.ringRadius
+        x: Math.round(window.centerX + Math.cos(ringItem.angle) * ringItem.radius - 38)
+        y: Math.round(window.centerY + Math.sin(ringItem.angle) * ringItem.radius - 38)
         width: 76
         height: 76
 

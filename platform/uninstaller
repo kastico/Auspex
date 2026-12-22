@@ -83,6 +83,45 @@ def owner_map(paths):
     return out
 
 
+def flatpak_entries():
+    if not shutil.which("flatpak"):
+        return []
+    try:
+        result = subprocess.run(["flatpak", "list", "--app", "--columns=application,name"],
+                                capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for line in result.stdout.splitlines():
+        parts = line.split("\t") if "\t" in line else line.split(None, 1)
+        if not parts or not parts[0].strip():
+            continue
+        app_id = parts[0].strip()
+        name = parts[1].strip() if len(parts) > 1 else app_id
+        out.append({"id": app_id, "name": name, "path": "flatpak:" + app_id,
+                    "owner": "flatpak", "package": app_id})
+    return out
+
+
+def appimage_entries():
+    out = []
+    for folder in (os.path.join(HOME, "Applications"), os.path.join(HOME, "AppImages")):
+        if not os.path.isdir(folder):
+            continue
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(".AppImage"):
+                continue
+            path = os.path.join(folder, name)
+            if os.path.isfile(path):
+                out.append({"id": name[:-9] or name, "name": name[:-9] or name,
+                            "path": path, "owner": "appimage", "package": path})
+    return out
+
+
 def list_apps(query):
     q = query.strip().lower()
     seen = set()
@@ -122,13 +161,41 @@ def list_apps(query):
         pass
     for path in system_files:
         add(path, "system")
+    for item in flatpak_entries() + appimage_entries():
+        if item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        if q == "" or q in item["name"].lower() or q in item["id"].lower() or q in item["package"].lower():
+            entries.append(item)
     entries.sort(key=lambda item: item["name"].lower())
     return entries[:40]
 
 
 def remove(path, clean):
+    if path.startswith("flatpak:"):
+        app_id = path.split(":", 1)[1].strip()
+        if not app_id:
+            return {"ok": False, "kind": "flatpak", "package": "", "helper": "flatpak",
+                    "removed": [], "error": "bad flatpak id"}
+        if not shutil.which("flatpak"):
+            return {"ok": False, "kind": "flatpak", "package": app_id, "helper": "",
+                    "removed": [], "error": "flatpak missing"}
+        return {"ok": True, "kind": "flatpak", "package": app_id, "helper": "flatpak",
+                "removed": [], "error": ""}
     path = os.path.abspath(os.path.expanduser(path))
     name = os.path.basename(path)
+    if name.endswith(".AppImage"):
+        allowed = [os.path.abspath(os.path.join(HOME, d)) for d in ("Applications", "AppImages")]
+        if os.path.dirname(path) not in allowed:
+            return {"ok": False, "kind": "appimage", "package": path, "helper": "rm",
+                    "removed": [], "error": "outside the AppImage folders"}
+        try:
+            os.remove(path)
+            return {"ok": True, "kind": "appimage", "package": path, "helper": "rm",
+                    "removed": [path], "error": ""}
+        except OSError as error:
+            return {"ok": False, "kind": "appimage", "package": path, "helper": "rm",
+                    "removed": [], "error": str(error)}
     if not name.endswith(".desktop"):
         return {"ok": False, "kind": "", "package": "", "helper": helper(), "removed": [], "error": "not a desktop entry"}
     removed = []

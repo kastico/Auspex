@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # Cache usage and clearing.
-#   cleaner scan         -> {"root", "totalMb", "entries": [{"name", "mb"}]}
+#   cleaner scan         -> {"root", "totalMb", "entries": [{"name", "mb"}], "scheduleDays", "log"}
 #   cleaner clean <name> -> clears that cache directory's contents, then scans
+#   cleaner auto         -> clears every cache folder (for the schedule)
+#   cleaner log          -> recent cleans
+#   cleaner config get | config set scheduleDays <0|1|3|7|30>
 # Cache root: XDG_CACHE_HOME or ~/.cache.
 
 import json
@@ -9,8 +12,67 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 HOME = os.path.expanduser("~")
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"),
+                      "auspex", "cleaner.json")
+UNIT_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"),
+                        "systemd", "user")
+SCHEDULE_VALUES = (0, 1, 3, 7, 30)
+
+
+def read_config():
+    cfg = {"scheduleDays": 0, "log": []}
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            try:
+                cfg["scheduleDays"] = max(0, min(30, int(data.get("scheduleDays") or 0)))
+            except (TypeError, ValueError):
+                pass
+            if isinstance(data.get("log"), list):
+                cfg["log"] = [item for item in data["log"] if isinstance(item, dict)][-30:]
+    except (OSError, ValueError):
+        pass
+    return cfg
+
+
+def write_config(cfg):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+
+
+def update_schedule(days):
+    cfg = read_config()
+    cfg["scheduleDays"] = days
+    write_config(cfg)
+    service = os.path.join(UNIT_DIR, "auspex-cleaner.service")
+    timer = os.path.join(UNIT_DIR, "auspex-cleaner.timer")
+    if days <= 0:
+        if os.path.exists(timer):
+            if shutil.which("systemctl"):
+                subprocess.run(["systemctl", "--user", "disable", "--now", "auspex-cleaner.timer"],
+                               capture_output=True, timeout=5)
+            try:
+                os.unlink(timer)
+            except OSError:
+                pass
+        return
+    os.makedirs(UNIT_DIR, exist_ok=True)
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cleaner")
+    with open(service, "w", encoding="utf-8") as f:
+        f.write("[Unit]\nDescription=Auspex cache cleaner\n\n[Service]\nType=oneshot\nExecStart=%s auto\n" % script)
+    calendar = "daily" if days == 1 else ("weekly" if days == 7 else ("monthly" if days == 30 else "%d days" % days))
+    with open(timer, "w", encoding="utf-8") as f:
+        f.write("[Unit]\nDescription=Auspex cache cleaner schedule\n\n[Timer]\nOnCalendar=%s\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n" % calendar)
+    if shutil.which("systemctl"):
+        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, timeout=5)
+        subprocess.run(["systemctl", "--user", "enable", "--now", "auspex-cleaner.timer"],
+                       capture_output=True, timeout=5)
 
 
 def cache_root():
@@ -80,19 +142,60 @@ def clean(name):
     return ok
 
 
+def record(name, ok):
+    cfg = read_config()
+    mb = entry_mb(os.path.join(cache_root(), name)) if os.path.exists(os.path.join(cache_root(), name)) else 0
+    log = cfg.get("log", [])
+    log.append({"at": int(time.time()), "name": name, "ok": bool(ok), "mb": mb})
+    cfg["log"] = log[-30:]
+    write_config(cfg)
+
+
+def emit(out, extra=None):
+    cfg = read_config()
+    out["scheduleDays"] = cfg["scheduleDays"]
+    out["log"] = cfg["log"][-6:]
+    if extra:
+        out.update(extra)
+    print(json.dumps(out, separators=(",", ":")))
+
+
 def main():
     args = sys.argv[1:]
     command = args[0] if args else "scan"
     if command == "scan":
-        print(json.dumps(scan(), separators=(",", ":")))
+        emit(scan())
         return
     if command == "clean" and len(args) >= 2:
         ok = clean(args[1])
-        out = scan()
-        out["ok"] = ok
-        print(json.dumps(out, separators=(",", ":")))
+        record(args[1], ok)
+        emit(scan(), {"ok": ok})
         return
-    raise SystemExit("usage: cleaner [scan | clean <name>]")
+    if command == "auto":
+        cleared = 0
+        before = scan()
+        for entry in before["entries"]:
+            if clean(entry["name"]):
+                record(entry["name"], True)
+                cleared += 1
+        emit(scan(), {"ok": True, "cleared": cleared})
+        return
+    if command == "log":
+        cfg = read_config()
+        print(json.dumps({"ok": True, "log": cfg["log"]}, separators=(",", ":")))
+        return
+    if command == "config":
+        if len(args) >= 2 and args[1] == "get":
+            print(json.dumps(read_config(), separators=(",", ":")))
+            return
+        if len(args) >= 4 and args[1] == "set" and args[2] == "scheduleDays":
+            if not args[3].isdigit() or int(args[3]) not in SCHEDULE_VALUES:
+                raise SystemExit("cleaner: scheduleDays must be one of 0,1,3,7,30")
+            update_schedule(int(args[3]))
+            print(json.dumps(read_config(), separators=(",", ":")))
+            return
+        raise SystemExit("cleaner config get | cleaner config set scheduleDays <0|1|3|7|30>")
+    raise SystemExit("usage: cleaner [scan | clean <name> | auto | log | config get|set]")
 
 
 if __name__ == "__main__":

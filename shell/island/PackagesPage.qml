@@ -39,6 +39,10 @@ Item {
     var args
     if (helper === "paru") {
       args = action === "install" ? ["paru", "-S", name] : ["paru", "-R", name]
+    } else if (helper === "apt") {
+      args = ["sudo", "apt", action === "install" ? "install" : "remove", name]
+    } else if (helper === "dnf") {
+      args = ["sudo", "dnf", action === "install" ? "install" : "remove", name]
     } else {
       args = action === "install"
         ? ["sudo", "pacman", "-S", "--needed", name]

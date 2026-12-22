@@ -1,23 +1,62 @@
 #!/usr/bin/env python3
-# Upcoming appointments from iCalendar files in the calendar folder.
-#   calendar -> {"dir": "...", "events": [{"summary", "start", "end", "allday"}]}
-# Folder: AUSPEX_CALENDAR_DIR, then ~/.config/auspex/calendar. Times are epoch
-# seconds. Recurring events (RRULE) are skipped for now.
-# shortcut: top-level *.ics only and no RRULE/VALARM parsing; move to a real
-# iCalendar library when recurrence matters.
+# Upcoming appointments from iCalendar files.
+#   calendar                 -> {"dirs": [...], "events": [{"summary", "start", "end", "allday", "source"}]}
+#   calendar dirs
+#   calendar add-dir <path> | calendar remove-dir <path>
+#   calendar config get
+# Sources: AUSPEX_CALENDAR_DIR, configured dirs in ~/.config/auspex/calendar.json,
+# ~/.config/auspex/calendar, ~/.local/share/evolution/calendar and ~/.calendars.
+# Supports TZID parameters, EXDATE and RRULE (DAILY/WEEKLY/MONTHLY/YEARLY with
+# INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH).
 
 import calendar as _cal
 import glob
 import json
 import os
 import time
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+CONFIG = os.path.join(CONFIG_DIR, "auspex", "calendar.json")
+HORIZON_DAYS = 180
+MAX_EVENTS = 150
+
+WEEKDAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 
 
-def calendar_dir():
-    return os.environ.get("AUSPEX_CALENDAR_DIR") or os.path.join(CONFIG_DIR, "auspex", "calendar")
+def configured_dirs():
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("dirs"), list):
+            return [str(os.path.expanduser(item)) for item in data["dirs"] if str(item).strip()]
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def write_dirs(dirs):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump({"dirs": dirs}, f, indent=2)
+        f.write("\n")
+
+
+def calendar_dirs():
+    override = os.environ.get("AUSPEX_CALENDAR_DIR")
+    if override:
+        return [os.path.expanduser(override)]
+    out = [os.path.join(CONFIG_DIR, "auspex", "calendar")]
+    for path in configured_dirs():
+        if path not in out:
+            out.append(path)
+    for candidate in (os.path.join(HOME, ".local", "share", "evolution", "calendar"),
+                      os.path.join(HOME, ".calendars")):
+        if os.path.isdir(candidate) and candidate not in out:
+            out.append(candidate)
+    return out
 
 
 def unfold(text):
@@ -30,38 +69,252 @@ def unfold(text):
     return lines
 
 
-def parse_dt(line):
-    raw = line.split(":", 1)[1].strip() if ":" in line else ""
+def split_prop(line):
+    if ":" not in line:
+        return "", {}, ""
+    head, value = line.split(":", 1)
+    parts = head.split(";")
+    key = parts[0].strip().upper()
+    params = {}
+    for part in parts[1:]:
+        if "=" in part:
+            name, val = part.split("=", 1)
+            params[name.strip().upper()] = val.strip().strip('"')
+    return key, params, value
+
+
+def tz_of(params):
+    name = params.get("TZID")
+    if not name:
+        return None
+    try:
+        return ZoneInfo(name)
+    except Exception:
+        return None
+
+
+def parse_local(raw, params):
+    raw = raw.strip()
     if not raw:
-        return None, False
+        return None
     all_day = len(raw) == 8 and raw.isdigit()
     utc = raw.endswith("Z")
     raw = raw.rstrip("Z")
+    tz = timezone.utc if utc else tz_of(params)
     try:
         if "T" in raw:
-            date, clock = raw.split("T", 1)
-            y, m, d = int(date[0:4]), int(date[4:6]), int(date[6:8])
-            hh = int(clock[0:2])
-            mm = int(clock[2:4])
-            ss = int(clock[4:6]) if len(clock) >= 6 else 0
-            if utc:
-                t = _cal.timegm((y, m, d, hh, mm, ss, 0, 0, 0))
-            else:
-                t = int(time.mktime((y, m, d, hh, mm, ss, 0, 0, -1)))
-            return int(t), False
+            dpart, cpart = raw.split("T", 1)
+            y, m, d = int(dpart[0:4]), int(dpart[4:6]), int(dpart[6:8])
+            hh, mm = int(cpart[0:2]), int(cpart[2:4])
+            ss = int(cpart[4:6]) if len(cpart) >= 6 else 0
+            naive = datetime(y, m, d, hh, mm, ss)
+            if tz is not None:
+                aware = naive.replace(tzinfo=tz)
+                return aware, int(aware.timestamp()), False, aware
+            return naive, int(time.mktime(naive.timetuple())), False, naive
         y, m, d = int(raw[0:4]), int(raw[4:6]), int(raw[6:8])
-        return int(time.mktime((y, m, d, 0, 0, 0, 0, 0, -1))), True
+        naive = datetime(y, m, d)
+        tz_local = tz
+        if tz_local is not None:
+            aware = naive.replace(tzinfo=tz_local)
+            return aware, int(aware.timestamp()), True, aware
+        return naive, int(time.mktime(naive.timetuple())), True, naive
     except (ValueError, IndexError):
-        return None, False
+        return None
 
 
 def clean(text):
-    return text.replace("\\n", " ").replace("\\,", ",").replace("\\;", ";").strip()
+    return text.replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";").strip()
 
 
-def read_events(folder, now):
+def parse_rrule(value):
+    out = {}
+    for part in str(value).split(";"):
+        if "=" in part:
+            key, val = part.split("=", 1)
+            out[key.strip().upper()] = val.strip()
+    return out
+
+
+def parse_exdates(value, params):
+    out = set()
+    for raw in str(value).split(","):
+        parsed = parse_local(raw, params)
+        if parsed is not None:
+            out.add(parsed[1])
+    return out
+
+
+def duration_seconds(value):
+    if not value or not value.startswith("P"):
+        return None
+    total = 0
+    date_part, _, time_part = value[1:].partition("T")
+    try:
+        if "D" in date_part:
+            total += int(date_part.split("D")[0].rstrip("W")) * 86400
+        if "W" in date_part:
+            total += int(date_part.split("W")[0]) * 604800
+        if "H" in time_part:
+            total += int(time_part.split("H")[0]) * 3600
+        if "M" in time_part.split("H")[-1]:
+            total += int(time_part.split("M")[0].split("H")[-1]) * 60
+        if "S" in time_part:
+            total += int(time_part.split("S")[0].split("M")[-1].split("H")[-1])
+    except (ValueError, IndexError):
+        return None
+    return total
+
+
+def add_months(dt, months):
+    month = dt.month - 1 + months
+    year = dt.year + month // 12
+    month = month % 12 + 1
+    days = _cal.monthrange(year, month)[1]
+    return dt.replace(year=year, month=month, day=min(dt.day, days))
+
+
+def occurrence_epochs(dt, params, start_epoch, allday, rule, horizon, until_epoch=None):
+    """Yield epoch timestamps for recurring occurrences from DTSTART."""
+    freq = str(rule.get("FREQ") or "").upper()
+    if freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY"):
+        return
+    try:
+        interval = max(1, int(rule.get("INTERVAL") or 1))
+    except ValueError:
+        interval = 1
+    count = None
+    if rule.get("COUNT"):
+        try:
+            count = max(1, int(rule["COUNT"]))
+        except ValueError:
+            count = None
+    until = until_epoch
+    if rule.get("UNTIL"):
+        params_until = {"TZID": params.get("TZID", "")} if params.get("TZID") else {}
+        parsed = parse_local(rule["UNTIL"], params_until)
+        if parsed is not None:
+            until = parsed[1]
+            if parsed[2]:
+                until += 86399
+    byday = [WEEKDAYS[token[-2:]] for token in str(rule.get("BYDAY") or "").split(",")
+             if token[-2:] in WEEKDAYS]
+    bymonthday = []
+    for token in str(rule.get("BYMONTHDAY") or "").split(","):
+        try:
+            bymonthday.append(int(token))
+        except ValueError:
+            pass
+    bymonth = []
+    for token in str(rule.get("BYMONTH") or "").split(","):
+        try:
+            bymonth.append(int(token))
+        except ValueError:
+            pass
+
+    def to_epoch(when):
+        if when.tzinfo is not None:
+            return int(when.timestamp())
+        return int(time.mktime(when.timetuple()))
+
+    emitted = 0
+    generated = 0
+    # Yield DTSTART itself first.
+    first = start_epoch
+    if first <= horizon and (until is None or first <= until):
+        yield first
+    generated += 1
+    if count is not None and generated >= count:
+        return
+
+    day_time = dt.timetz().replace(tzinfo=None) if hasattr(dt, "timetz") else None
+    tzinfo = dt.tzinfo
+
+    def combine(day):
+        base = datetime(day.year, day.month, day.day, day_time.hour, day_time.minute, day_time.second)
+        if tzinfo is not None:
+            base = base.replace(tzinfo=tzinfo)
+        return base
+
+    if freq == "DAILY":
+        step = 1
+        while generated < 1000:
+            candidate = dt + timedelta(days=interval * step)
+            step += 1
+            epoch = to_epoch(candidate)
+            if epoch > horizon or (until is not None and epoch > until):
+                break
+            yield epoch
+            generated += 1
+            if count is not None and generated >= count:
+                return
+    elif freq == "WEEKLY":
+        week_start = dt.date() - timedelta(days=dt.weekday())
+        days = sorted(byday) if byday else [dt.weekday()]
+        weeks = 0
+        while generated < 1000 and weeks < 500:
+            week_base = week_start + timedelta(days=weeks * 7 * interval)
+            weeks += 1
+            for weekday in days:
+                day = week_base + timedelta(days=weekday)
+                when = combine(day)
+                epoch = to_epoch(when)
+                if epoch <= start_epoch:
+                    continue
+                if epoch > horizon or (until is not None and epoch > until):
+                    return
+                yield epoch
+                generated += 1
+                if count is not None and generated >= count:
+                    return
+    elif freq == "MONTHLY":
+        months = 1
+        while generated < 1000 and months < 400:
+            when_base = add_months(dt, interval * months)
+            months += 1
+            days = bymonthday if bymonthday else [when_base.day]
+            days_in_month = _cal.monthrange(when_base.year, when_base.month)[1]
+            for day in sorted(days):
+                if day < 1 or day > days_in_month:
+                    continue
+                when = combine(date(when_base.year, when_base.month, day))
+                epoch = to_epoch(when)
+                if epoch <= start_epoch:
+                    continue
+                if epoch > horizon or (until is not None and epoch > until):
+                    return
+                yield epoch
+                generated += 1
+                if count is not None and generated >= count:
+                    return
+    elif freq == "YEARLY":
+        years = 1
+        while generated < 1000 and years < 120:
+            when_base = add_months(dt, 12 * interval * years)
+            years += 1
+            months = bymonth if bymonth else [when_base.month]
+            for month in sorted(months):
+                days = bymonthday if bymonthday else [when_base.day]
+                days_in_month = _cal.monthrange(when_base.year, month)[1]
+                for day in sorted(days):
+                    if day < 1 or day > days_in_month:
+                        continue
+                    when = combine(date(when_base.year, month, day))
+                    epoch = to_epoch(when)
+                    if epoch <= start_epoch:
+                        continue
+                    if epoch > horizon or (until is not None and epoch > until):
+                        return
+                    yield epoch
+                    generated += 1
+                    if count is not None and generated >= count:
+                        return
+
+
+def read_events(now, files):
     events = []
-    for path in sorted(glob.glob(os.path.join(folder, "*.ics"))):
+    horizon = now + HORIZON_DAYS * 86400
+    for path in files:
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as f:
                 lines = unfold(f.read())
@@ -74,32 +327,101 @@ def read_events(folder, now):
                 block = {}
                 continue
             if upper.startswith("END:VEVENT") and block is not None:
-                start, allday = parse_dt(block["DTSTART"]) if "DTSTART" in block else (None, False)
-                if start is not None:
+                start_info = parse_local(split_prop(block["DTSTART"])[2], split_prop(block["DTSTART"])[1]) \
+                    if "DTSTART" in block else None
+                if start_info is not None:
+                    start_dt, start, allday, _ = start_info
                     end = start + (86400 if allday else 3600)
                     if "DTEND" in block:
-                        parsed, _ = parse_dt(block["DTEND"])
+                        key, params, value = split_prop(block["DTEND"])
+                        parsed = parse_local(value, params)
                         if parsed is not None:
-                            end = parsed
-                    if end >= now:
-                        summary = clean(block["SUMMARY"].split(":", 1)[1]) if "SUMMARY" in block else "(no title)"
-                        events.append({"summary": summary, "start": start, "end": end, "allday": allday})
+                            end = parsed[1]
+                    elif "DURATION" in block:
+                        secs = duration_seconds(split_prop(block["DURATION"])[2])
+                        if secs:
+                            end = start + secs
+                    duration = max(0, end - start)
+                    summary = clean(split_prop(block["SUMMARY"])[2]) if "SUMMARY" in block else "(no title)"
+                    rule = parse_rrule(split_prop(block["RRULE"])[2]) if "RRULE" in block else None
+                    exdates = parse_exdates(split_prop(block["EXDATE"])[2], split_prop(block["EXDATE"])[1]) \
+                        if "EXDATE" in block else set()
+                    params = split_prop(block["DTSTART"])[1]
+                    starts = []
+                    if rule is not None:
+                        for epoch in occurrence_epochs(start_dt, params, start, allday, rule, horizon):
+                            if epoch in exdates:
+                                continue
+                            starts.append(epoch)
+                    else:
+                        starts = [start]
+                    for occ_start in starts:
+                        occ_end = occ_start + duration
+                        if occ_end < now:
+                            continue
+                        events.append({
+                            "summary": summary,
+                            "start": occ_start,
+                            "end": occ_end,
+                            "allday": allday,
+                            "source": os.path.basename(path),
+                        })
                 block = None
                 continue
             if block is None or ":" not in line:
                 continue
-            key = line.split(":", 1)[0].split(";", 1)[0].strip().upper()
-            if key in ("SUMMARY", "DTSTART", "DTEND"):
+            key, _params, _value = split_prop(line)
+            if key in ("SUMMARY", "DTSTART", "DTEND", "RRULE", "EXDATE", "DURATION"):
                 block[key] = line
     events.sort(key=lambda item: item["start"])
-    return events[:12]
+    return events[:MAX_EVENTS]
+
+
+def ics_files(dirs):
+    files = []
+    seen = set()
+    for folder in dirs:
+        if not os.path.isdir(folder):
+            continue
+        for root, _subdirs, names in os.walk(folder):
+            depth = root[len(folder):].count(os.sep)
+            if depth > 5:
+                _subdirs[:] = []
+                continue
+            for name in sorted(names):
+                if not name.lower().endswith(".ics"):
+                    continue
+                path = os.path.join(root, name)
+                if path not in seen:
+                    seen.add(path)
+                    files.append(path)
+    return files
 
 
 def main():
-    folder = calendar_dir()
+    args = __import__("sys").argv[1:]
+    if args and args[0] in ("dirs", "config", "add-dir", "remove-dir"):
+        if args[0] == "add-dir" and len(args) >= 2:
+            path = os.path.abspath(os.path.expanduser(" ".join(args[1:])))
+            dirs = configured_dirs()
+            if path not in dirs:
+                dirs.append(path)
+                write_dirs(dirs)
+            print(json.dumps({"ok": True, "dirs": calendar_dirs()}, separators=(",", ":")))
+            return
+        if args[0] == "remove-dir" and len(args) >= 2:
+            path = os.path.abspath(os.path.expanduser(" ".join(args[1:])))
+            write_dirs([d for d in configured_dirs() if d != path])
+            print(json.dumps({"ok": True, "dirs": calendar_dirs()}, separators=(",", ":")))
+            return
+        print(json.dumps({"dirs": calendar_dirs(), "configured": configured_dirs()}, separators=(",", ":")))
+        return
+    folder = calendar_dirs()
+    files = ics_files(folder)
     now = int(time.time())
-    events = read_events(folder, now)
-    print(json.dumps({"dir": folder, "events": events}, separators=(",", ":")))
+    events = read_events(now, files)
+    print(json.dumps({"dir": folder[0] if folder else "", "dirs": folder, "events": events},
+                     separators=(",", ":")))
 
 
 if __name__ == "__main__":

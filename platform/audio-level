@@ -1,12 +1,87 @@
 #!/usr/bin/env python3
-# Stream a 0..1 loudness level (~10 per second) from the default sink monitor
+# Stream multi-band loudness (5 bands, 0..1 each) from the default sink monitor
 # for the live equalizer. Exits quietly when parec or pactl is missing.
+#   audio-level [selftest]
 
+import cmath
 import math
 import os
 import shutil
 import struct
 import subprocess
+import sys
+
+RATE = 22050
+BANDS = [(40, 150), (150, 400), (400, 1000), (1000, 3000), (3000, 8000)]
+FFT_SIZE = 512
+
+
+def fft(values):
+    n = len(values)
+    data = list(values)
+    j = 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit:
+            j ^= bit
+            bit >>= 1
+        j ^= bit
+        if i < j:
+            data[i], data[j] = data[j], data[i]
+    length = 2
+    while length <= n:
+        angle = -2 * math.pi / length
+        wlen = complex(math.cos(angle), math.sin(angle))
+        for i in range(0, n, length):
+            w = 1 + 0j
+            for k in range(i, i + length // 2):
+                u = data[k]
+                v = data[k + length // 2] * w
+                data[k] = u + v
+                data[k + length // 2] = u - v
+                w *= wlen
+        length <<= 1
+    return data
+
+
+def band_levels(samples, rate=RATE):
+    n = len(samples)
+    if n == 0:
+        return [0.0] * len(BANDS)
+    window_len = min(FFT_SIZE, n)
+    start = n - window_len
+    frames = []
+    for i in range(window_len):
+        window = 0.5 - 0.5 * math.cos(2 * math.pi * i / (window_len - 1)) if window_len > 1 else 1.0
+        frames.append(samples[start + i] / 32768.0 * window)
+    while len(frames) < FFT_SIZE:
+        frames.append(0.0)
+    spectrum = fft(frames)
+    bin_width = rate / FFT_SIZE
+    out = []
+    for low, high in BANDS:
+        first = max(1, int(low / bin_width))
+        last = min(FFT_SIZE // 2, int(high / bin_width))
+        peak = 0.0
+        for index in range(first, last + 1):
+            magnitude = abs(spectrum[index])
+            if magnitude > peak:
+                peak = magnitude
+        normalized = min(1.0, max(0.0, math.log10(1.0 + peak) / 2.0))
+        out.append(normalized)
+    return out
+
+
+def selftest():
+    sine = [int(20000 * math.sin(2 * math.pi * 440 * i / RATE)) for i in range(FFT_SIZE)]
+    bands = band_levels(sine)
+    top = bands.index(max(bands))
+    if top != 2:
+        raise SystemExit("audio-level selftest: 440Hz landed in band %d (%s)" % (top, bands))
+    silent = band_levels([0] * FFT_SIZE)
+    if max(silent) > 0.01:
+        raise SystemExit("audio-level selftest: silence is not quiet")
+    print("selftest ok")
 
 
 def sink_monitor():
@@ -20,33 +95,34 @@ def sink_monitor():
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "selftest":
+        selftest()
+        return
     if not shutil.which("parec"):
         return
     monitor = sink_monitor()
     if monitor == "":
         return
-    command = ["parec", "--raw", "--format=s16le", "--rate=22050", "--channels=1", "-d", monitor]
+    command = ["parec", "--raw", "--format=s16le", "--rate=%d" % RATE, "--channels=1", "-d", monitor]
     try:
         proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
         return
-    shown = 0.0
+    shown = [0.0] * len(BANDS)
     try:
         while True:
-            chunk = proc.stdout.read(4410)
+            chunk = proc.stdout.read(2048)
             if not chunk:
                 break
             count = len(chunk) // 2
             if count == 0:
                 continue
             samples = struct.unpack("<%dh" % count, chunk[: count * 2])
-            sampled = samples[::4]
-            energy = sum(value * value for value in sampled) / len(sampled)
-            rms = math.sqrt(energy) / 32768.0
-            raw = min(1.0, rms * 5.0)
-            shown = shown * 0.5 + raw * 0.5
+            raw = band_levels(samples)
+            for index in range(len(shown)):
+                shown[index] = shown[index] * 0.45 + raw[index] * 0.55
             try:
-                print("%.2f" % shown, flush=True)
+                print(" ".join("%.2f" % value for value in shown), flush=True)
             except BrokenPipeError:
                 os._exit(0)
     except (KeyboardInterrupt, BrokenPipeError):

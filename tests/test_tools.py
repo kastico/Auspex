@@ -107,6 +107,49 @@ esac''')
         self.assertEqual(data["results"][0]["description"], "A test package")
         self.assertFalse(data["results"][1]["installed"])
 
+    def test_updates_apt_and_flatpak_and_packages_apt(self):
+        self.fake("apt", 'printf "pkg/jammy-updates 2.0 amd64 [upgradable from: 1.0]\npkg2/jammy 3.0 amd64 [upgradable from: 2.0]\n"')
+        self.fake("flatpak", 'if [ "$1" = "remote-ls" ]; then printf "Example App\t1.5\n"; fi')
+        py = self.bin / "python3"
+        if not py.exists():
+            os.symlink(sys.executable, py)
+        env = dict(self.env, PATH=str(self.bin), XDG_CONFIG_HOME=str(self.base / "config"))
+        data = self.run_adapter("updates", "list", env=env)
+        self.assertEqual(data["manager"], "apt")
+        names = {item["name"]: item for item in data["updates"]}
+        self.assertEqual(names["pkg"]["old"], "1.0")
+        self.assertEqual(names["pkg"]["new"], "2.0")
+        self.assertEqual(names["Example App"]["source"], "flatpak")
+
+        self.fake("apt-cache", 'printf "querypkg - A test package\n"')
+        self.fake("dpkg-query", 'printf "install ok installed querypkg\n"')
+        packages = self.run_adapter("packages", "search", "query", env=env)
+        self.assertEqual(packages["helper"], "apt")
+        self.assertEqual(packages["results"][0]["name"], "querypkg")
+        self.assertTrue(packages["results"][0]["installed"])
+
+    def test_wallpaper_per_monitor_and_config_dir(self):
+        images = self.base / "walls"
+        images.mkdir()
+        (images / "a.png").write_bytes(b"x")
+        self.fake("hyprctl", '''case "$1 $2" in
+  "monitors -j") printf '[{"name":"DP-1"},{"name":"HDMI-A-1"}]' ;;
+  "hyprpaper listactive") printf "DP-1: %s\n" "$FAKE_ACTIVE_WALL" ;;
+  "hyprpaper wallpaper") exit 0 ;;
+esac''')
+        env = dict(self.env, XDG_CONFIG_HOME=str(self.base / "config"),
+                   PATH=str(self.bin) + os.pathsep + os.environ.get("PATH", ""),
+                   FAKE_ACTIVE_WALL=str(images / "a.png"))
+        added = json.loads(subprocess.run([str(PLATFORM / "wallpaper"), "config", "set", "dir", str(images)],
+                                          capture_output=True, text=True, env=env).stdout)
+        self.assertEqual(added["dir"], str(images))
+        result = json.loads(subprocess.run([str(PLATFORM / "wallpaper"), "set", str(images / "a.png"), "HDMI-A-1"],
+                                           capture_output=True, text=True, env=env).stdout)
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["monitors"]), 2)
+        state = json.loads((self.base / "config" / "auspex" / "wallpaper.json").read_text())
+        self.assertEqual(state["perMonitor"]["HDMI-A-1"], str(images / "a.png"))
+
     def test_recorder_reports_missing_wf_recorder(self):
         py = self.bin / "python3"
         if not py.exists():

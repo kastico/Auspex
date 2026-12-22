@@ -7,17 +7,20 @@ id=$("$here/detect")
 
 case "$id" in
 arch | cachyos | endeavouros | manjaro | garuda)
-  exec sudo pacman -Syu
+  sudo pacman -Syu
   ;;
 debian | ubuntu | linuxmint | pop)
-  exec sudo sh -c 'apt update && apt upgrade'
+  sudo sh -c 'apt update && apt upgrade'
   ;;
 fedora | rhel | centos)
-  exec sudo dnf upgrade
+  sudo dnf upgrade
   ;;
 *)
   echo "Auspex: no update command for '$id'"
-  printf 'Press Enter to close...'
-  read _
   ;;
 esac
+if command -v flatpak >/dev/null 2>&1; then
+  flatpak update -y
+fi
+printf 'Press Enter to close...'
+read _

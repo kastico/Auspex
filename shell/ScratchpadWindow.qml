@@ -1,8 +1,10 @@
 import QtQuick
+import QtQuick.Dialogs
 import Quickshell
 import Quickshell.Io
 
-// Scratchpad: a floating autosaved note kept in ~/.config/auspex/scratchpad.md.
+// Scratchpad: autosaved markdown notes with tabs, a preview and export.
+// Notes live under ~/.config/auspex/scratchpad/ through platform/scratchpad.
 FloatingWindow {
   id: window
 
@@ -10,24 +12,79 @@ FloatingWindow {
   property string savedText: ""
   property string status: ""
   property bool loaded: false
+  property bool preview: false
+  property var notes: []
+  property string currentId: ""
+  property string currentPath: ""
 
   visible: window.ui ? window.ui.scratchpadOpen : false
   title: "Auspex Scratchpad"
-  implicitWidth: 560
-  implicitHeight: 420
-  minimumSize: Qt.size(360, 260)
+  implicitWidth: 620
+  implicitHeight: 440
+  minimumSize: Qt.size(380, 280)
   color: Config.color("background", "#0e1114")
 
   onVisibleChanged: {
     if (window.visible) {
       window.loaded = false
       editor.text = ""
-      noteFile.reload()
+      window.refreshNotes()
       editor.forceActiveFocus()
     } else if (window.ui) {
       window.save()
       window.ui.scratchpadOpen = false
     }
+  }
+
+  function refreshNotes() {
+    if (!listProc.running) listProc.running = true
+  }
+
+  function applyList(text, switchNote) {
+    try {
+      var data = JSON.parse(text)
+      if (!data || !Array.isArray(data.notes)) return
+      window.notes = data.notes
+      var wanted = String(data.current || "")
+      var next = null
+      for (var i = 0; i < window.notes.length; i++) {
+        if (window.notes[i].id === wanted) next = window.notes[i]
+      }
+      if (next === null && window.notes.length > 0) next = window.notes[0]
+      if (next === null) return
+      if (switchNote && (next.id !== window.currentId || window.currentPath === "")) {
+        window.loaded = false
+        window.currentId = String(next.id)
+        window.currentPath = String(next.path)
+      } else if (window.currentPath === "") {
+        window.loaded = false
+        window.currentId = String(next.id)
+        window.currentPath = String(next.path)
+      }
+    } catch (e) {}
+  }
+
+  function selectNote(id) {
+    if (id === window.currentId) return
+    window.save()
+    window.runAction(["select", String(id)], true)
+  }
+
+  function createNote() {
+    window.save()
+    window.runAction(["create", "Note"], true)
+  }
+
+  function deleteNote() {
+    if (window.notes.length <= 1 || window.currentId === "") return
+    window.runAction(["delete", String(window.currentId)], true)
+  }
+
+  function runAction(args, reloadNote) {
+    if (notesProc.running) return
+    notesProc.reloadNote = reloadNote
+    notesProc.command = [Config.platformDir + "/scratchpad"].concat(args)
+    notesProc.running = true
   }
 
   function load() {
@@ -38,7 +95,7 @@ FloatingWindow {
   }
 
   function save() {
-    if (!window.loaded) return
+    if (!window.loaded || window.currentPath === "") return
     if (editor.text === window.savedText) return
     noteFile.setText(editor.text)
     window.savedText = editor.text
@@ -56,12 +113,59 @@ FloatingWindow {
     onTriggered: window.status = ""
   }
 
+  property Process listProc: Process {
+    command: [Config.platformDir + "/scratchpad", "list"]
+    stdout: StdioCollector {
+      onStreamFinished: window.applyList(text, true)
+    }
+  }
+
+  property Process notesProc: Process {
+    property bool reloadNote: false
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: window.applyList(text, notesProc.reloadNote)
+    }
+  }
+
+  property Process exportProc: Process {
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          window.status = data.ok ? "exported → " + data.path : (data.error || "export failed")
+        } catch (e) {
+          window.status = "export failed"
+        }
+        statusTimer.restart()
+      }
+    }
+  }
+
+  FileDialog {
+    id: exportPicker
+    title: "Export note"
+    fileMode: FileDialog.SaveFile
+    defaultSuffix: "md"
+    nameFilters: ["Markdown (*.md)", "All files (*)"]
+    onAccepted: {
+      var path = String(selectedFile)
+      if (path.indexOf("file://") === 0) path = decodeURIComponent(path.slice(7))
+      if (window.currentId === "") return
+      exportProc.command = [Config.platformDir + "/scratchpad", "export", window.currentId, path]
+      if (!exportProc.running) exportProc.running = true
+    }
+  }
+
   property FileView noteFile: FileView {
-    path: Config.userDir + "/scratchpad.md"
+    path: window.currentPath
     blockLoading: true
     printErrors: false
-    onLoaded: if (window.visible) window.load()
-    onLoadFailed: if (window.visible) {
+    watchChanges: true
+    onLoaded: if (window.visible && window.currentId !== "") window.load()
+    onFileChanged: reload()
+    onLoadFailed: if (window.visible && window.currentPath !== "") {
       editor.text = ""
       window.savedText = ""
       window.loaded = true
@@ -90,7 +194,7 @@ FloatingWindow {
       Row {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
+        spacing: 6
 
         Text {
           anchors.verticalCenter: parent.verticalCenter
@@ -102,10 +206,57 @@ FloatingWindow {
         }
 
         HubButton {
-          label: "clear"
+          label: window.preview ? "edit" : "preview"
+          selected: window.preview
           onClicked: {
-            editor.text = ""
             window.save()
+            window.preview = !window.preview
+          }
+        }
+
+        HubButton {
+          label: "+ tab"
+          onClicked: window.createNote()
+        }
+
+        HubButton {
+          label: "export"
+          enabled: window.currentId !== "" && !window.preview
+          onClicked: exportPicker.open()
+        }
+
+        HubButton {
+          label: "delete"
+          enabled: window.notes.length > 1
+          onClicked: window.deleteNote()
+        }
+      }
+    }
+
+    Flickable {
+      x: 14
+      y: 42
+      width: parent.width - 28
+      height: 26
+      clip: true
+      contentWidth: tabRow.implicitWidth
+      contentHeight: height
+      flickableDirection: Flickable.HorizontalFlick
+      boundsBehavior: Flickable.StopAtBounds
+
+      Row {
+        id: tabRow
+        spacing: 5
+
+        Repeater {
+          model: window.notes
+
+          HubButton {
+            required property var modelData
+            implicitHeight: 24
+            label: modelData.title
+            selected: modelData.id === window.currentId
+            onClicked: window.selectNote(modelData.id)
           }
         }
       }
@@ -113,16 +264,16 @@ FloatingWindow {
 
     Rectangle {
       x: 12
-      y: 44
+      y: 76
       width: parent.width - 24
-      height: parent.height - 76
+      height: parent.height - 108
       radius: 12
       color: Config.color("surface", "#171d21")
       border.width: 1
       border.color: Config.color("border", "#2a3035")
 
       Flickable {
-        id: editorFlick
+        visible: !window.preview
         anchors.fill: parent
         anchors.margins: 10
         clip: true
@@ -131,7 +282,7 @@ FloatingWindow {
 
         TextEdit {
           id: editor
-          width: editorFlick.width
+          width: parent ? parent.width : 0
           color: Config.color("foreground", "#e6dfd1")
           selectionColor: Config.color("accent", "#f04a32")
           selectedTextColor: Config.color("ink", "#0e1114")
@@ -142,13 +293,36 @@ FloatingWindow {
           Keys.onEscapePressed: if (window.ui) window.ui.scratchpadOpen = false
         }
       }
+
+      Flickable {
+        visible: window.preview
+        anchors.fill: parent
+        anchors.margins: 10
+        clip: true
+        contentWidth: width
+        contentHeight: markdownText.implicitHeight
+
+        Text {
+          id: markdownText
+          width: parent.width
+          text: editor.text
+          textFormat: Text.MarkdownText
+          wrapMode: Text.WordWrap
+          color: Config.color("foreground", "#e6dfd1")
+          linkColor: Config.color("accent", "#f04a32")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 11
+        }
+      }
     }
 
     Text {
       x: 16
       anchors.bottom: parent.bottom
-      anchors.bottomMargin: 8
-      text: "autosaved to ~/.config/auspex/scratchpad.md"
+      anchors.bottomMargin: 6
+      width: parent.width - 32
+      elide: Text.ElideMiddle
+      text: window.currentPath !== "" ? window.currentPath : "autosaved in ~/.config/auspex/scratchpad"
       color: Config.color("muted", "#8b918f")
       opacity: 0.7
       font.family: Config.value(Config.font, "family", "monospace")

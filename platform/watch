@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Watch a screen region as a live activity.
 #   watch get | pick | clear | set <geometry> | match <text> | check
-# State in ~/.config/auspex/watch.json: {"geometry": "x,y wxh", "match": "",
-# "hash": ""}. `check` captures the region with grim and reports whether it
-# changed; when tesseract is installed and a match string is set, it reports
-# whether the region's text contains it.
+# State in ~/.config/auspex/watch.json: geometry, match, hash, intervalMs,
+# notify and recent alert history. `check` captures the region with grim and
+# reports whether it changed; with tesseract and a match string it reports
+# whether the region's text contains it. `set-window` watches a window rect.
 
 import hashlib
 import json
@@ -24,22 +24,38 @@ def read_state():
         with open(STATE, "r", encoding="utf-8") as f:
             data = json.load(f)
             if isinstance(data, dict):
+                history = data.get("history") if isinstance(data.get("history"), list) else []
+                try:
+                    interval = max(500, min(60000, int(data.get("intervalMs") or 3000)))
+                except (TypeError, ValueError):
+                    interval = 3000
                 return {
                     "geometry": str(data.get("geometry") or ""),
                     "match": str(data.get("match") or ""),
                     "hash": str(data.get("hash") or ""),
+                    "intervalMs": interval,
+                    "notify": data.get("notify") is not False,
+                    "history": [item for item in history if isinstance(item, dict)][-10:],
                 }
     except (OSError, ValueError):
         pass
-    return {"geometry": "", "match": "", "hash": ""}
+    return {"geometry": "", "match": "", "hash": "", "intervalMs": 3000, "notify": True, "history": []}
 
 
 def write_state(state):
     directory = os.path.dirname(STATE)
     os.makedirs(directory, exist_ok=True)
     tmp = STATE + ".tmp"
+    payload = {
+        "geometry": state["geometry"],
+        "match": state["match"],
+        "hash": state["hash"],
+        "intervalMs": state.get("intervalMs", 3000),
+        "notify": state.get("notify", True),
+        "history": state.get("history", [])[-10:],
+    }
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"geometry": state["geometry"], "match": state["match"], "hash": state["hash"]}, f, indent=2)
+        json.dump(payload, f, indent=2)
         f.write("\n")
     os.replace(tmp, STATE)
 
@@ -50,7 +66,60 @@ def public(state):
         "match": state["match"],
         "available": shutil.which("grim") is not None,
         "ocr": shutil.which("tesseract") is not None,
+        "intervalMs": state.get("intervalMs", 3000),
+        "notify": state.get("notify", True),
+        "history": state.get("history", []),
     }
+
+
+def hypr_json(*args):
+    try:
+        result = subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=2)
+        if result.returncode == 0:
+            data = json.loads(result.stdout)
+            return data
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def window_geometry(target=""):
+    clients = hypr_json("clients", "-j")
+    active = hypr_json("activewindow", "-j")
+    chosen = None
+    if target:
+        for client in clients if isinstance(clients, list) else []:
+            if not isinstance(client, dict):
+                continue
+            if str(client.get("address") or "") == target or str(client.get("class") or "") == target \
+                    or str(client.get("title") or "") == target:
+                chosen = client
+                break
+    elif isinstance(active, dict) and active.get("address"):
+        address = str(active.get("address"))
+        for client in clients if isinstance(clients, list) else []:
+            if isinstance(client, dict) and str(client.get("address") or "") == address:
+                chosen = client
+                break
+        chosen = chosen or active
+    if chosen is None and isinstance(active, dict) and active.get("address"):
+        chosen = active
+    if not isinstance(chosen, dict):
+        return ""
+    at = chosen.get("at") if isinstance(chosen.get("at"), list) else None
+    size = chosen.get("size") if isinstance(chosen.get("size"), list) else None
+    if not at or not size or len(at) < 2 or len(size) < 2:
+        return ""
+    try:
+        return "%d,%d %dx%d" % (int(at[0]), int(at[1]), int(size[0]), int(size[1]))
+    except (TypeError, ValueError):
+        return ""
+
+
+def record(state, kind, text=""):
+    history = state.get("history") if isinstance(state.get("history"), list) else []
+    history.append({"at": int(__import__("time").time()), "kind": kind, "text": str(text)[:80]})
+    state["history"] = history[-10:]
 
 
 def capture(geometry):
@@ -92,6 +161,45 @@ def main():
         print(json.dumps(public(state)))
         return
 
+    if command == "set-window":
+        target = args[1] if len(args) >= 2 else ""
+        geometry = window_geometry(target)
+        if geometry == "":
+            info = public(state)
+            info["error"] = "no window geometry"
+            print(json.dumps(info))
+            return
+        state["geometry"] = geometry
+        state["hash"] = ""
+        write_state(state)
+        info = public(state)
+        info["ok"] = True
+        print(json.dumps(info))
+        return
+
+    if command == "config":
+        if len(args) >= 2 and args[1] == "get":
+            info = public(state)
+            info["ok"] = True
+            print(json.dumps(info))
+            return
+        if len(args) >= 4 and args[1] == "set":
+            key, value = args[2], " ".join(args[3:])
+            if key == "intervalMs":
+                if not value.isdigit() or not 500 <= int(value) <= 60000:
+                    raise SystemExit("watch: intervalMs must be 500-60000")
+                state["intervalMs"] = int(value)
+            elif key == "notify":
+                if value not in ("on", "off", "true", "false", "1", "0"):
+                    raise SystemExit("watch: notify must be on or off")
+                state["notify"] = value in ("on", "true", "1")
+            else:
+                raise SystemExit("watch: unknown setting %s" % key)
+            write_state(state)
+            print(json.dumps(public(state)))
+            return
+        raise SystemExit("watch: config get | config set intervalMs|notify <value>")
+
     if command == "pick":
         info = public(state)
         if not shutil.which("slurp"):
@@ -122,7 +230,6 @@ def main():
         digest = hashlib.sha1(data).hexdigest()
         changed = state["hash"] != "" and digest != state["hash"]
         state["hash"] = digest
-        write_state(state)
         text = ""
         matched = False
         if state["match"] != "" and info["ocr"]:
@@ -138,10 +245,18 @@ def main():
                 except (OSError, subprocess.SubprocessError):
                     text = ""
             matched = state["match"].lower() in text.lower()
-        print(json.dumps({"changed": changed, "matched": matched, "text": text[:200], **info}))
+        if changed:
+            record(state, "change", text)
+        if matched:
+            record(state, "match", text)
+        write_state(state)
+        print(json.dumps({"changed": changed, "matched": matched, "text": text[:200],
+                          "history": state.get("history", []), "intervalMs": state.get("intervalMs", 3000),
+                          "notify": state.get("notify", True), **info}))
         return
 
-    raise SystemExit("usage: watch [get | pick | clear | set <geometry> | match <text> | check]")
+    raise SystemExit("usage: watch [get | pick | set-window [target] | clear | set <geometry> | "
+                     "match <text> | check | config get|set]")
 
 
 if __name__ == "__main__":

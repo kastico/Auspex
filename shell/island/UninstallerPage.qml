@@ -67,7 +67,10 @@ Item {
       onStreamFinished: {
         try {
           var data = JSON.parse(text)
-          if (data.ok && data.kind === "package") {
+          if (data.ok && data.kind === "flatpak") {
+            Quickshell.execDetached(Config.terminal.concat(["flatpak", "uninstall", String(data.package)]))
+            page.status = "opening remover for " + data.package
+          } else if (data.ok && data.kind === "package") {
             var helper = data.helper === "paru" ? "paru" : "sudo"
             var args = data.helper === "paru"
               ? ["paru", "-R", String(data.package)]
@@ -256,7 +259,9 @@ Item {
               elide: Text.ElideRight
               text: appEntry.modelData.id + " · "
                 + (appEntry.modelData.owner === "package" ? appEntry.modelData.package
-                  : appEntry.modelData.owner === "user" ? "user entry" : "system entry")
+                  : appEntry.modelData.owner === "user" ? "user entry"
+                  : appEntry.modelData.owner === "flatpak" ? "flatpak"
+                  : appEntry.modelData.owner === "appimage" ? "appimage" : "system entry")
               color: Config.color("muted", "#8b918f")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 8

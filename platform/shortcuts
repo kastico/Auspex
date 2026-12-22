@@ -33,6 +33,7 @@ ACTIONS = [
     {"id": "switcher", "title": "Window switcher", "command": "auspex ipc call auspex switcher", "default": "SUPER + SHIFT + W"},
     {"id": "screenshot", "title": "Screenshot region", "command": "auspex run capture.region", "default": "SUPER + SHIFT + X"},
     {"id": "cleaning", "title": "Cleaning mode", "command": "auspex ipc call auspex cleaning", "default": ""},
+    {"id": "output", "title": "Switch audio output", "command": "auspex ipc call auspex output", "default": "SUPER + SHIFT + O"},
 ]
 DEFAULT_BINDINGS = {action["id"]: action["default"] for action in ACTIONS}
 

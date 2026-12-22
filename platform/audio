@@ -184,6 +184,8 @@ def print_state():
         "pinned": pinned,
         "priority": [str(name) for name in priority],
         "micMuted": bool(state.get("micMuted")),
+        "micIndicator": state.get("micIndicator") is not False,
+        "dropVolume": int(state.get("dropVolume", 30)),
     }, separators=(",", ":")))
 
 
@@ -210,14 +212,24 @@ def main():
             run(prefix + "-mute", str(index), "1" if target else "0")
         elif field == "sink" and command == "stream":
             list_sinks = sinks()
-            if len(list_sinks) >= 2:
-                current = item.get("sink") if isinstance(item, dict) else None
-                position = None
-                for position_index, sink in enumerate(list_sinks):
-                    if current is not None and str(sink["index"]) == str(current):
-                        position = position_index
-                nxt = list_sinks[((position if position is not None else 0) + 1) % len(list_sinks)]
-                run("move-sink-input", str(index), nxt["name"])
+            if value == "next":
+                if len(list_sinks) >= 2:
+                    current = item.get("sink") if isinstance(item, dict) else None
+                    position = None
+                    for position_index, sink in enumerate(list_sinks):
+                        if current is not None and str(sink["index"]) == str(current):
+                            position = position_index
+                    nxt = list_sinks[((position if position is not None else 0) + 1) % len(list_sinks)]
+                    run("move-sink-input", str(index), nxt["name"])
+            else:
+                target_sink = None
+                for sink in list_sinks:
+                    if str(sink["index"]) == str(value) or str(sink["name"]) == str(value):
+                        target_sink = sink["name"]
+                        break
+                if target_sink is None:
+                    raise SystemExit("audio: no sink %s" % value)
+                run("move-sink-input", str(index), target_sink)
         else:
             raise SystemExit("audio: unknown field %r" % field)
         print_state()
@@ -232,6 +244,36 @@ def main():
         if target is None:
             raise SystemExit("audio: no sink with index %s" % index)
         select_sink(target)
+        print_state()
+        return
+
+    if command == "default-source" and len(args) >= 2:
+        target = None
+        for source in sources():
+            if str(source["index"]) == str(args[1]) or source["name"] == args[1]:
+                target = source["name"]
+        if target is None:
+            raise SystemExit("audio: no source %s" % args[1])
+        run("set-default-source", target)
+        print_state()
+        return
+
+    if command == "drop-volume" and len(args) >= 2:
+        try:
+            value = max(0, min(100, int(round(float(args[1])))))
+        except (TypeError, ValueError):
+            raise SystemExit("audio: drop-volume needs a number")
+        state = read_state()
+        state["dropVolume"] = value
+        write_state(state)
+        print_state()
+        return
+
+    if command == "mic-indicator" and len(args) >= 2:
+        state = read_state()
+        current = state.get("micIndicator") is not False
+        state["micIndicator"] = parse_onoff(args[1], current)
+        write_state(state)
         print_state()
         return
 
@@ -257,6 +299,36 @@ def main():
             pinned.append(app)
         state["pinned"] = pinned
         write_state(state)
+        print_state()
+        return
+
+    if command == "pin-move" and len(args) >= 3:
+        app, direction = " ".join(args[1:-1]).strip(), args[2] if len(args) == 2 else args[-1]
+        direction = args[-1]
+        app = " ".join(args[1:-1]).strip()
+        state = read_state()
+        pinned = [str(name) for name in state.get("pinned", [])] if isinstance(state.get("pinned"), list) else []
+        if app in pinned and direction in ("up", "down"):
+            idx = pinned.index(app)
+            swap = idx - 1 if direction == "up" else idx + 1
+            if 0 <= swap < len(pinned):
+                pinned[idx], pinned[swap] = pinned[swap], pinned[idx]
+            state["pinned"] = pinned
+            write_state(state)
+        print_state()
+        return
+
+    if command == "prefer-move" and len(args) >= 3:
+        name, direction = args[1].strip(), args[2]
+        state = read_state()
+        priority = [str(item) for item in state.get("priority", [])] if isinstance(state.get("priority"), list) else []
+        if name in priority and direction in ("up", "down"):
+            idx = priority.index(name)
+            swap = idx - 1 if direction == "up" else idx + 1
+            if 0 <= swap < len(priority):
+                priority[idx], priority[swap] = priority[swap], priority[idx]
+            state["priority"] = priority
+            write_state(state)
         print_state()
         return
 
@@ -321,7 +393,10 @@ def main():
 
     raise SystemExit(
         "usage: audio [state | stream <index> volume|mute <v*> | sink|source <index> volume|mute <v*> | "
-        "default-sink <index> | cycle-sink | pin <app> | prefer <name> | priority-sync | mic-mute <on|off|toggle>]"
+        "default-sink <index> | default-source <index> | cycle-sink | drop-volume <pct> | "
+        "mic-indicator <on|off|toggle> | pin <app> | pin-move <app> up|down | prefer <name> | "
+        "prefer-move <name> up|down | priority-sync | mic-mute <on|off|toggle> | "
+        "stream <index> sink <next|index|name>]"
     )
 
 

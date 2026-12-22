@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Connected wireless accessories and their battery, from UPower (system bus).
-#   accessories -> {"devices": [{"key", "name", "percent", "state"}]}
+# Connected wireless accessories and their battery, from UPower and BlueZ.
+#   accessories -> {"devices": [{"key", "name", "percent", "state", "source"}]}
 # State is the UPower state number (1 charging, 2 discharging, 4 full, ...).
 
 import json
@@ -21,6 +21,43 @@ def busctl(*args):
 def prop_value(obj, name):
     entry = obj.get(name) if isinstance(obj, dict) else None
     return entry.get("data") if isinstance(entry, dict) else None
+
+
+def bluez_devices():
+    data = busctl("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
+    if not isinstance(data, dict):
+        return []
+    raw = data.get("data")
+    managed = raw[0] if isinstance(raw, list) and raw and isinstance(raw[0], dict) else raw
+    if not isinstance(managed, dict):
+        return []
+    out = []
+    for path, interfaces in managed.items():
+        if not isinstance(interfaces, dict):
+            continue
+        battery = interfaces.get("org.bluez.Battery1")
+        if not isinstance(battery, dict):
+            continue
+        percent = prop_value(battery, "Percentage")
+        if percent is None:
+            continue
+        device = interfaces.get("org.bluez.Device1") if isinstance(interfaces.get("org.bluez.Device1"), dict) else {}
+        connected = prop_value(device, "Connected") if device else True
+        if device and connected is False:
+            continue
+        try:
+            percent = int(round(float(percent)))
+        except (TypeError, ValueError):
+            continue
+        name = prop_value(device, "Name") or prop_value(device, "Alias") or str(path).rsplit("/", 1)[-1]
+        out.append({
+            "key": str(path).rsplit("/", 1)[-1],
+            "name": str(name),
+            "percent": percent,
+            "state": 0,
+            "source": "bluez",
+        })
+    return out
 
 
 def main():
@@ -62,7 +99,14 @@ def main():
             "name": str(name),
             "percent": percent,
             "state": int(state),
+            "source": "upower",
         })
+    seen = {item["key"] for item in devices}
+    seen_names = {item["name"].lower() for item in devices}
+    for item in bluez_devices():
+        if item["key"] in seen or item["name"].lower() in seen_names:
+            continue
+        devices.append(item)
     devices.sort(key=lambda item: item["percent"])
     print(json.dumps({"devices": devices}, separators=(",", ":")))
 

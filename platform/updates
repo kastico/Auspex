@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-# Pending package updates.
-#   updates list -> {"manager": "pacman", "updates": [{"name", "old", "new"}]}
+# Pending package updates from pacman, apt, dnf and flatpak.
+#   updates list -> {"manager": "pacman"|"apt"|"dnf"|"flatpak"|"unknown",
+#                    "managers": [...], "updates": [{"name", "old", "new"}]}
 import json
+import re
 import shutil
 import subprocess
 
@@ -15,24 +17,99 @@ def from_lines(lines):
     return out
 
 
-def main():
+def pacman_updates():
     updates = []
-    manager = "unknown"
     if shutil.which("checkupdates"):
-        manager = "pacman"
         try:
             result = subprocess.run(["checkupdates"], capture_output=True, text=True, timeout=60)
             updates = from_lines(result.stdout.splitlines())
         except (OSError, subprocess.SubprocessError):
             updates = []
     if not updates and shutil.which("pacman"):
-        manager = "pacman"
         try:
             result = subprocess.run(["pacman", "-Qu"], capture_output=True, text=True, timeout=20)
             updates = from_lines(result.stdout.splitlines())
         except (OSError, subprocess.SubprocessError):
             updates = []
-    print(json.dumps({"manager": manager, "updates": updates}, separators=(",", ":")))
+    return updates
+
+
+def apt_updates():
+    updates = []
+    try:
+        out = subprocess.run(["apt", "list", "--upgradable"], capture_output=True, text=True,
+                             timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return updates
+    for line in out.splitlines():
+        if "/" not in line or "upgradable" not in line:
+            continue
+        match = re.match(r"^([^/\s]+)/\S+\s+(\S+)", line)
+        old_match = re.search(r"upgradable from:\s*([^\s\]]+)", line)
+        if match:
+            item = {"name": match.group(1), "old": old_match.group(1) if old_match else "",
+                    "new": match.group(2)}
+            updates.append(item)
+    return updates
+
+
+def dnf_updates():
+    updates = []
+    try:
+        result = subprocess.run(["dnf", "-q", "check-update"], capture_output=True, text=True, timeout=45)
+        out = result.stdout
+    except (OSError, subprocess.SubprocessError):
+        return updates
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 3 or "." not in parts[0] or "/" in parts[0]:
+            continue
+        if parts[0].startswith(("Last", "Obsoleting", "Security")):
+            continue
+        name = parts[0].rsplit(".", 1)[0]
+        updates.append({"name": name, "old": "", "new": parts[1], "source": "dnf"})
+    return updates
+
+
+def flatpak_updates():
+    updates = []
+    if not shutil.which("flatpak"):
+        return updates
+    try:
+        out = subprocess.run(["flatpak", "remote-ls", "--updates", "--columns=name,version"],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return updates
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2 and parts[0].strip():
+            updates.append({"name": parts[0].strip(), "old": "", "new": parts[1].strip(),
+                            "source": "flatpak"})
+    return updates
+
+
+def main():
+    updates = []
+    managers = []
+    if shutil.which("checkupdates") or shutil.which("pacman"):
+        found = pacman_updates()
+        if shutil.which("checkupdates") or shutil.which("pacman"):
+            managers.append("pacman")
+        updates.extend(found)
+    elif shutil.which("apt"):
+        managers.append("apt")
+        updates.extend(apt_updates())
+    elif shutil.which("dnf"):
+        managers.append("dnf")
+        updates.extend(dnf_updates())
+    flatpak = flatpak_updates()
+    if flatpak:
+        managers.append("flatpak")
+        updates.extend(flatpak)
+    if not managers:
+        managers = ["unknown"]
+    print(json.dumps({"manager": managers[0], "managers": managers, "updates": updates},
+                     separators=(",", ":")))
 
 
 if __name__ == "__main__":

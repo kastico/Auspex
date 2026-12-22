@@ -101,6 +101,7 @@ ShellRoot {
     function cleaning(): void { shell.ui.cleaningOpen = !shell.ui.cleaningOpen }
     function switcher(): void { shell.ui.switcherOpen = !shell.ui.switcherOpen }
     function maximize(): void { Quickshell.execDetached([Config.platformDir + "/windows", "maximize"]) }
+    function output(): void { Sound.cycleSink() }
     function editor(path: string): void {
       shell.ui.editorPath = path
       shell.ui.editorOpen = true

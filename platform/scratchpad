@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+# Scratchpad notes: tabs stored as markdown files under
+# ~/.config/auspex/scratchpad/, current tab in ~/.config/auspex/scratchpad.json.
+#   scratchpad list
+#   scratchpad create [title...]
+#   scratchpad select <id>
+#   scratchpad delete <id>
+#   scratchpad export <id> <destination>
+
+import json
+import os
+import re
+import shutil
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_DIR = os.path.join(CONFIG_DIR, "auspex")
+STORE = os.path.join(USER_DIR, "scratchpad")
+LEGACY = os.path.join(USER_DIR, "scratchpad.md")
+STATE = os.path.join(USER_DIR, "scratchpad.json")
+
+
+def read_state():
+    try:
+        with open(STATE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return {"current": str(data.get("current") or "")}
+    except (OSError, ValueError):
+        pass
+    return {"current": ""}
+
+
+def write_state(state):
+    os.makedirs(USER_DIR, exist_ok=True)
+    with open(STATE, "w", encoding="utf-8") as f:
+        json.dump({"current": state.get("current", "")}, f, indent=2)
+        f.write("\n")
+
+
+def ensure_store():
+    os.makedirs(STORE, exist_ok=True)
+    notes = [name for name in os.listdir(STORE) if name.endswith(".md")]
+    if not notes:
+        if os.path.isfile(LEGACY):
+            try:
+                shutil.copyfile(LEGACY, os.path.join(STORE, "main.md"))
+            except OSError:
+                pass
+        if not [name for name in os.listdir(STORE) if name.endswith(".md")]:
+            with open(os.path.join(STORE, "main.md"), "w", encoding="utf-8") as f:
+                f.write("# Scratchpad\n\n")
+
+
+def note_title(path, ident):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                text = line.strip().lstrip("#").strip()
+                if text:
+                    return text[:40]
+    except OSError:
+        pass
+    return ident
+
+
+def note_list():
+    ensure_store()
+    state = read_state()
+    notes = []
+    for name in sorted(os.listdir(STORE)):
+        if not name.endswith(".md"):
+            continue
+        ident = name[:-3]
+        path = os.path.join(STORE, name)
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        notes.append({"id": ident, "title": note_title(path, ident), "path": path, "mtime": int(mtime)})
+    notes.sort(key=lambda item: item["id"])
+    current = state.get("current", "")
+    if current not in [item["id"] for item in notes]:
+        current = notes[0]["id"] if notes else ""
+        write_state({"current": current})
+    return {"ok": True, "dir": STORE, "notes": notes, "current": current}
+
+
+def valid_id(ident):
+    return bool(re.fullmatch(r"[A-Za-z0-9_-]{1,60}", ident)) and os.path.isfile(os.path.join(STORE, ident + ".md"))
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        print(json.dumps(note_list()))
+        return
+    if command == "create":
+        ensure_store()
+        title = " ".join(args[1:]).strip() or "Note"
+        ident = "note-" + time.strftime("%Y%m%d-%H%M%S")
+        base = ident
+        suffix = 2
+        while os.path.exists(os.path.join(STORE, ident + ".md")):
+            ident = "%s-%d" % (base, suffix)
+            suffix += 1
+        with open(os.path.join(STORE, ident + ".md"), "w", encoding="utf-8") as f:
+            f.write("# " + title + "\n\n")
+        write_state({"current": ident})
+        print(json.dumps(note_list()))
+        return
+    if command == "select" and len(args) >= 2:
+        ensure_store()
+        if not valid_id(args[1]):
+            print(json.dumps({"ok": False, "error": "note not found"}))
+            return
+        write_state({"current": args[1]})
+        print(json.dumps(note_list()))
+        return
+    if command == "delete" and len(args) >= 2:
+        ensure_store()
+        if not valid_id(args[1]):
+            print(json.dumps({"ok": False, "error": "note not found"}))
+            return
+        try:
+            os.unlink(os.path.join(STORE, args[1] + ".md"))
+        except OSError:
+            pass
+        state = read_state()
+        if state.get("current") == args[1]:
+            write_state({"current": ""})
+        print(json.dumps(note_list()))
+        return
+    if command == "export" and len(args) >= 3:
+        if not valid_id(args[1]):
+            print(json.dumps({"ok": False, "error": "note not found"}))
+            return
+        dest = os.path.abspath(os.path.expanduser(" ".join(args[2:])))
+        try:
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copyfile(os.path.join(STORE, args[1] + ".md"), dest)
+            print(json.dumps({"ok": True, "path": dest, "error": ""}))
+        except OSError as error:
+            print(json.dumps({"ok": False, "path": "", "error": str(error)[:80]}))
+        return
+    raise SystemExit("usage: scratchpad [list | create [title] | select <id> | delete <id> | export <id> <dest>]")
+
+
+if __name__ == "__main__":
+    main()

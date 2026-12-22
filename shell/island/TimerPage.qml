@@ -24,11 +24,21 @@ Item {
     if (Timers.mode === "stopwatch") return "stopwatch"
     return "timer · " + Math.round(Timers.timerTotal / 60) + " min"
   }
-  readonly property int contentHeight: Timers.mode === "focus" ? 228 : 196
+  readonly property int contentHeight: Math.min(342, Math.max(Timers.mode === "focus" ? 228 : 196, cards.implicitHeight))
 
   implicitHeight: page.contentHeight
 
+  Flickable {
+    anchors.fill: parent
+    clip: true
+    contentWidth: width
+    contentHeight: cards.implicitHeight
+    boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
+    interactive: contentHeight > height
+
   Column {
+    id: cards
     width: parent.width
     spacing: 10
 
@@ -194,5 +204,89 @@ Item {
         }
       }
     }
+
+    // Extra timers
+    Item {
+      width: parent.width
+      height: 26
+
+      Row {
+        anchors.centerIn: parent
+        spacing: 6
+
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "extra"
+          color: Config.color("muted", "#8b918f")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 9
+        }
+
+        Repeater {
+          model: [1, 5, 10, 25]
+
+          HubButton {
+            required property var modelData
+            implicitHeight: 24
+            label: "+" + modelData + "m"
+            onClicked: Timers.addExtraTimer(modelData)
+          }
+        }
+      }
+    }
+
+    Repeater {
+      model: Timers.extraTimers
+
+      Rectangle {
+        id: extraRow
+        required property var modelData
+        width: parent.width
+        height: 38
+        radius: 10
+        color: Config.color("islandSurface", "#12e6dfd1")
+        border.width: 1
+        border.color: extraRow.modelData.finished
+          ? Config.color("islandHairlineStrong", "#4df04a32")
+          : Config.color("islandHairline", "#26f04a32")
+
+        Text {
+          anchors.left: parent.left
+          anchors.leftMargin: 10
+          anchors.right: extraButtons.left
+          anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          elide: Text.ElideRight
+          text: extraRow.modelData.label + " · " + Timers.fmt(extraRow.modelData.left, true)
+          color: extraRow.modelData.finished
+            ? Config.color("accent", "#f04a32")
+            : Config.color("foreground", "#e6dfd1")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 10
+          font.bold: true
+        }
+
+        Row {
+          id: extraButtons
+          anchors.right: parent.right
+          anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 5
+
+          HubButton {
+            implicitHeight: 22
+            label: extraRow.modelData.finished ? "again" : (extraRow.modelData.running ? "pause" : "start")
+            onClicked: Timers.toggleExtra(extraRow.modelData.id)
+          }
+
+          HubButton {
+            implicitHeight: 22
+            label: "×"
+            onClicked: Timers.removeExtra(extraRow.modelData.id)
+          }
+        }
+      }
+    }
+  }
   }
 }
