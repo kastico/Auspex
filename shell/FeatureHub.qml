@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Io
+import "island"
 
 // The Feature hub. Layout follows the reference app: search in a left
 // sidebar, a 760px content column with Features/Access tabs, a summary card
@@ -11,6 +12,8 @@ Item {
   id: hub
 
   property var ui
+  property string requestedSpecial: ""
+  property string special: ""
   property string groupId: Features.groups.length ? String(Features.groups[0].id) : ""
   property string tab: "features"
   property string query: ""
@@ -26,7 +29,7 @@ Item {
   property bool shortcutIncluded: false
   property string shortcutFile: ""
 
-  readonly property int sidebarWidth: 240
+  readonly property int sidebarWidth: 248
   readonly property int contentMaxWidth: 760
   readonly property int pad: 22
 
@@ -200,6 +203,9 @@ Item {
     shortcutsProc.running = true
   }
 
+  onRequestedSpecialChanged: if (hub.requestedSpecial !== hub.special) hub.special = hub.requestedSpecial
+  onSpecialChanged: if (hub.ui && hub.requestedSpecial !== hub.special) hub.ui.settingsSection = hub.special
+
   onTabChanged: {
     if (hub.tab === "access") hub.refreshAccess()
     else if (hub.tab === "shortcuts") hub.refreshShortcuts()
@@ -211,6 +217,7 @@ Item {
   }
 
   Component.onCompleted: {
+    if (hub.requestedSpecial !== "") hub.special = hub.requestedSpecial
     hub.refreshAccess()
     if (hub.tab === "shortcuts") hub.refreshShortcuts()
   }
@@ -263,13 +270,13 @@ Item {
     anchors.top: parent.top
     anchors.bottom: parent.bottom
     width: hub.sidebarWidth
-    color: Config.color("cardBackground", "#f514191d")
+    color: Config.color("surface", "#2c2c2e")
 
     Rectangle {
       anchors.right: parent.right
       width: 1
       height: parent.height
-      color: Config.color("border", "#2a3035")
+      color: Config.color("islandHairline", "#1fffffff")
     }
 
     Column {
@@ -283,11 +290,11 @@ Item {
 
       Rectangle {
         width: parent.width
-        height: 32
-        radius: 9
-        color: Config.color("surface", "#171d21")
+        height: 30
+        radius: 7
+        color: Config.color("background", "#1c1c1e")
         border.width: 1
-        border.color: Config.color("border", "#2a3035")
+        border.color: Config.color("border", "#3a3a3c")
 
         Text {
           id: searchGlyph
@@ -313,7 +320,13 @@ Item {
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 10
           clip: true
-          onTextChanged: hub.query = searchInput.text
+          onTextChanged: {
+            hub.query = searchInput.text
+            if (searchInput.text !== "" && hub.special !== "") {
+              hub.special = ""
+              hub.tab = "features"
+            }
+          }
 
           Text {
             anchors.left: parent.left
@@ -327,15 +340,86 @@ Item {
         }
       }
 
-      Item { width: 1; height: 18 }
+      Item { width: 1; height: 14 }
 
       Text {
-        text: "Feature groups"
-        bottomPadding: 6
-        color: Config.color("muted", "#8b918f")
-        font.family: Config.value(Config.font, "family", "monospace")
+        text: "Essentials"
+        leftPadding: 4
+        bottomPadding: 5
+        color: Config.color("muted", "#98989d")
+        font.family: Config.value(Config.font, "family", "Noto Sans")
         font.pixelSize: 9
-        font.bold: true
+        font.weight: Font.DemiBold
+      }
+
+      Repeater {
+        model: [
+          { id: "island", title: "Dynamic Island", glyph: "▣" },
+          { id: "mixer", title: "Volume mixer", glyph: "󰕾" }
+        ]
+
+        Rectangle {
+          id: specialRow
+          required property var modelData
+          readonly property bool current: hub.special === String(modelData.id)
+          width: parent.width
+          height: 32
+          radius: 7
+          color: specialRow.current
+            ? Config.color("accent", "#4c8dff")
+            : (specialMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
+          Behavior on color { ColorAnimation { duration: 120 } }
+
+          Text {
+            id: specialGlyph
+            anchors.left: parent.left
+            anchors.leftMargin: 9
+            anchors.verticalCenter: parent.verticalCenter
+            width: 20
+            horizontalAlignment: Text.AlignHCenter
+            text: specialRow.modelData.glyph
+            color: specialRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
+            font.pixelSize: 13
+          }
+
+          Text {
+            anchors.left: specialGlyph.right
+            anchors.leftMargin: 8
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: specialRow.modelData.title
+            color: specialRow.current ? "#ffffff" : Config.color("foreground", "#f5f5f7")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
+            font.pixelSize: 11
+          }
+
+          MouseArea {
+            id: specialMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              hub.query = ""
+              searchInput.text = ""
+              hub.special = String(specialRow.modelData.id)
+            }
+          }
+        }
+      }
+
+      Item { width: 1; height: 12 }
+
+      Text {
+        text: "Features"
+        leftPadding: 4
+        bottomPadding: 5
+        color: Config.color("muted", "#98989d")
+        font.family: Config.value(Config.font, "family", "Noto Sans")
+        font.pixelSize: 9
+        font.weight: Font.DemiBold
       }
 
       Repeater {
@@ -344,25 +428,25 @@ Item {
         Rectangle {
           id: groupRow
           required property var modelData
-          readonly property bool current: String(modelData.id) === hub.groupId && hub.query === ""
+          readonly property bool current: String(modelData.id) === hub.groupId && hub.query === "" && hub.special === ""
           width: parent.width
           height: 32
-          radius: 8
+          radius: 7
           color: groupRow.current
             ? Config.color("accent", "#4c8dff")
-            : (groupMouse.containsMouse ? Config.color("buttonHover", "#48484a") : "transparent")
+            : (groupMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
           Behavior on color { ColorAnimation { duration: 120 } }
 
           Text {
             id: groupGlyph
             anchors.left: parent.left
-            anchors.leftMargin: 10
+            anchors.leftMargin: 9
             anchors.verticalCenter: parent.verticalCenter
-            width: 18
+            width: 20
             horizontalAlignment: Text.AlignHCenter
             text: groupRow.modelData.glyph || "◆"
             color: groupRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
-            font.family: Config.value(Config.font, "family", "monospace")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 13
           }
 
@@ -374,12 +458,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: groupRow.modelData.title
             elide: Text.ElideRight
-            color: groupRow.current
-              ? "#ffffff"
-              : Config.color("foreground", "#f5f5f7")
-            font.family: Config.value(Config.font, "family", "monospace")
+            color: groupRow.current ? "#ffffff" : Config.color("foreground", "#f5f5f7")
+            font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
-            font.bold: groupRow.current
           }
 
           MouseArea {
@@ -387,21 +468,11 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: hub.pickGroup(groupRow.modelData.id)
+            onClicked: {
+              hub.special = ""
+              hub.pickGroup(groupRow.modelData.id)
+            }
           }
-        }
-      }
-
-      Item { width: 1; height: 8 }
-
-      HubButton {
-        width: parent.width
-        implicitHeight: 32
-        label: "Island Layout"
-        selected: true
-        onClicked: {
-          if (hub.ui) hub.ui.settingsOpen = false
-          Config.ipc("auspex", "page", "settings")
         }
       }
     }
@@ -410,6 +481,7 @@ Item {
   // ----- Main pane -----
   Flickable {
     id: flick
+    visible: hub.special === ""
     anchors.left: sidebar.right
     anchors.right: parent.right
     anchors.top: parent.top
@@ -457,23 +529,21 @@ Item {
 
       // Segmented tabs
       Rectangle {
-        width: tabRow.implicitWidth + 8
-        height: 36
-        radius: 10
-        color: Config.color("surface", "#171d21")
-        border.width: 1
-        border.color: Config.color("border", "#2a3035")
+        width: parent.width
+        height: 26
+        radius: 8
+        color: Config.color("surface", "#2c2c2e")
 
         Row {
           id: tabRow
-          x: 4
-          y: 4
+          anchors.fill: parent
+          anchors.margins: 2
           spacing: 2
 
           Repeater {
             model: [
               { id: "features", title: "Features" },
-              { id: "access", title: "Access" },
+              { id: "access", title: "Permissions" },
               { id: "shortcuts", title: "Shortcuts" }
             ]
 
@@ -481,24 +551,23 @@ Item {
               id: tabItem
               required property var modelData
               readonly property bool active: hub.tab === tabItem.modelData.id
-              width: tabLabel.implicitWidth + 26
-              height: 28
-              radius: 8
+              width: (tabRow.width - 4) / 3
+              height: parent.height
+              radius: 6
               color: tabItem.active
-                ? Config.color("accent", "#f04a32")
-                : (tabMouse.containsMouse ? Config.color("hoverFill", "#14e6dfd1") : "transparent")
+                ? Config.color("buttonHover", "#48484a")
+                : (tabMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
               Behavior on color { ColorAnimation { duration: 120 } }
 
               Text {
-                id: tabLabel
                 anchors.centerIn: parent
                 text: tabItem.modelData.title
                 color: tabItem.active
-                  ? "#ffffff"
-                  : Config.color("foreground", "#f5f5f7")
-                font.family: Config.value(Config.font, "family", "monospace")
-                font.pixelSize: 11
-                font.bold: tabItem.active
+                  ? Config.color("foreground", "#f5f5f7")
+                  : Config.color("muted", "#98989d")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 10
+                font.weight: tabItem.active ? Font.DemiBold : Font.Normal
               }
 
               MouseArea {
@@ -673,7 +742,7 @@ Item {
               }
 
               HubButton {
-                label: "hide unavailable: " + (hub.hideUnavailable ? "on" : "off")
+                label: hub.hideUnavailable ? "Hide Unavailable" : "Show Unavailable"
                 selected: hub.hideUnavailable
                 onClicked: hub.hideUnavailable = !hub.hideUnavailable
               }
@@ -833,7 +902,7 @@ Item {
                     return Features.isInstalled(featureRow.modelData.id)
                   }
                   width: groupCol.width
-                  height: 66 + (hub.missingFor(featureRow.modelData.id).length > 0 ? 14 : 0)
+                  height: 58 + (hub.missingFor(featureRow.modelData.id).length > 0 ? 14 : 0)
 
                   HoverHandler { id: rowHover }
 
@@ -851,26 +920,24 @@ Item {
                     id: rowIcon
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 38
-                    height: 38
-                    radius: 10
-                    color: Config.color("islandBackground", "#0b0f12")
-                    border.width: 1
-                    border.color: Config.color("islandHairline", "#26f04a32")
+                    width: 34
+                    height: 34
+                    radius: 9
+                    color: Config.color("background", "#1c1c1e")
 
                     Text {
                       anchors.centerIn: parent
                       text: featureRow.modelData.glyph || "◆"
-                      color: Config.color("accent", "#f04a32")
-                      font.family: Config.value(Config.font, "family", "monospace")
-                      font.pixelSize: 15
+                      color: Config.color("accent", "#4c8dff")
+                      font.family: Config.value(Config.font, "family", "Noto Sans")
+                      font.pixelSize: 14
                     }
                   }
 
                   Column {
                     anchors.left: rowIcon.right
                     anchors.leftMargin: 12
-                    anchors.right: installBtn.left
+                    anchors.right: installToggle.left
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 3
@@ -910,7 +977,7 @@ Item {
                         Text {
                           id: chipLabel
                           anchors.centerIn: parent
-                          text: featureRow.modelData.chip || ""
+                          text: String(featureRow.modelData.chip || "").toUpperCase()
                           color: Config.color("muted", "#8b918f")
                           font.family: Config.value(Config.font, "family", "monospace")
                           font.pixelSize: 8
@@ -938,13 +1005,13 @@ Item {
                     }
                   }
 
-                  HubButton {
-                    id: installBtn
+                  IslandToggle {
+                    id: installToggle
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    label: featureRow.installed ? "Uninstall" : "Install"
-                    onClicked: Features.setInstalled(featureRow.modelData.id, !featureRow.installed)
+                    checked: featureRow.installed
+                    onToggled: Features.setInstalled(featureRow.modelData.id, !featureRow.installed)
                   }
 
                   Rectangle {
@@ -986,7 +1053,7 @@ Item {
 
           Text {
             Layout.fillWidth: true
-            text: "capabilities · " + hub.caps.length
+            text: "CAPABILITIES · " + hub.caps.length
             color: Config.color("muted", "#8b918f")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 8
@@ -1057,7 +1124,7 @@ Item {
                 visible: capCard.fixShown
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "fix: " + (capCard.modelData.fix || "")
+                text: "Fix: " + (capCard.modelData.fix || "")
                 color: Config.color("accent", "#f04a32")
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 9
@@ -1068,7 +1135,7 @@ Item {
 
         Text {
           width: parent.width
-          text: "installed features and what they need"
+          text: "INSTALLED FEATURES AND WHAT THEY NEED"
           topPadding: 10
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
@@ -1170,7 +1237,7 @@ Item {
 
           Text {
             Layout.fillWidth: true
-            text: "shortcuts" + (hub.shortcutHyprland ? " · Hyprland" : " · bind manually")
+            text: "SHORTCUTS" + (hub.shortcutHyprland ? " · HYPRLAND" : " · BIND MANUALLY")
             color: Config.color("muted", "#8b918f")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 8
@@ -1178,7 +1245,7 @@ Item {
           }
 
           HubButton {
-            label: "drag: " + (hub.shortcutMouseDrag ? "SUPER+drag on" : "off")
+            label: hub.shortcutMouseDrag ? "SUPER+Drag: On" : "SUPER+Drag: Off"
             selected: hub.shortcutMouseDrag
             onClicked: hub.toggleMouseDrag()
           }
@@ -1332,6 +1399,72 @@ Item {
           font.pixelSize: 9
         }
       }
+    }
+  }
+
+  // ----- Embedded settings pages: Dynamic Island and Volume mixer -----
+  Item {
+    id: specialArea
+    visible: hub.special !== ""
+    anchors.left: sidebar.right
+    anchors.right: parent.right
+    anchors.top: parent.top
+    anchors.bottom: parent.bottom
+    clip: true
+
+    readonly property real contentWidth: Math.min(hub.contentMaxWidth, width - hub.pad * 2)
+    readonly property real contentX: Math.round((width - contentWidth) / 2)
+
+    Column {
+      id: specialHeader
+      x: specialArea.contentX
+      y: 18
+      width: specialArea.contentWidth
+      spacing: 4
+
+      Text {
+        text: hub.special === "island" ? "Dynamic Island" : "Volume mixer"
+        color: Config.color("foreground", "#f5f5f7")
+        font.family: Config.value(Config.font, "family", "Noto Sans")
+        font.pixelSize: 18
+        font.weight: Font.Bold
+      }
+
+      Text {
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: hub.special === "island"
+          ? "Your music, controls and everyday tools, together at the top of your screen. Optional. Turn it off to keep using the separate panels."
+          : "Volume of each app, one slider each. Choose outputs, microphone and per-app mixes."
+        color: Config.color("muted", "#98989d")
+        font.family: Config.value(Config.font, "family", "Noto Sans")
+        font.pixelSize: 10
+      }
+    }
+
+    Loader {
+      id: specialLoader
+      anchors.left: specialHeader.left
+      anchors.right: specialHeader.right
+      anchors.top: specialHeader.bottom
+      anchors.topMargin: 12
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: 16
+      sourceComponent: hub.special === "island" ? islandSettingsComp
+        : (hub.special === "mixer" ? mixerSettingsComp : null)
+    }
+  }
+
+  Component {
+    id: islandSettingsComp
+    SettingsPage {
+      ui: hub.ui
+    }
+  }
+
+  Component {
+    id: mixerSettingsComp
+    MixerPage {
     }
   }
 }

@@ -9,6 +9,7 @@ QtObject {
   property real popupAnchorY: -1
   property bool islandPinned: false
   property bool settingsOpen: false
+  property string settingsSection: ""
   property bool commandOpen: false
   property bool scratchpadOpen: false
   property bool quickOpen: false

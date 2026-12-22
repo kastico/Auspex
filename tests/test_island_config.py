@@ -38,6 +38,26 @@ class IslandConfigTest(unittest.TestCase):
         self.assertEqual(data["tileOrder"], ["music", "mixer", "agents"])
         data = self.run_cfg("set", "hiddenTiles", "ports,cleaner")
         self.assertEqual(data["hiddenTiles"], ["ports", "cleaner"])
+        data = self.run_cfg("set", "translucent", "off")
+        self.assertFalse(data["translucent"])
+        data = self.run_cfg("set", "showOutline", "false")
+        self.assertFalse(data["showOutline"])
+        data = self.run_cfg("set", "openMode", "click")
+        self.assertEqual(data["openMode"], "click")
+        bad_mode = subprocess.run([str(CONFIG), "set", "openMode", "nope"], capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(bad_mode.returncode, 0)
+
+    def test_size_presets(self):
+        data = self.run_cfg("preset", "compact")
+        self.assertEqual(data["width"], 480)
+        self.assertEqual(data["maxHeight"], 560)
+        self.assertEqual(data["cornerRadius"], 22)
+        self.assertEqual(data["tileColumns"], 4)
+        data = self.run_cfg("preset", "spacious")
+        self.assertEqual(data["width"], 540)
+        self.assertEqual(data["tileColumns"], 5)
+        bad = subprocess.run([str(CONFIG), "preset", "nope"], capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(bad.returncode, 0)
 
     def test_theme_presets_write_accent_colors(self):
         data = self.run_cfg("theme", "orange")

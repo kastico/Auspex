@@ -81,6 +81,9 @@ Item {
   readonly property int cornerRadius: Config.value(root.cfg, "cornerRadius", 24)
   readonly property bool sideButtons: Config.value(root.cfg, "sideButtons", true)
   readonly property bool musicButton: Config.value(root.cfg, "musicButton", true)
+  readonly property bool translucent: Config.value(root.cfg, "translucent", true)
+  readonly property bool showOutline: Config.value(root.cfg, "showOutline", true)
+  readonly property string openMode: String(Config.value(root.cfg, "openMode", "hover"))
   readonly property int tileColumns: Config.value(root.cfg, "tileColumns", 5)
   readonly property bool tileListMode: String(Config.value(root.cfg, "tileLayout", "grid")) === "list"
   readonly property bool pinned: root.ui ? root.ui.islandPinned : false
@@ -460,8 +463,12 @@ Item {
   readonly property real bottomCorner: root.mix(root.pillRadius, root.cornerRadius)
   readonly property var islandColor: root.parseHexColor(Config.color("islandBackground", "#101010"), { a: 1, r: 0.063, g: 0.063, b: 0.063 })
   readonly property var barColor: root.parseHexColor(Config.color("barBackground", "#191919"), { a: 1, r: 0.098, g: 0.098, b: 0.098 })
-  readonly property color shapeFill: root.mixColor(root.islandColor, root.barColor, root.reveal)
-  readonly property color shapeStroke: Config.color("border", "#2c2c2e")
+  readonly property color shapeFill: {
+    var base = root.mixColor(root.islandColor, root.barColor, root.reveal)
+    var alpha = root.mix(1, root.translucent ? 0.88 : 1, root.reveal)
+    return Qt.rgba(base.r, base.g, base.b, alpha)
+  }
+  readonly property color shapeStroke: root.showOutline ? Config.color("border", "#2c2c2e") : "transparent"
   readonly property real compactOpacity: Math.max(0, 1 - root.reveal * 2.4)
   readonly property real expandedOpacity: Math.max(0, Math.min(1, (root.reveal - 0.3) / 0.5))
 
@@ -635,11 +642,11 @@ Item {
     if (value) {
       root.dismissed = false
       closeTimer.stop()
-      if (!root.open && !root.pinned) openTimer.restart()
+      if (root.openMode === "hover" && !root.open && !root.pinned) openTimer.restart()
     } else {
       openTimer.stop()
       root.dismissed = false
-      if (root.open && !root.pinned && !root.sideHovered && root.extension === "") closeTimer.restart()
+      if (root.openMode === "hover" && root.open && !root.pinned && !root.sideHovered && root.extension === "") closeTimer.restart()
     }
   }
 
@@ -648,7 +655,7 @@ Item {
       closeTimer.stop()
       openTimer.stop()
       root.dismissed = false
-    } else if (root.open && !root.pinned && !root.hovered && root.extension === "") {
+    } else if (root.openMode === "hover" && root.open && !root.pinned && !root.hovered && root.extension === "") {
       closeTimer.restart()
     }
   }
@@ -660,7 +667,7 @@ Item {
       closeTimer.stop()
       root.open = true
       root.nowMs = Date.now()
-    } else if (!root.hovered && !root.sideHovered && root.extension === "") {
+    } else if (root.openMode === "hover" && !root.hovered && !root.sideHovered && root.extension === "") {
       root.open = false
     }
   }

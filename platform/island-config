@@ -5,7 +5,9 @@
 # Keys: badges (finished|running|off), musicWings, musicStyle, notifyFinish,
 #       notifyAttention, badgeDuration (ms), width, maxHeight, cornerRadius,
 #       tileColumns, tileLayout (grid|list), sideButtons, musicButton,
-#       hiddenTiles, tileOrder. `theme <name>` writes accent palette overrides.
+#       translucent, showOutline, openMode (hover|click), hiddenTiles,
+#       tileOrder. `theme <name>` writes accent palette overrides.
+#       `preset compact|spacious` writes the four layout size keys at once.
 
 import json
 import os
@@ -32,13 +34,22 @@ DEFAULTS = {
     "tileLayout": "grid",
     "sideButtons": True,
     "musicButton": True,
+    "translucent": True,
+    "showOutline": True,
+    "openMode": "hover",
     "hiddenTiles": [],
     "tileOrder": [],
 }
-BOOLS = ("musicWings", "notifyFinish", "notifyAttention", "sideButtons", "musicButton")
+BOOLS = ("musicWings", "notifyFinish", "notifyAttention", "sideButtons", "musicButton",
+         "translucent", "showOutline")
 BADGES = ("finished", "running", "off")
 MUSIC_STYLES = ("art", "title")
 TILE_LAYOUTS = ("grid", "list")
+OPEN_MODES = ("hover", "click")
+PRESETS = {
+    "compact": {"width": 480, "maxHeight": 560, "cornerRadius": 22, "tileColumns": 4},
+    "spacious": {"width": 540, "maxHeight": 640, "cornerRadius": 24, "tileColumns": 5},
+}
 THEMES = {
     "blue": "#4c8dff",
     "orange": "#ff9f0a",
@@ -132,6 +143,10 @@ def parse(key, raw):
         if raw not in MUSIC_STYLES:
             raise SystemExit("island-config: musicStyle expects %s" % "/".join(MUSIC_STYLES))
         return raw
+    if key == "openMode":
+        if raw not in OPEN_MODES:
+            raise SystemExit("island-config: openMode expects %s" % "/".join(OPEN_MODES))
+        return raw
     if key == "badgeDuration":
         try:
             value = int(raw)
@@ -205,7 +220,34 @@ def main():
         out["theme"] = args[1]
         print(json.dumps(out, separators=(",", ":")))
         return
-    raise SystemExit("usage: island-config [get | set <key> <value> | theme <name>]")
+    if command == "preset" and len(args) >= 2:
+        name = args[1]
+        if name not in PRESETS:
+            raise SystemExit("island-config: preset expects %s" % "/".join(PRESETS))
+        user = load_user()
+        island = user.get("island") if isinstance(user.get("island"), dict) else {}
+        for key, value in PRESETS[name].items():
+            island[key] = value
+        user["island"] = island
+        directory = os.path.dirname(USER_TOKENS)
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".tokens-", suffix=".json", dir=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(user, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+            os.replace(tmp, USER_TOKENS)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        out = effective()
+        out["preset"] = name
+        print(json.dumps(out, separators=(",", ":")))
+        return
+    raise SystemExit("usage: island-config [get | set <key> <value> | theme <name> | preset compact|spacious]")
 
 
 if __name__ == "__main__":

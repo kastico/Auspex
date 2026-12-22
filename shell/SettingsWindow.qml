@@ -119,6 +119,7 @@ PanelWindow {
 
       FeatureHub {
         ui: window.ui
+        requestedSpecial: window.ui ? window.ui.settingsSection : ""
         anchors.fill: parent
         anchors.leftMargin: 1
         anchors.rightMargin: 1
