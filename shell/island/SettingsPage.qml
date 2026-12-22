@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import ".."
 
-// Dynamic Island settings, Vorssaint-style: Layout, Content, Activity and
+// Dynamic Island settings: Layout, Content, Activity and
 // Behavior tabs with a live preview, compact/spacious/custom size tiles,
 // section visibility, feature indicators and opening behavior. Writes through
 // platform/island-config into ~/.config/auspex/tokens.json.
@@ -15,12 +15,12 @@ Item {
   property var notifier
   property var widgets: []
   property var queue: []
-  property var tileState: []
   property string tab: "layout"
   property string selectedTile: "mixer"
   property bool customOpen: false
 
   readonly property var cfg: Config.tokens.island || ({})
+  readonly property var favorites: Array.isArray(page.cfg.favorites) ? page.cfg.favorites : []
   readonly property string badgeMode: Config.value(page.cfg, "badges", "finished")
   readonly property bool musicWings: Config.value(page.cfg, "musicWings", true)
   readonly property string musicStyle: Config.value(page.cfg, "musicStyle", "art")
@@ -30,12 +30,19 @@ Item {
   readonly property int panelHeight: Config.value(page.cfg, "maxHeight", 640)
   readonly property int cornerRadius: Config.value(page.cfg, "cornerRadius", 24)
   readonly property int tileColumns: Config.value(page.cfg, "tileColumns", 5)
+  readonly property string compactShape: String(Config.value(page.cfg, "compactShape", "pill"))
   readonly property string tileLayout: String(Config.value(page.cfg, "tileLayout", "grid"))
   readonly property bool sideButtons: Config.value(page.cfg, "sideButtons", true)
   readonly property bool musicButton: Config.value(page.cfg, "musicButton", true)
   readonly property bool translucent: Config.value(page.cfg, "translucent", true)
   readonly property bool showOutline: Config.value(page.cfg, "showOutline", true)
+  readonly property bool attachTop: Config.value(page.cfg, "attachTop", true)
   readonly property string openMode: String(Config.value(page.cfg, "openMode", "hover"))
+  readonly property string leftTopPage: String(Modules.activeButtons.leftTop || "home")
+  readonly property string leftBottomPage: String(Modules.activeButtons.leftBottom || "toggles")
+  readonly property string rightTopPage: String(Modules.activeButtons.rightTop || "settingsWindow")
+  readonly property string rightBottomPage: String(Modules.activeButtons.rightBottom || "mixer")
+  readonly property string bottomPage: String(Modules.activeButtons.bottom || "music")
   readonly property string themeName: String(Config.value(page.cfg, "theme", "blue"))
 
   readonly property bool compactMatch: page.panelWidth === 480 && page.panelHeight === 560
@@ -61,67 +68,107 @@ Item {
     { id: "music", title: "Now Playing", glyph: "♪" },
     { id: "timer", title: "Timer", glyph: "◷" },
     { id: "notifications", title: "Notifications", glyph: "󰂚" },
-    { id: "downloads", title: "Downloads", glyph: "↓" },
-    { id: "companion", title: "Companion", glyph: "○" },
     { id: "calendar", title: "Calendar", glyph: "󰃭" },
-    { id: "queue", title: "Up Next", glyph: "󰐑" },
-    { id: "accessories", title: "Accessories", glyph: "󰁹" },
     { id: "tools", title: "Tools", glyph: "▦" },
     { id: "settings", title: "Island Layout", glyph: "⚙" },
-    { id: "capture", title: "Capture", glyph: "󰹑" },
-    { id: "caffeine", title: "Keep Awake", glyph: "☕" },
-    { id: "nightlight", title: "Night Light", glyph: "☾" },
     { id: "monitors", title: "Displays", glyph: "󰍹" },
-    { id: "watch", title: "Watch", glyph: "◉" },
-    { id: "monitor", title: "System Monitor", glyph: "󰍛" },
     { id: "mixer", title: "Volume Mixer", glyph: "󰕾" },
-    { id: "clipboard", title: "Clipboard", glyph: "▣" },
-    { id: "shelf", title: "Shelf", glyph: "▧" },
     { id: "toggles", title: "Quick Toggles", glyph: "◈" },
-    { id: "processes", title: "Processes", glyph: "▩" },
-    { id: "ports", title: "Ports", glyph: "↔" },
-    { id: "cleaner", title: "Cleaner", glyph: "▨" },
-    { id: "updates", title: "Updates", glyph: "▲" },
-    { id: "wallpaper", title: "Wallpaper", glyph: "▯" },
-    { id: "packages", title: "Packages", glyph: "◆" },
     { id: "command", title: "Command Bar", glyph: "▸" },
     { id: "scratchpad", title: "Scratchpad", glyph: "▫" },
-    { id: "apps", title: "Open Apps", glyph: "■" },
-    { id: "media", title: "Media Tools", glyph: "▶" },
     { id: "quick", title: "Quick Launcher", glyph: "◑" },
     { id: "radial", title: "Radial Menu", glyph: "◠" },
     { id: "cleaning", title: "Cleaning Mode", glyph: "◌" },
-    { id: "uninstaller", title: "Uninstaller", glyph: "□" },
-    { id: "switcher", title: "Window Switcher", glyph: "▥" },
-    { id: "layout", title: "Window Layout", glyph: "▤" },
-    { id: "autoquit", title: "Auto Quit", glyph: "◁" },
-    { id: "input", title: "Input", glyph: "▦" }
+    { id: "switcher", title: "Window Switcher", glyph: "▥" }
   ]
 
   readonly property var indicators: [
     { id: "mixer", feature: "mixer", title: "Volume", glyph: "󰕾" },
-    { id: "monitorCPU", feature: "monitorCPU", title: "System", glyph: "󰍛" },
-    { id: "keepAwake", feature: "keepAwake", title: "Keep Awake", glyph: "☕" },
     { id: "notchTimer", feature: "notchTimer", title: "Timer", glyph: "◷" },
     { id: "notchCalendar", feature: "notchCalendar", title: "Calendar", glyph: "󰃭" },
     { id: "notchNotifications", feature: "notchNotifications", title: "Alerts", glyph: "󰂚" },
-    { id: "clipboardHistory", feature: "clipboardHistory", title: "Clipboard", glyph: "▣" },
-    { id: "screenshot", feature: "screenshot", title: "Captures", glyph: "󰹑" },
     { id: "notchAgents", feature: "notchAgents", title: "AI Agents", glyph: "✦" },
-    { id: "notchDownloads", feature: "notchDownloads", title: "Downloads", glyph: "↓" },
-    { id: "notchLyrics", feature: "notchLyrics", title: "Lyrics", glyph: "♫" },
-    { id: "notchWatch", feature: "notchWatch", title: "Watch", glyph: "◉" }
+    { id: "notchLyrics", feature: "notchLyrics", title: "Lyrics", glyph: "♫" }
   ]
 
   readonly property int featureTick: Features.revision
+  readonly property int moduleTick: Modules.revision
+  readonly property var catalogState: {
+    var tick = Modules.revision
+    var ft = Features.revision
+    var out = []
+    for (var i = 0; i < Modules.modules.length; i++) {
+      var m = Modules.modules[i]
+      out.push({
+        id: String(m.id),
+        moduleId: String(m.id),
+        title: String(m.title || m.id),
+        glyph: String(m.glyph || "◆"),
+        hidden: !Modules.isActiveModule(String(m.id)),
+        color: String(m.color || page.tileColor(String(m.id))),
+        summary: String(m.summary || ""),
+        kind: String(m.kind || "builtin"),
+        category: String(m.category || "tools"),
+        available: Modules.isAvailable(m),
+        requires: Array.isArray(m.requires) ? m.requires : [],
+        requiresAny: Array.isArray(m.requiresAny) ? m.requiresAny : []
+      })
+    }
+    return out
+  }
+  readonly property var instanceState: {
+    var tick = Modules.revision
+    var ft = Features.revision
+    var out = []
+    for (var i = 0; i < Modules.activeInstances.length; i++) {
+      var inst = Modules.activeInstances[i]
+      var m = Modules.module(inst.module)
+      if (!m) continue
+      out.push({
+        id: String(inst.id),
+        instanceId: String(inst.id),
+        moduleId: String(inst.module),
+        title: String(m.title || inst.module),
+        glyph: String(m.glyph || "◆"),
+        hidden: false,
+        color: String(m.color || page.tileColor(String(inst.module))),
+        summary: String(m.summary || ""),
+        kind: String(m.kind || "builtin"),
+        category: String(m.category || "tools"),
+        available: Modules.isAvailable(m),
+        requires: Array.isArray(m.requires) ? m.requires : [],
+        requiresAny: Array.isArray(m.requiresAny) ? m.requiresAny : [],
+        config: inst.config || ({})
+      })
+    }
+    return out
+  }
+  readonly property var tileState: page.instanceState
+  readonly property var buttonTargets: {
+    var tick = Modules.revision
+    var ft = Features.revision
+    var out = [
+      { id: "home", title: "Home" },
+      { id: "settingsWindow", title: "Settings Window" }
+    ]
+    for (var i = 0; i < Modules.modules.length; i++) {
+      var m = Modules.modules[i]
+      if (!m.page && !m.window && !m.module && !m.ext && !m.widget) continue
+      if (!Modules.isAvailable(m)) continue
+      out.push({ id: String(m.id), title: String(m.title || m.id) })
+    }
+    return out
+  }
   readonly property var selectedEntry: {
-    var list = page.tileState
+    var list = page.catalogState
     for (var i = 0; i < list.length; i++) if (list[i].id === page.selectedTile) return list[i]
-    return list.length > 0 ? list[0] : { id: "music", title: "Now Playing", glyph: "♪", hidden: false, color: "#fa2e4a" }
+    return list.length > 0 ? list[0] : { id: "music", moduleId: "music", title: "Now Playing", glyph: "♪", hidden: false, color: "#fa2e4a", available: true, kind: "builtin" }
   }
   readonly property var visibleTiles: {
     var out = []
-    for (var i = 0; i < page.tileState.length; i++) if (!page.tileState[i].hidden) out.push(page.tileState[i])
+    for (var i = 0; i < page.instanceState.length; i++) {
+      if (page.instanceState[i].available) out.push(page.instanceState[i])
+    }
     return out
   }
 
@@ -135,6 +182,8 @@ Item {
   }
 
   function tileDesc(id) {
+    var m = Modules.module(String(id || ""))
+    if (m && String(m.summary || "") !== "") return String(m.summary)
     var map = {
       agents: "Follow AI sessions and running tasks.",
       music: "Your music and playback controls appear here.",
@@ -179,6 +228,43 @@ Item {
     return map[String(id || "")] || "A home tile in the Dynamic Island panel."
   }
 
+  function moduleKindLabel(id) {
+    var m = Modules.module(String(id || ""))
+    if (!m) return "Built-in"
+    if (m.kind === "extension") return "Extension"
+    if (m.kind === "widget") return m.builtin ? "Widget · Built-in" : "Widget · User"
+    return "Built-in"
+  }
+
+  function targetTitle(id) {
+    for (var i = 0; i < page.buttonTargets.length; i++) {
+      if (page.buttonTargets[i].id === String(id)) return page.buttonTargets[i].title
+    }
+    return String(id || "Home")
+  }
+
+  function cycleTarget(slot, current) {
+    var list = page.buttonTargets
+    if (list.length === 0) return
+    var idx = -1
+    for (var i = 0; i < list.length; i++) if (list[i].id === String(current)) idx = i
+    Modules.setButton(slot, list[(idx + 1) % list.length].id)
+  }
+
+  function createCustomView() {
+    var n = 1
+    while (true) {
+      var id = "custom-" + n
+      var exists = false
+      for (var i = 0; i < Modules.views.length; i++) if (Modules.views[i].id === id) exists = true
+      if (!exists) {
+        Modules.createView(id, "Custom View " + n)
+        return
+      }
+      n++
+    }
+  }
+
   function sendArgs(args) {
     page.queue.push(args)
     if (!setProc.running) page.nextCommand()
@@ -192,6 +278,19 @@ Item {
 
   function setValue(key, value) {
     page.sendArgs(["set", String(key), String(value)])
+  }
+
+  function isFavorite(id) {
+    return page.favorites.indexOf(String(id)) >= 0
+  }
+
+  function toggleFavorite(id) {
+    var key = String(id)
+    var list = page.favorites.slice()
+    var idx = list.indexOf(key)
+    if (idx >= 0) list.splice(idx, 1)
+    else list.push(key)
+    page.setValue("favorites", list.join(","))
   }
 
   function applyPreset(name) {
@@ -213,73 +312,17 @@ Item {
     page.setValue("tileColumns", values[(idx + 1) % values.length])
   }
 
-  function rebuildTiles() {
-    var order = Array.isArray(page.cfg.tileOrder) ? page.cfg.tileOrder : []
-    var hidden = Array.isArray(page.cfg.hiddenTiles) ? page.cfg.hiddenTiles : []
-    var source = page.tileCatalog.slice()
-    if (order.length > 0) {
-      source.sort(function(a, b) {
-        var ia = order.indexOf(a.id)
-        var ib = order.indexOf(b.id)
-        ia = ia < 0 ? 999 : ia
-        ib = ib < 0 ? 999 : ib
-        return ia - ib
-      })
-    }
-    var out = []
-    for (var i = 0; i < source.length; i++) {
-      out.push({
-        id: source[i].id,
-        title: source[i].title,
-        glyph: source[i].glyph,
-        hidden: hidden.indexOf(source[i].id) >= 0,
-        color: page.tileColor(source[i].id)
-      })
-    }
-    page.tileState = out
+  function removeInstance(instanceId) {
+    Modules.remove(String(instanceId))
   }
 
-  function saveTiles() {
-    var order = []
-    var hidden = []
-    for (var i = 0; i < page.tileState.length; i++) {
-      order.push(page.tileState[i].id)
-      if (page.tileState[i].hidden) hidden.push(page.tileState[i].id)
-    }
-    page.setValue("tileOrder", order.join(","))
-    page.setValue("hiddenTiles", hidden.join(","))
+  function toggleModule(moduleId) {
+    Modules.toggle(String(moduleId))
   }
 
-  function toggleTile(id) {
-    var list = page.tileState.slice()
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id !== id) continue
-      list[i] = {
-        id: list[i].id, title: list[i].title, glyph: list[i].glyph,
-        hidden: !list[i].hidden, color: list[i].color
-      }
-    }
-    page.tileState = list
-    page.saveTiles()
+  function moveInstance(instanceId, direction) {
+    Modules.move(String(instanceId), String(direction))
   }
-
-  function moveTile(id, direction) {
-    var list = page.tileState.slice()
-    var idx = -1
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) idx = i
-    if (idx < 0) return
-    var swap = direction === "up" ? idx - 1 : idx + 1
-    if (swap < 0 || swap >= list.length) return
-    var item = list[idx]
-    list[idx] = list[swap]
-    list[swap] = item
-    page.tileState = list
-    page.saveTiles()
-  }
-
-  onVisibleChanged: if (page.visible) page.rebuildTiles()
-  onCfgChanged: page.rebuildTiles()
-  Component.onCompleted: page.rebuildTiles()
 
   property Process setProc: Process {
     id: setProc
@@ -557,14 +600,14 @@ Item {
               readonly property real mockW: Math.max(176, Math.min(preview.width - 132, Math.round(page.panelWidth * 0.58)))
               readonly property real mockH: 124
               readonly property real panelX: Math.round((preview.width - preview.mockW) / 2)
-              readonly property real panelY: 18
+              readonly property real panelY: page.attachTop ? 4 : 18
 
               Rectangle {
                 x: preview.panelX
                 y: preview.panelY
                 width: preview.mockW
                 height: preview.mockH
-                radius: Math.min(16, Math.max(8, page.cornerRadius * 0.55))
+                radius: page.attachTop ? Math.min(12, page.cornerRadius * 0.35) : Math.min(16, Math.max(8, page.cornerRadius * 0.55))
                 color: Config.color("islandBackground", "#0d0d0f")
                 opacity: page.translucent ? 0.94 : 1
                 border.width: 1
@@ -993,6 +1036,65 @@ Item {
               onToggled: page.setValue("musicButton", page.musicButton ? "off" : "on")
             }
 
+            SwitchRow {
+              title: "Attach to top edge"
+              desc: "Flush with the top of the screen like a notch, instead of a floating card."
+              checked: page.attachTop
+              onToggled: page.setValue("attachTop", page.attachTop ? "off" : "on")
+            }
+
+            Item {
+              width: parent.width
+              height: 34
+
+              Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Side buttons"
+                color: Config.color("muted", "#98989d")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 8
+                font.weight: Font.DemiBold
+              }
+            }
+
+            Repeater {
+              model: [
+                { slot: "leftTop", label: "Left top button", value: page.leftTopPage },
+                { slot: "leftBottom", label: "Left bottom button", value: page.leftBottomPage },
+                { slot: "rightTop", label: "Right top button", value: page.rightTopPage },
+                { slot: "rightBottom", label: "Right bottom button", value: page.rightBottomPage },
+                { slot: "bottom", label: "Music button", value: page.bottomPage }
+              ]
+
+              Item {
+                required property var modelData
+                width: panelCol.width
+                height: 34
+
+                Text {
+                  anchors.left: parent.left
+                  anchors.leftMargin: 12
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: modelData.label
+                  color: Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 10
+                  font.weight: Font.DemiBold
+                }
+
+                HubButton {
+                  anchors.right: parent.right
+                  anchors.rightMargin: 10
+                  anchors.verticalCenter: parent.verticalCenter
+                  implicitHeight: 22
+                  label: page.targetTitle(modelData.value)
+                  onClicked: page.cycleTarget(modelData.slot, modelData.value)
+                }
+              }
+            }
+
             Item {
               width: parent.width
               height: 38
@@ -1030,6 +1132,46 @@ Item {
                   implicitHeight: 22
                   label: page.tileColumns + " Columns"
                   onClicked: page.cycleColumns()
+                }
+              }
+            }
+
+            Item {
+              width: parent.width
+              height: 38
+
+              Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Compact shape"
+                color: Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+              }
+
+              Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                Repeater {
+                  model: [
+                    { id: "pill", label: "Pill" },
+                    { id: "notch", label: "Notch" },
+                    { id: "rect", label: "Rect" },
+                    { id: "tab", label: "Tab" }
+                  ]
+
+                  HubButton {
+                    required property var modelData
+                    implicitHeight: 22
+                    label: modelData.label
+                    selected: page.compactShape === modelData.id
+                    onClicked: page.setValue("compactShape", modelData.id)
+                  }
                 }
               }
             }
@@ -1087,6 +1229,75 @@ Item {
         width: parent.width
         spacing: 10
 
+        Rectangle {
+          width: parent.width
+          height: 44
+          radius: 12
+          color: Config.color("surface", "#2c2c2e")
+          border.width: 1
+          border.color: Config.color("islandHairline", "#1fffffff")
+
+          Row {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 8
+            spacing: 6
+
+            Column {
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width - presetRow.width - 18
+              spacing: 1
+
+              Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: "Modules · " + Modules.activeViewName
+                color: Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+              }
+
+              Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: "Add content, tools, widgets and extensions to this view."
+                color: Config.color("muted", "#98989d")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 8
+              }
+            }
+
+            Row {
+              id: presetRow
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: 4
+
+              Repeater {
+                model: [
+                  { id: "simple", label: "Simple" },
+                  { id: "balanced", label: "Balanced" },
+                  { id: "complex", label: "Complex" }
+                ]
+
+                HubButton {
+                  required property var modelData
+                  implicitHeight: 22
+                  label: modelData.label
+                  selected: Modules.activeView === modelData.id
+                  onClicked: Modules.selectView(modelData.id)
+                }
+              }
+
+              HubButton {
+                implicitHeight: 22
+                label: "+ View"
+                onClicked: page.createCustomView()
+              }
+            }
+          }
+        }
+
         Row {
           width: parent.width
           spacing: 10
@@ -1108,7 +1319,7 @@ Item {
               spacing: 4
 
               Text {
-                text: "Sections"
+                text: "Added modules"
                 color: Config.color("foreground", "#f5f5f7")
                 font.family: Config.value(Config.font, "family", "Noto Sans")
                 font.pixelSize: 10
@@ -1118,7 +1329,7 @@ Item {
               Text {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Uncheck a tile to hide it. Select a tile to see it and reorder with ↑ ↓."
+                text: "Uncheck to remove. Select a module and use ↑ ↓ to reorder. ☆ keeps it in the two favourite rows."
                 color: Config.color("muted", "#98989d")
                 font.family: Config.value(Config.font, "family", "Noto Sans")
                 font.pixelSize: 8
@@ -1149,7 +1360,7 @@ Item {
                       id: sectionRow
                       required property var modelData
                       required property int index
-                      readonly property bool selected: page.selectedTile === sectionRow.modelData.id
+                      readonly property bool selected: page.selectedTile === sectionRow.modelData.moduleId
                       width: sectionList.width
                       height: 28
                       radius: 7
@@ -1188,7 +1399,7 @@ Item {
                           anchors.fill: parent
                           anchors.margins: -4
                           cursorShape: Qt.PointingHandCursor
-                          onClicked: page.toggleTile(sectionRow.modelData.id)
+                          onClicked: page.removeInstance(sectionRow.modelData.instanceId)
                         }
                       }
 
@@ -1215,7 +1426,7 @@ Item {
                         id: sectionTitle
                         anchors.left: sectionIcon.right
                         anchors.leftMargin: 7
-                        anchors.right: sectionArrows.left
+                        anchors.right: sectionStar.left
                         anchors.rightMargin: 3
                         anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideRight
@@ -1226,6 +1437,26 @@ Item {
                         font.family: Config.value(Config.font, "family", "Noto Sans")
                         font.pixelSize: 9
                         font.weight: Font.DemiBold
+                      }
+
+                      Text {
+                        id: sectionStar
+                        anchors.right: sectionArrows.left
+                        anchors.rightMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: page.isFavorite(sectionRow.modelData.moduleId) ? "★" : "☆"
+                        color: page.isFavorite(sectionRow.modelData.moduleId)
+                          ? Config.color("accent", "#4c8dff")
+                          : Config.color("muted", "#98989d")
+                        font.family: Config.value(Config.font, "family", "Noto Sans")
+                        font.pixelSize: 11
+
+                        MouseArea {
+                          anchors.fill: parent
+                          anchors.margins: -4
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: page.toggleFavorite(sectionRow.modelData.moduleId)
+                        }
                       }
 
                       Row {
@@ -1246,7 +1477,7 @@ Item {
                           MouseArea {
                             anchors.fill: parent
                             anchors.margins: -3
-                            onClicked: page.moveTile(sectionRow.modelData.id, "up")
+                            onClicked: page.moveInstance(sectionRow.modelData.instanceId, "up")
                           }
                         }
 
@@ -1255,12 +1486,12 @@ Item {
                           color: Config.color("accent", "#4c8dff")
                           font.family: Config.value(Config.font, "family", "Noto Sans")
                           font.pixelSize: 10
-                          opacity: sectionRow.index < page.tileState.length - 1 ? 1 : 0.25
+                          opacity: sectionRow.index < page.instanceState.length - 1 ? 1 : 0.25
 
                           MouseArea {
                             anchors.fill: parent
                             anchors.margins: -3
-                            onClicked: page.moveTile(sectionRow.modelData.id, "down")
+                            onClicked: page.moveInstance(sectionRow.modelData.instanceId, "down")
                           }
                         }
                       }
@@ -1271,7 +1502,7 @@ Item {
                         anchors.rightMargin: 30
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: page.selectedTile = sectionRow.modelData.id
+                        onClicked: page.selectedTile = sectionRow.modelData.moduleId
                       }
                     }
                   }
@@ -1342,6 +1573,16 @@ Item {
                       font.family: Config.value(Config.font, "family", "Noto Sans")
                       font.pixelSize: 8
                     }
+
+                    Text {
+                      width: parent.width
+                      elide: Text.ElideRight
+                      text: page.moduleKindLabel(page.selectedEntry.id)
+                        + (!page.selectedEntry.available ? " · unavailable until its Feature is installed" : "")
+                      color: page.selectedEntry.available ? Config.color("muted", "#98989d") : Config.color("warning", "#ff9f0a")
+                      font.family: Config.value(Config.font, "family", "Noto Sans")
+                      font.pixelSize: 8
+                    }
                   }
                 }
 
@@ -1367,7 +1608,7 @@ Item {
 
                     Text {
                       anchors.horizontalCenter: parent.horizontalCenter
-                      text: page.selectedEntry.title + (page.selectedEntry.hidden ? " · Hidden" : " · Shown")
+                      text: page.selectedEntry.title + (Modules.isActiveModule(page.selectedEntry.id) ? " · Added" : " · Not added")
                       color: Config.color("foreground", "#f5f5f7")
                       font.family: Config.value(Config.font, "family", "Noto Sans")
                       font.pixelSize: 9
@@ -1398,7 +1639,7 @@ Item {
               spacing: 6
 
               Text {
-                text: "Home tiles"
+                text: "All modules"
                 color: Config.color("foreground", "#f5f5f7")
                 font.family: Config.value(Config.font, "family", "Noto Sans")
                 font.pixelSize: 10
@@ -1410,7 +1651,7 @@ Item {
                 spacing: 6
 
                 Repeater {
-                  model: page.tileState
+                  model: page.catalogState
 
                   Rectangle {
                     id: gridTile
@@ -1476,7 +1717,7 @@ Item {
                       cursorShape: Qt.PointingHandCursor
                       onClicked: {
                         page.selectedTile = gridTile.modelData.id
-                        page.toggleTile(gridTile.modelData.id)
+                        page.toggleModule(gridTile.modelData.id)
                       }
                     }
                   }
@@ -1486,12 +1727,6 @@ Item {
           }
         }
 
-        WidgetsManager {
-          width: parent.width
-          widgets: page.widgets
-          ui: page.ui
-          notifier: page.notifier
-        }
       }
 
       // =====================================================================

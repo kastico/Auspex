@@ -679,14 +679,14 @@ Item {
 
               HubButton {
                 Layout.alignment: Qt.AlignVCenter
-                label: "Install all"
+                label: "Install Recommended"
                 enabled: hub.installedCount < hub.totalCount
                 onClicked: Features.run(["all", "on"])
               }
 
               HubButton {
                 Layout.alignment: Qt.AlignVCenter
-                label: "Uninstall all"
+                label: "Uninstall All"
                 enabled: hub.installedCount > 0
                 onClicked: Features.run(["all", "off"])
               }
@@ -743,12 +743,11 @@ Item {
 
               HubButton {
                 label: hub.hideUnavailable ? "Hide Unavailable" : "Show Unavailable"
-                selected: hub.hideUnavailable
                 onClicked: hub.hideUnavailable = !hub.hideUnavailable
               }
             }
 
-            RowLayout {
+            Flow {
               width: parent.width
               spacing: 10
 
@@ -758,58 +757,71 @@ Item {
                 Rectangle {
                   id: presetCard
                   required property var modelData
-                  Layout.fillWidth: true
-                  Layout.preferredHeight: 138
+                  width: (parent.width - 20) / 3
+                  height: 102
                   radius: 12
-                  color: Config.color("islandSurface", "#12e6dfd1")
+                  color: Config.color("islandSurface", "#14ffffff")
                   border.width: 1
-                  border.color: Config.color("border", "#2a3035")
+                  border.color: Config.color("islandHairline", "#1fffffff")
 
-                  ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 6
+                  Item {
+                    x: 10
+                    y: 10
+                    width: parent.width - 20
+                    height: 26
 
                     Rectangle {
-                      Layout.preferredWidth: 34
-                      Layout.preferredHeight: 34
-                      radius: 9
-                      color: Config.color("selectedFill", "#26f04a32")
+                      id: presetIcon
+                      width: 26
+                      height: 26
+                      radius: 8
+                      color: Config.color("selectedFill", "#264c8dff")
 
                       Text {
                         anchors.centerIn: parent
                         text: presetCard.modelData.glyph || "◆"
-                        color: Config.color("accent", "#f04a32")
-                        font.family: Config.value(Config.font, "family", "monospace")
-                        font.pixelSize: 15
+                        color: Config.color("accent", "#4c8dff")
+                        font.family: Config.value(Config.font, "family", "Noto Sans")
+                        font.pixelSize: 13
                       }
                     }
 
                     Text {
-                      Layout.fillWidth: true
+                      anchors.left: presetIcon.right
+                      anchors.leftMargin: 8
+                      anchors.right: parent.right
+                      anchors.verticalCenter: parent.verticalCenter
                       elide: Text.ElideRight
                       text: presetCard.modelData.title
-                      color: Config.color("foreground", "#e6dfd1")
-                      font.family: Config.value(Config.font, "family", "monospace")
-                      font.pixelSize: 12
-                      font.bold: true
+                      color: Config.color("foreground", "#f5f5f7")
+                      font.family: Config.value(Config.font, "family", "Noto Sans")
+                      font.pixelSize: 11
+                      font.weight: Font.DemiBold
                     }
+                  }
 
-                    Text {
-                      Layout.fillWidth: true
-                      wrapMode: Text.WordWrap
-                      text: presetCard.modelData.summary || ""
-                      color: Config.color("muted", "#8b918f")
-                      font.family: Config.value(Config.font, "family", "monospace")
-                      font.pixelSize: 9
-                    }
+                  Text {
+                    x: 10
+                    y: 40
+                    width: parent.width - 20
+                    height: 26
+                    elide: Text.ElideRight
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    text: presetCard.modelData.summary || ""
+                    color: Config.color("muted", "#98989d")
+                    font.family: Config.value(Config.font, "family", "Noto Sans")
+                    font.pixelSize: 8
+                  }
 
-                    Item { Layout.fillHeight: true }
-
-                    HubButton {
-                      label: "Apply"
-                      onClicked: Features.applyPreset(String(presetCard.modelData.id))
-                    }
+                  HubButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 10
+                    implicitHeight: 22
+                    label: "Apply"
+                    onClicked: Features.applyPreset(String(presetCard.modelData.id))
                   }
                 }
               }

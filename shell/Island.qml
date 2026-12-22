@@ -36,6 +36,7 @@ Item {
   }
   property var finishedBadges: []
   property string extension: ""
+  property string activeModule: ""
   property bool searchOpen: false
   property string searchText: ""
   property bool moreOpen: false
@@ -54,6 +55,27 @@ Item {
   readonly property int pillHeight: Math.max(18, root.barHeight - 4)
   readonly property int pillTop: Math.round((root.barHeight - root.pillHeight) / 2)
   readonly property int pillRadius: Math.round(root.pillHeight / 2)
+  // Compact shape: pill (default), notch (flush to the top edge, square top,
+  // round bottom), rect (small radius) or tab (flush, round top).
+  readonly property string compactShape: String(Config.value(root.cfg, "compactShape", "pill"))
+  readonly property bool flushCompact: root.compactShape === "notch" || root.compactShape === "tab"
+  readonly property real compactHeight: root.flushCompact ? root.barHeight : root.pillHeight
+  readonly property real compactY: root.flushCompact ? 0 : root.pillTop
+  readonly property real compactTopCorner: {
+    if (root.compactShape === "notch") return 0
+    if (root.compactShape === "tab") return Math.min(12, root.pillRadius)
+    if (root.compactShape === "rect") return 8
+    return root.pillRadius
+  }
+  readonly property real compactBottomCorner: {
+    if (root.compactShape === "notch") return Math.min(12, root.pillRadius)
+    if (root.compactShape === "tab") return 0
+    if (root.compactShape === "rect") return 8
+    return root.pillRadius
+  }
+  // Concave shoulders that flare the notch into the top edge, macOS style.
+  readonly property real compactShoulder: root.compactShape === "notch" ? Math.min(10, root.pillRadius) : 0
+  readonly property real shoulderCorner: root.mix(root.compactShoulder, 0)
   readonly property int wing: Config.value(root.cfg, "wing", 46)
   readonly property int openDuration: Config.value(root.cfg, "openDuration", 300)
   readonly property int closeDuration: Config.value(root.cfg, "closeDuration", 220)
@@ -83,121 +105,67 @@ Item {
   readonly property bool musicButton: Config.value(root.cfg, "musicButton", true)
   readonly property bool translucent: Config.value(root.cfg, "translucent", true)
   readonly property bool showOutline: Config.value(root.cfg, "showOutline", true)
+  readonly property bool attachTop: Config.value(root.cfg, "attachTop", true)
   readonly property string openMode: String(Config.value(root.cfg, "openMode", "hover"))
+  readonly property var viewButtons: Modules.activeButtons || ({})
+  readonly property string leftTopTarget: String(root.viewButtons.leftTop || "home")
+  readonly property string leftBottomTarget: String(root.viewButtons.leftBottom || "toggles")
+  readonly property string rightTopTarget: String(root.viewButtons.rightTop || "settingsWindow")
+  readonly property string rightBottomTarget: String(root.viewButtons.rightBottom || "mixer")
+  readonly property string bottomTarget: String(root.viewButtons.bottom || "music")
   readonly property int tileColumns: Config.value(root.cfg, "tileColumns", 5)
+  readonly property var favorites: Array.isArray(root.cfg.favorites) ? root.cfg.favorites : []
   readonly property bool tileListMode: String(Config.value(root.cfg, "tileLayout", "grid")) === "list"
   readonly property bool pinned: root.ui ? root.ui.islandPinned : false
   readonly property bool sideHovered: leftTopBtn.hovered || leftBottomBtn.hovered
     || rightTopBtn.hovered || rightBottomBtn.hovered || bottomMusicBtn.hovered
-  readonly property var islandWidgets: Array.isArray(root.cfg.widgets) ? root.cfg.widgets : []
+  readonly property var islandWidgets: {
+    var tick = Modules.revision
+    return Modules.activeWidgets
+  }
   readonly property var gallerySections: {
     var rev = Features.revision
-    var shell = []
-    if (Features.isInstalled("notchAgents")) shell.push({ id: "agents", title: "AI agents", glyph: "✦", page: "agents" })
-    shell.push({ id: "music", title: "Now playing", glyph: "♪", page: "music" })
-    if (Features.isInstalled("notchTimer")) shell.push({ id: "timer", title: "Timer", glyph: "◷", page: "timer" })
-    if (Features.isInstalled("notchNotifications")) shell.push({ id: "notifications", title: "Notifications", glyph: "󰂚", page: "notifications" })
-    if (Features.isInstalled("notchDownloads")) shell.push({ id: "downloads", title: "Downloads", glyph: "↓", page: "downloads" })
-    if (Features.isInstalled("notchMascot")) shell.push({ id: "companion", title: "Companion", glyph: "○", page: "companion" })
-    if (Features.isInstalled("notchCalendar")) shell.push({ id: "calendar", title: "Calendar", glyph: "󰃭", page: "calendar" })
-    if (Features.isInstalled("notchQueue")) shell.push({ id: "queue", title: "Up next", glyph: "󰐑", page: "queue" })
-    if (Features.isInstalled("notchAccessories")) shell.push({ id: "accessories", title: "Accessories", glyph: "󰁹", page: "accessories" })
-    shell.push({ id: "tools", title: "Tools", glyph: "▦", page: "tools" })
-    shell.push({ id: "settings", title: "Island Layout", glyph: "⚙", page: "settings" })
-    var utilities = []
-    if (Features.isInstalled("screenshot") || Features.isInstalled("colorPicker") || Features.isInstalled("screenOCR")
-        || Features.isInstalled("cameraPreview") || Features.isInstalled("screenRecorder")) {
-      utilities.push({ id: "capture", title: "Capture", glyph: "󰹑", page: "capture" })
-    }
-    if (Features.isInstalled("keepAwake")) utilities.push({ id: "caffeine", title: "Caffeine", glyph: "☕", page: "caffeine" })
-    if (Features.isInstalled("nightLight")) utilities.push({ id: "nightlight", title: "Night light", glyph: "☾", page: "nightlight" })
-    if (Features.isInstalled("brightness")) utilities.push({ id: "monitors", title: "Monitors", glyph: "󰍹", ext: "Display" })
-    if (Features.isInstalled("notchWatch")) utilities.push({ id: "watch", title: "Watch", glyph: "◉", page: "watch" })
-    var monitorIds = ["monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower", "connectedDevices", "fanControl"]
-    var hasMonitor = false
-    for (var mi = 0; mi < monitorIds.length; mi++) {
-      if (Features.isInstalled(monitorIds[mi])) hasMonitor = true
-    }
-    if (hasMonitor) utilities.push({ id: "monitor", title: "Monitor", glyph: "󰍛", page: "monitor" })
-    var soundIds = ["mixer", "soundOutputSwitcher", "audioPriority", "micMute"]
-    var hasSound = false
-    for (var snd = 0; snd < soundIds.length; snd++) {
-      if (Features.isInstalled(soundIds[snd])) hasSound = true
-    }
-    if (hasSound) utilities.push({ id: "mixer", title: "Mixer", glyph: "󰕾", page: "mixer" })
-    if (Features.isInstalled("clipboardHistory")) utilities.push({ id: "clipboard", title: "Clipboard", glyph: "▣", page: "clipboard" })
-    if (Features.isInstalled("shelf")) utilities.push({ id: "shelf", title: "Shelf", glyph: "▧", page: "shelf" })
-    if (Features.isInstalled("quickToggles")) utilities.push({ id: "toggles", title: "Toggles", glyph: "◈", page: "toggles" })
-    if (Features.isInstalled("killProcess")) utilities.push({ id: "processes", title: "Processes", glyph: "▩", page: "processes" })
-    if (Features.isInstalled("portManager")) utilities.push({ id: "ports", title: "Ports", glyph: "↔", page: "ports" })
-    if (Features.isInstalled("cleaner")) utilities.push({ id: "cleaner", title: "Cleaner", glyph: "▨", page: "cleaner" })
-    if (Features.isInstalled("appUpdates")) utilities.push({ id: "updates", title: "Updates", glyph: "▲", page: "updates" })
-    if (Features.isInstalled("wallpaper")) utilities.push({ id: "wallpaper", title: "Wallpaper", glyph: "▯", page: "wallpaper" })
-    if (Features.isInstalled("packages")) utilities.push({ id: "packages", title: "Packages", glyph: "◆", page: "packages" })
-    if (Features.isInstalled("commandBar")) utilities.push({ id: "command", title: "Command", glyph: "▸", window: "commandOpen" })
-    if (Features.isInstalled("scratchpad")) utilities.push({ id: "scratchpad", title: "Scratchpad", glyph: "▫", window: "scratchpadOpen" })
-    if (Features.isInstalled("quitApps")) utilities.push({ id: "apps", title: "Open apps", glyph: "■", page: "apps" })
-    if (Features.isInstalled("mediaTools")) utilities.push({ id: "media", title: "Media", glyph: "▶", page: "media" })
-    if (Features.isInstalled("quickLauncher")) utilities.push({ id: "quick", title: "Quick", glyph: "◑", window: "quickOpen" })
-    if (Features.isInstalled("radialMenu")) utilities.push({ id: "radial", title: "Radial", glyph: "◠", window: "radialOpen" })
-    if (Features.isInstalled("cleaningMode")) utilities.push({ id: "cleaning", title: "Cleaning", glyph: "◌", window: "cleaningOpen" })
-    if (Features.isInstalled("uninstaller")) utilities.push({ id: "uninstaller", title: "Uninstaller", glyph: "□", page: "uninstaller" })
-    if (Features.isInstalled("switcher") && Config.hyprland) utilities.push({ id: "switcher", title: "Switcher", glyph: "▥", window: "switcherOpen" })
-    if ((Features.isInstalled("windowMaximizer") || Features.isInstalled("windowLayout")) && Config.hyprland) {
-      utilities.push({ id: "layout", title: "Windows", glyph: "▤", page: "layout" })
-    }
-    if (Features.isInstalled("autoQuit")) utilities.push({ id: "autoquit", title: "Auto quit", glyph: "◁", page: "autoquit" })
-    var inputIds = ["scrollInverter", "scrollHorizontal", "scrollZoom", "focusFollowsMouse", "smoothScroll",
-      "linearScroll", "scrollSpeed", "mouseAcceleration", "mouseNavigation", "mouseButtonShortcuts",
-      "middleClick", "mouseClickDebounce", "keyboardDebounce", "textSnippets", "superKey", "quitWindowProtection"]
-    var hasInput = false
-    for (var inp = 0; inp < inputIds.length; inp++) {
-      if (Features.isInstalled(inputIds[inp])) hasInput = true
-    }
-    if (hasInput) utilities.push({ id: "input", title: "Input", glyph: "◈", page: "input" })
-    var extensions = []
-    var seen = ({})
-    for (var i = 0; i < root.islandWidgets.length; i++) {
-      var id = String(root.islandWidgets[i])
-      if (seen[id] || Meta.isKnown(id)) continue
-      seen[id] = true
-      var title = Meta.titleFor(id)
-      extensions.push({ id: id, title: title, glyph: String(title).charAt(0).toUpperCase(), ext: id })
-    }
-    function byTitle(a, b) { return String(a.title).localeCompare(String(b.title)) }
-    extensions.sort(byTitle)
-    var sections = [
-      { label: "Shell", tiles: shell },
-      { label: "Utilities", tiles: utilities },
-      { label: "Extensions", tiles: extensions }
-    ]
-    var hidden = Array.isArray(root.cfg.hiddenTiles) ? root.cfg.hiddenTiles : []
-    var order = Array.isArray(root.cfg.tileOrder) ? root.cfg.tileOrder : []
-    var flat = []
-    for (var si = 0; si < sections.length; si++) {
-      for (var ti = 0; ti < sections[si].tiles.length; ti++) {
-        var tile = sections[si].tiles[ti]
-        if (hidden.indexOf(tile.id) < 0) flat.push(tile)
+    var mrev = Modules.revision
+    var list = Modules.enabledModules()
+    var order = ["content", "tools", "widgets", "extensions"]
+    var out = []
+    for (var oi = 0; oi < order.length; oi++) {
+      var cat = order[oi]
+      var tiles = []
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i]
+        if (String(m.category || "") !== cat) continue
+        tiles.push({
+          id: String(m.instanceId || m.id),
+          moduleId: String(m.id),
+          title: String(m.title || m.id),
+          glyph: String(m.glyph || "◆"),
+          page: m.page,
+          window: m.window,
+          ext: m.ext,
+          module: m.module,
+          color: m.color,
+          config: m.instanceConfig || ({}),
+          category: cat
+        })
       }
+      if (tiles.length > 0) out.push({ label: cat === "content" || cat === "tools" ? "" : Modules.categoryTitle(cat), tiles: tiles })
     }
-    if (order.length > 0) {
-      var indexed = []
-      for (var oi = 0; oi < flat.length; oi++) {
-        indexed.push({ tile: flat[oi], at: oi, rank: order.indexOf(flat[oi].id) })
-      }
-      indexed.sort(function(a, b) {
-        var ra = a.rank < 0 ? 999 : a.rank
-        var rb = b.rank < 0 ? 999 : b.rank
-        return ra === rb ? a.at - b.at : ra - rb
-      })
-      flat = indexed.map(function(item) { return item.tile })
-    }
-    return [{ label: "", tiles: flat }]
+    return out.length > 0 ? out : [{ label: "", tiles: [] }]
   }
   readonly property var galleryTiles: {
     var out = []
     for (var i = 0; i < root.gallerySections.length; i++) out = out.concat(root.gallerySections[i].tiles)
     return out
+  }
+  readonly property var activeModuleData: {
+    var inst = Modules.instance(root.activeModule)
+    if (inst) return Modules.module(inst.module)
+    return Modules.module(root.activeModule)
+  }
+  readonly property var activeModuleConfig: {
+    var inst = Modules.instance(root.activeModule)
+    return inst && inst.config ? inst.config : ({})
   }
   readonly property var monitorFeatureIds: ["monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower", "connectedDevices", "fanControl"]
   readonly property var soundFeatureIds: ["mixer", "soundOutputSwitcher", "audioPriority", "micMute"]
@@ -235,6 +203,7 @@ Item {
     root.moreOpen = false
     root.searchOpen = false
     root.searchText = ""
+    root.activeModule = ""
     if (tab.window) {
       if (root.ui) root.ui[tab.window] = true
       root.close()
@@ -249,38 +218,17 @@ Item {
   }
   readonly property string sectionTitle: {
     if (root.extension !== "") return Meta.titleFor(root.extension)
+    if (root.page === "module" && root.activeModuleData) return String(root.activeModuleData.title || "Module")
     switch (root.page) {
+    case "module": return "Module"
     case "agents": return "AI Agents"
     case "music": return "Now Playing"
     case "timer": return "Timer"
     case "notifications": return "Notifications"
-    case "downloads": return "Downloads"
-    case "companion": return "Companion"
     case "calendar": return "Calendar"
-    case "queue": return "Up Next"
-    case "accessories": return "Accessories"
-    case "watch": return "Watch"
-    case "monitor": return "System Monitor"
     case "mixer": return "Volume Mixer"
-    case "clipboard": return "Clipboard"
-    case "shelf": return "Shelf"
     case "tools": return "Tools"
-    case "capture": return "Capture"
     case "toggles": return "Quick Toggles"
-    case "processes": return "Processes"
-    case "ports": return "Ports"
-    case "cleaner": return "Cleaner"
-    case "updates": return "Updates"
-    case "wallpaper": return "Wallpaper"
-    case "packages": return "Packages"
-    case "apps": return "Open Apps"
-    case "media": return "Media Tools"
-    case "uninstaller": return "Uninstaller"
-    case "layout": return "Window Layout"
-    case "autoquit": return "Auto Quit"
-    case "input": return "Input"
-    case "caffeine": return "Keep Awake"
-    case "nightlight": return "Night Light"
     case "settings": return "Island Layout"
     }
     return "Auspex"
@@ -323,32 +271,10 @@ Item {
     case "tools": return toolsPage.contentHeight
     case "timer": return timerLoader.item ? timerLoader.item.contentHeight : 0
     case "notifications": return notificationsLoader.item ? notificationsLoader.item.contentHeight : 0
-    case "downloads": return downloadsLoader.item ? downloadsLoader.item.contentHeight : 0
-    case "companion": return companionLoader.item ? companionLoader.item.contentHeight : 0
     case "calendar": return calendarLoader.item ? calendarLoader.item.contentHeight : 0
-    case "queue": return queueLoader.item ? queueLoader.item.contentHeight : 0
-    case "accessories": return accessoriesLoader.item ? accessoriesLoader.item.contentHeight : 0
-    case "watch": return watchLoader.item ? watchLoader.item.contentHeight : 0
-    case "monitor": return monitorLoader.item ? monitorLoader.item.contentHeight : 0
     case "mixer": return mixerLoader.item ? mixerLoader.item.contentHeight : 0
-    case "clipboard": return clipboardLoader.item ? clipboardLoader.item.contentHeight : 0
-    case "shelf": return shelfLoader.item ? shelfLoader.item.contentHeight : 0
-    case "capture": return captureLoader.item ? captureLoader.item.contentHeight : 0
+    case "module": return moduleLoader.item ? moduleLoader.item.contentHeight : 0
     case "toggles": return togglesLoader.item ? togglesLoader.item.contentHeight : 0
-    case "processes": return processesLoader.item ? processesLoader.item.contentHeight : 0
-    case "ports": return portsLoader.item ? portsLoader.item.contentHeight : 0
-    case "cleaner": return cleanerLoader.item ? cleanerLoader.item.contentHeight : 0
-    case "updates": return updatesLoader.item ? updatesLoader.item.contentHeight : 0
-    case "wallpaper": return wallpaperLoader.item ? wallpaperLoader.item.contentHeight : 0
-    case "packages": return packagesLoader.item ? packagesLoader.item.contentHeight : 0
-    case "apps": return appsLoader.item ? appsLoader.item.contentHeight : 0
-    case "media": return mediaLoader.item ? mediaLoader.item.contentHeight : 0
-    case "uninstaller": return uninstallerLoader.item ? uninstallerLoader.item.contentHeight : 0
-    case "layout": return layoutLoader.item ? layoutLoader.item.contentHeight : 0
-    case "autoquit": return autoquitLoader.item ? autoquitLoader.item.contentHeight : 0
-    case "input": return inputLoader.item ? inputLoader.item.contentHeight : 0
-    case "caffeine": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0
-    case "nightlight": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0
     }
     return root.agentsHeight
   }
@@ -399,7 +325,7 @@ Item {
   readonly property real rightContentWidth: {
     var content = 0
     if (root.hasBadges) content += root.badgesWidth
-    if (root.showMusic) content += (content > 0 ? 5 : 0) + 10
+    if (root.showMusic) content += (content > 0 ? 5 : 0) + 21
     if (root.showTimer) content += (content > 0 ? 5 : 0) + root.timerWidth
     if (root.watchAlert) content += (content > 0 ? 5 : 0) + root.watchWidth
     if (root.micMuted) content += (content > 0 ? 5 : 0) + root.micWidth
@@ -430,9 +356,9 @@ Item {
     NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
   }
   readonly property real canvasWidth: overlay.width > 0 ? overlay.width : root.screenWidth
-  readonly property real compactX: root.titleMode
+  readonly property real compactX: (root.titleMode
     ? Math.round((root.canvasWidth - root.compactWidth) / 2)
-    : Math.round(root.canvasWidth / 2 - root.leftWingWidth - root.clockZone / 2)
+    : Math.round(root.canvasWidth / 2 - root.leftWingWidth - root.clockZone / 2)) - root.shoulderCorner
   readonly property real expandedX: Math.round((root.canvasWidth - root.panelWidth) / 2)
 
   function mix(a, b) { return a + (b - a) * root.reveal }
@@ -455,12 +381,15 @@ Item {
       a.a + (b.a - a.a) * t
     )
   }
-  readonly property real islandWidth: root.mix(root.compactWidth, root.panelWidth)
-  readonly property real islandHeight: root.mix(root.pillHeight, root.panelHeight)
-  readonly property real islandY: root.mix(root.pillTop, 10)
-  // Rounded pill when compact, floating rounded card when expanded.
-  readonly property real topCorner: root.mix(root.pillRadius, root.cornerRadius)
-  readonly property real bottomCorner: root.mix(root.pillRadius, root.cornerRadius)
+  // The notch shoulders sit outside the body, so the compact surface grows by
+  // both of them and the content stays inside the body.
+  readonly property real islandWidth: root.mix(root.compactWidth + 2 * root.shoulderCorner, root.panelWidth)
+  readonly property real islandHeight: root.mix(root.compactHeight, root.panelHeight)
+  readonly property real islandY: root.mix(root.compactY, root.attachTop ? 0 : 10)
+  // Compact shapes: pill, notch, rect or tab. Open it is attached to the top
+  // edge like a notch, or a floating rounded card when attachTop is off.
+  readonly property real topCorner: root.mix(root.compactTopCorner, root.attachTop ? 0 : root.cornerRadius)
+  readonly property real bottomCorner: root.mix(root.compactBottomCorner, root.cornerRadius)
   readonly property var islandColor: root.parseHexColor(Config.color("islandBackground", "#101010"), { a: 1, r: 0.063, g: 0.063, b: 0.063 })
   readonly property var barColor: root.parseHexColor(Config.color("barBackground", "#191919"), { a: 1, r: 0.098, g: 0.098, b: 0.098 })
   readonly property color shapeFill: {
@@ -569,29 +498,89 @@ Item {
     }
   }
 
-  function openTile(id) {
+  function resolveTarget(id) {
+    var target = String(id || "")
+    var inst = Modules.instance(target)
+    if (inst) return { module: Modules.module(inst.module), instance: inst }
+    var mod = Modules.module(target)
+    if (mod) {
+      var found = Modules.instanceForModule(target)
+      return { module: mod, instance: found || null }
+    }
+    return { module: null, instance: null }
+  }
+
+  function targetGlyph(id) {
+    var target = String(id || "")
+    if (target === "settingsWindow") return "⚙"
+    var resolved = root.resolveTarget(target)
+    if (resolved.module && resolved.module.glyph) return String(resolved.module.glyph)
+    if (target === "toggles") return "⏻"
+    return "▦"
+  }
+
+  function openTarget(id) {
     root.moreOpen = false
     root.searchOpen = false
     root.searchText = ""
     islandRoot.forceActiveFocus()
-    for (var i = 0; i < root.galleryTiles.length; i++) {
-      var tile = root.galleryTiles[i]
-      if (tile.id !== id) continue
-      if (tile.window) {
-        if (root.ui) root.ui[tile.window] = true
+    var target = String(id || "home")
+    if (target === "settingsWindow") {
+      root.close()
+      if (root.ui) root.ui.settingsOpen = true
+      return
+    }
+    if (target === "" || target === "home") {
+      root.extension = ""
+      root.activeModule = ""
+      root.page = "home"
+      return
+    }
+    var resolved = root.resolveTarget(target)
+    var mod = resolved.module
+    var inst = resolved.instance
+    if (mod) {
+      if (mod.module) {
+        root.extension = ""
+        root.activeModule = inst ? String(inst.id) : String(mod.id)
+        root.page = "module"
+        return
+      }
+      if (mod.ext) {
+        root.activeModule = ""
+        root.extension = String(mod.ext)
+        return
+      }
+      if (mod.window) {
+        root.activeModule = ""
+        root.extension = ""
+        if (root.ui) root.ui[mod.window] = true
         root.close()
         return
       }
-      if (tile.ext) root.extension = tile.ext
-      else root.page = tile.page
-      return
+      if (mod.page) {
+        root.activeModule = ""
+        root.extension = ""
+        root.page = String(mod.page)
+        return
+      }
     }
+    root.activeModule = ""
+    root.extension = ""
+    root.page = target
+  }
+
+  function openTile(id) {
+    root.openTarget(String(id))
   }
 
   function goBack() {
     root.moreOpen = false
     if (root.extension !== "") root.extension = ""
-    else if (root.page !== "home") root.page = "home"
+    else if (root.page === "module") {
+      root.activeModule = ""
+      root.page = "home"
+    } else if (root.page !== "home") root.page = "home"
   }
 
   function runCapture(id) {
@@ -624,6 +613,7 @@ Item {
     closeTimer.stop()
     root.open = false
     root.extension = ""
+    root.activeModule = ""
     root.moreOpen = false
     root.searchOpen = false
     root.searchText = ""
@@ -857,10 +847,10 @@ Item {
       id: maskArea
       readonly property bool expanded: root.reveal > 0.45
       x: expanded ? Math.round((overlay.width - root.panelWidth) / 2) - 64 : Math.round(islandRoot.x)
-      y: expanded ? 4 : Math.round(islandRoot.y)
+      y: expanded ? (root.attachTop ? 0 : 4) : Math.round(islandRoot.y)
       width: expanded ? root.panelWidth + 128 : Math.round(islandRoot.width)
-      height: expanded ? Math.round(root.panelHeight) + 64 : Math.round(islandRoot.height)
-      radius: expanded ? root.cornerRadius : root.pillRadius
+      height: expanded ? Math.round(root.panelHeight) + (root.attachTop ? 68 : 64) : Math.round(islandRoot.height)
+      radius: expanded ? (root.attachTop ? 0 : root.cornerRadius) : root.pillRadius
     }
 
     component SideCircle: Rectangle {
@@ -896,35 +886,21 @@ Item {
     SideCircle {
       id: leftTopBtn
       x: Math.round((overlay.width - root.panelWidth) / 2 - width - 12)
-      y: 10 + Math.max(10, Math.round(root.panelHeight * 0.22))
+      y: (root.attachTop ? 6 : 10) + Math.max(10, Math.round(root.panelHeight * 0.22))
       visible: root.reveal > 0.55 && root.open && root.sideButtons
       opacity: Math.max(0, Math.min(1, (root.reveal - 0.55) / 0.35))
-      glyph: (root.page === "home" && root.extension === "") ? "‹" : "▦"
-      onTriggered: {
-        if (root.page === "home" && root.extension === "") root.close()
-        else {
-          root.extension = ""
-          root.page = "home"
-          root.moreOpen = false
-        }
-      }
+      glyph: root.targetGlyph(root.leftTopTarget)
+      onTriggered: root.openTarget(root.leftTopTarget)
     }
 
     SideCircle {
       id: leftBottomBtn
       x: leftTopBtn.x
       y: leftTopBtn.y + leftTopBtn.height + 8
-      visible: leftTopBtn.visible && (Features.isInstalled("quickToggles") || Features.isInstalled("keepAwake") || Features.isInstalled("cleaningMode"))
+      visible: leftTopBtn.visible
       opacity: leftTopBtn.opacity
-      glyph: "⏻"
-      onTriggered: {
-        if (Features.isInstalled("quickToggles")) root.openTab({ id: "toggles", page: "toggles" })
-        else if (Features.isInstalled("keepAwake")) root.openTab({ id: "caffeine", page: "caffeine" })
-        else {
-          if (root.ui) root.ui.cleaningOpen = true
-          root.close()
-        }
-      }
+      glyph: root.targetGlyph(root.leftBottomTarget)
+      onTriggered: root.openTarget(root.leftBottomTarget)
     }
 
     SideCircle {
@@ -933,35 +909,28 @@ Item {
       y: leftTopBtn.y
       visible: leftTopBtn.visible
       opacity: leftTopBtn.opacity
-      glyph: "⚙"
-      onTriggered: {
-        root.close()
-        if (root.ui) root.ui.settingsOpen = true
-      }
+      glyph: root.targetGlyph(root.rightTopTarget)
+      onTriggered: root.openTarget(root.rightTopTarget)
     }
 
     SideCircle {
       id: rightBottomBtn
       x: rightTopBtn.x
       y: leftTopBtn.y + leftTopBtn.height + 8
-      visible: leftTopBtn.visible && (Features.isInstalled("mixer") || Features.isInstalled("soundOutputSwitcher")
-        || Features.isInstalled("audioPriority") || Features.isInstalled("micMute"))
+      visible: leftTopBtn.visible
       opacity: leftTopBtn.opacity
-      glyph: "󰕾"
-      onTriggered: {
-        if (root.page === "mixer" && Features.isInstalled("soundOutputSwitcher")) Sound.cycleSink()
-        else root.openTab({ id: "mixer", page: "mixer" })
-      }
+      glyph: root.targetGlyph(root.rightBottomTarget)
+      onTriggered: root.openTarget(root.rightBottomTarget)
     }
 
     SideCircle {
       id: bottomMusicBtn
       x: Math.round((overlay.width - width) / 2)
-      y: 10 + root.panelHeight + 10
+      y: (root.attachTop ? 0 : 10) + root.panelHeight + 10
       visible: leftTopBtn.visible && root.musicButton
       opacity: leftTopBtn.opacity
-      glyph: "♪"
-      onTriggered: root.openTab({ id: "music", page: "music" })
+      glyph: root.targetGlyph(root.bottomTarget)
+      onTriggered: root.openTarget(root.bottomTarget)
     }
 
     Item {
@@ -1028,6 +997,7 @@ Item {
         fill: root.shapeFill
         topRadius: root.topCorner
         bottomRadius: root.bottomCorner
+        shoulderRadius: root.shoulderCorner
         stroke: root.shapeStroke
         Behavior on stroke { ColorAnimation { duration: 160 } }
       }
@@ -1046,10 +1016,10 @@ Item {
       // ----- Compact pill: clock in the middle, music or badges in the wings -----
       Item {
         id: compactContent
-        x: 0
+        x: root.shoulderCorner
         y: 0
-        width: parent.width
-        height: root.pillHeight
+        width: parent.width - 2 * root.shoulderCorner
+        height: root.compactHeight
         opacity: root.compactOpacity
         visible: opacity > 0.01
 
@@ -1630,6 +1600,7 @@ Item {
             visible: root.home
             sections: root.gallerySections
             columns: root.tileColumns
+            favorites: root.favorites
             listMode: root.tileListMode
             query: root.searchText
             onOpen: function(id) { root.openTile(id) }
@@ -1651,35 +1622,6 @@ Item {
             player: root.activePlayer
           }
 
-          // ----- Capture (screenshots, colour picker, OCR, camera, recorder) -----
-          Loader {
-            id: captureLoader
-            anchors.fill: parent
-            active: Features.isInstalled("screenshot") || Features.isInstalled("colorPicker")
-              || Features.isInstalled("screenOCR") || Features.isInstalled("cameraPreview")
-              || Features.isInstalled("screenRecorder")
-            visible: active && root.extension === "" && root.page === "capture"
-            sourceComponent: captureComponent
-          }
-
-          // ----- Caffeine -----
-          Loader {
-            id: caffeineLoader
-            anchors.fill: parent
-            active: Features.isInstalled("keepAwake")
-            visible: active && root.extension === "" && root.page === "caffeine"
-            sourceComponent: caffeineComponent
-          }
-
-          // ----- Night light -----
-          Loader {
-            id: nightLightLoader
-            anchors.fill: parent
-            active: Features.isInstalled("nightLight")
-            visible: active && root.extension === "" && root.page === "nightlight"
-            sourceComponent: nightLightComponent
-          }
-
           // ----- Timer -----
           Loader {
             id: timerLoader
@@ -1698,24 +1640,6 @@ Item {
             sourceComponent: notificationsComponent
           }
 
-          // ----- Downloads -----
-          Loader {
-            id: downloadsLoader
-            anchors.fill: parent
-            active: Features.isInstalled("notchDownloads")
-            visible: active && root.extension === "" && root.page === "downloads"
-            sourceComponent: downloadsComponent
-          }
-
-          // ----- Companion -----
-          Loader {
-            id: companionLoader
-            anchors.fill: parent
-            active: Features.isInstalled("notchMascot")
-            visible: active && root.extension === "" && root.page === "companion"
-            sourceComponent: companionComponent
-          }
-
           // ----- Calendar -----
           Loader {
             id: calendarLoader
@@ -1723,45 +1647,6 @@ Item {
             active: Features.isInstalled("notchCalendar")
             visible: active && root.extension === "" && root.page === "calendar"
             sourceComponent: calendarComponent
-          }
-
-          // ----- Up next -----
-          Loader {
-            id: queueLoader
-            anchors.fill: parent
-            active: Features.isInstalled("notchQueue")
-            visible: active && root.extension === "" && root.page === "queue"
-            sourceComponent: queueComponent
-          }
-
-          // ----- Accessories -----
-          Loader {
-            id: accessoriesLoader
-            anchors.fill: parent
-            active: Features.isInstalled("notchAccessories")
-            visible: active && root.extension === "" && root.page === "accessories"
-            sourceComponent: accessoriesComponent
-          }
-
-          // ----- Watch -----
-          Loader {
-            id: watchLoader
-            anchors.fill: parent
-            active: Features.isInstalled("notchWatch")
-            visible: active && root.extension === "" && root.page === "watch"
-            sourceComponent: watchComponent
-          }
-
-          // ----- Monitor -----
-          Loader {
-            id: monitorLoader
-            anchors.fill: parent
-            active: Features.isInstalled("monitorCPU") || Features.isInstalled("monitorGPU")
-              || Features.isInstalled("monitorMemory") || Features.isInstalled("monitorNetwork")
-              || Features.isInstalled("monitorDisk") || Features.isInstalled("monitorPower")
-              || Features.isInstalled("connectedDevices") || Features.isInstalled("fanControl")
-            visible: active && root.extension === "" && root.page === "monitor"
-            sourceComponent: monitorComponent
           }
 
           // ----- Sound (mixer, outputs, microphone) -----
@@ -1774,15 +1659,6 @@ Item {
             sourceComponent: mixerComponent
           }
 
-          // ----- Clipboard -----
-          Loader {
-            id: clipboardLoader
-            anchors.fill: parent
-            active: Features.isInstalled("clipboardHistory")
-            visible: active && root.extension === "" && root.page === "clipboard"
-            sourceComponent: clipboardComponent
-          }
-
           // ----- Toggles -----
           Loader {
             id: togglesLoader
@@ -1790,130 +1666,6 @@ Item {
             active: Features.isInstalled("quickToggles")
             visible: active && root.extension === "" && root.page === "toggles"
             sourceComponent: togglesComponent
-          }
-
-          // ----- Processes -----
-          Loader {
-            id: processesLoader
-            anchors.fill: parent
-            active: Features.isInstalled("killProcess")
-            visible: active && root.extension === "" && root.page === "processes"
-            sourceComponent: processesComponent
-          }
-
-          // ----- Ports -----
-          Loader {
-            id: portsLoader
-            anchors.fill: parent
-            active: Features.isInstalled("portManager")
-            visible: active && root.extension === "" && root.page === "ports"
-            sourceComponent: portsComponent
-          }
-
-          // ----- Cleaner -----
-          Loader {
-            id: cleanerLoader
-            anchors.fill: parent
-            active: Features.isInstalled("cleaner")
-            visible: active && root.extension === "" && root.page === "cleaner"
-            sourceComponent: cleanerComponent
-          }
-
-          // ----- Updates -----
-          Loader {
-            id: updatesLoader
-            anchors.fill: parent
-            active: Features.isInstalled("appUpdates")
-            visible: active && root.extension === "" && root.page === "updates"
-            sourceComponent: updatesComponent
-          }
-
-          // ----- Wallpaper -----
-          Loader {
-            id: wallpaperLoader
-            anchors.fill: parent
-            active: Features.isInstalled("wallpaper")
-            visible: active && root.extension === "" && root.page === "wallpaper"
-            sourceComponent: wallpaperComponent
-          }
-
-          // ----- Packages -----
-          Loader {
-            id: packagesLoader
-            anchors.fill: parent
-            active: Features.isInstalled("packages")
-            visible: active && root.extension === "" && root.page === "packages"
-            sourceComponent: packagesComponent
-          }
-
-          // ----- Open apps -----
-          Loader {
-            id: appsLoader
-            anchors.fill: parent
-            active: Features.isInstalled("quitApps")
-            visible: active && root.extension === "" && root.page === "apps"
-            sourceComponent: appsComponent
-          }
-
-          // ----- Media tools -----
-          Loader {
-            id: mediaLoader
-            anchors.fill: parent
-            active: Features.isInstalled("mediaTools")
-            visible: active && root.extension === "" && root.page === "media"
-            sourceComponent: mediaComponent
-          }
-
-          // ----- Uninstaller -----
-          Loader {
-            id: uninstallerLoader
-            anchors.fill: parent
-            active: Features.isInstalled("uninstaller")
-            visible: active && root.extension === "" && root.page === "uninstaller"
-            sourceComponent: uninstallerComponent
-          }
-
-          // ----- Windows layout / maximize -----
-          Loader {
-            id: layoutLoader
-            anchors.fill: parent
-            active: Features.isInstalled("windowMaximizer") || Features.isInstalled("windowLayout")
-            visible: active && root.extension === "" && root.page === "layout"
-            sourceComponent: layoutComponent
-          }
-
-          // ----- Quit on close -----
-          Loader {
-            id: autoquitLoader
-            anchors.fill: parent
-            active: Features.isInstalled("autoQuit")
-            visible: active && root.extension === "" && root.page === "autoquit"
-            sourceComponent: autoquitComponent
-          }
-
-          // ----- Input -----
-          Loader {
-            id: inputLoader
-            anchors.fill: parent
-            active: Features.isInstalled("scrollInverter") || Features.isInstalled("scrollHorizontal")
-              || Features.isInstalled("scrollZoom") || Features.isInstalled("focusFollowsMouse")
-              || Features.isInstalled("smoothScroll") || Features.isInstalled("linearScroll")
-              || Features.isInstalled("scrollSpeed") || Features.isInstalled("mouseAcceleration")
-              || Features.isInstalled("mouseNavigation") || Features.isInstalled("mouseButtonShortcuts")
-              || Features.isInstalled("middleClick") || Features.isInstalled("mouseClickDebounce")
-              || Features.isInstalled("keyboardDebounce") || Features.isInstalled("textSnippets")
-              || Features.isInstalled("superKey") || Features.isInstalled("quitWindowProtection")
-            visible: active && root.extension === "" && root.page === "input"
-            sourceComponent: inputComponent
-          }
-
-          // ----- Shelf -----
-          Loader {
-            id: shelfLoader
-            anchors.fill: parent
-            active: Features.isInstalled("shelf")
-            visible: active && root.extension === "" && root.page === "shelf"
-            sourceComponent: shelfComponent
           }
 
           // ----- Tools: live widgets hosted by the Island -----
@@ -1938,6 +1690,15 @@ Item {
             notifier: root.notifier
           }
 
+          // ----- Third-party / user module page -----
+          Loader {
+            id: moduleLoader
+            anchors.fill: parent
+            active: root.extension === "" && root.page === "module" && root.activeModule !== ""
+            visible: active
+            sourceComponent: moduleComponent
+          }
+
           // ----- Embedded widget content (former popup) as an Island page -----
           ExtensionPage {
             id: extensionPage
@@ -1954,6 +1715,19 @@ Item {
           }
 
           Component {
+            id: moduleComponent
+            ModulePage {
+              anchors.fill: parent
+              moduleId: root.activeModuleData ? String(root.activeModuleData.id || "") : root.activeModule
+              entry: root.activeModuleData ? String(root.activeModuleData.module || "") : ""
+              moduleConfig: root.activeModuleConfig
+              ui: root.ui
+              notifier: root.notifier
+              availableHeight: Math.max(140, root.maxPanelHeight - root.chromeHeight)
+            }
+          }
+
+          Component {
             id: agentsComponent
             AgentsPage {
               anchors.fill: parent
@@ -1963,46 +1737,6 @@ Item {
               cardGap: root.cardGap
               emptyHeight: root.emptyHeight
               onActivated: function(agent) { root.focusAgent(agent) }
-            }
-          }
-
-          Component {
-            id: captureComponent
-            CapturePage {
-              anchors.fill: parent
-              onRun: function(id) { root.runCapture(id) }
-              onPickColor: {
-                root.close()
-                Quickshell.execDetached([Config.platformDir + "/color-pick"])
-              }
-              onCamera: {
-                root.close()
-                Quickshell.execDetached([Config.platformDir + "/camera", "start"])
-              }
-            }
-          }
-
-          Component {
-            id: caffeineComponent
-            CaffeinePage {
-              anchors.fill: parent
-              active: root.caffeine
-              onToggled: root.caffeine = !root.caffeine
-            }
-          }
-
-          Component {
-            id: nightLightComponent
-            NightLightPage {
-              anchors.fill: parent
-              active: root.nightLight
-              temperature: root.nightLightTemperature
-              available: root.nightLightAvailable
-              onToggled: {
-                root.nightLight = !root.nightLight
-                root.applyNightLight()
-              }
-              onMoved: function(value) { root.setNightLight(value) }
             }
           }
 
@@ -2022,51 +1756,8 @@ Item {
           }
 
           Component {
-            id: downloadsComponent
-            DownloadsPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: companionComponent
-            CompanionPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
             id: calendarComponent
             CalendarPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: queueComponent
-            QueuePage {
-              anchors.fill: parent
-              player: root.activePlayer
-            }
-          }
-
-          Component {
-            id: accessoriesComponent
-            AccessoriesPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: watchComponent
-            WatchPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: monitorComponent
-            MonitorPage {
               anchors.fill: parent
             }
           }
@@ -2079,109 +1770,12 @@ Item {
           }
 
           Component {
-            id: clipboardComponent
-            ClipboardPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: shelfComponent
-            ShelfPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
             id: togglesComponent
             TogglesPage {
               anchors.fill: parent
             }
           }
 
-          Component {
-            id: processesComponent
-            ProcessesPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: portsComponent
-            PortsPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: cleanerComponent
-            CleanerPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: updatesComponent
-            UpdatesPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: wallpaperComponent
-            WallpaperPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: packagesComponent
-            PackagesPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: appsComponent
-            QuitAppsPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: mediaComponent
-            MediaPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: uninstallerComponent
-            UninstallerPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: layoutComponent
-            LayoutPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: autoquitComponent
-            AutoQuitPage {
-              anchors.fill: parent
-            }
-          }
-
-          Component {
-            id: inputComponent
-            InputPage {
-              anchors.fill: parent
-            }
-          }
         }
       }
 

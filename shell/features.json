@@ -6,19 +6,9 @@
       "glyph": "✦"
     },
     {
-      "id": "display",
-      "title": "Display",
-      "glyph": "󰍹"
-    },
-    {
       "id": "tools",
       "title": "Tools",
       "glyph": "▦"
-    },
-    {
-      "id": "monitor",
-      "title": "Monitor",
-      "glyph": "󰍛"
     },
     {
       "id": "sound",
@@ -26,19 +16,9 @@
       "glyph": "󰕾"
     },
     {
-      "id": "files",
-      "title": "Files",
-      "glyph": "▤"
-    },
-    {
       "id": "windows",
       "title": "Windows",
       "glyph": "▥"
-    },
-    {
-      "id": "input",
-      "title": "Input",
-      "glyph": "◈"
     }
   ],
   "presets": [
@@ -46,81 +26,23 @@
       "id": "essentials",
       "title": "Essentials",
       "glyph": "✦",
-      "summary": "The Island with AI agents and Caffeine.",
+      "summary": "The Island with agents, calendar, notifications, timer, sound and toggles.",
       "features": [
         "island",
         "notchAgents",
-        "keepAwake"
-      ]
-    },
-    {
-      "id": "display",
-      "title": "Display",
-      "glyph": "󰍹",
-      "summary": "Displays and night light, with the Island kept awake.",
-      "features": [
-        "island",
-        "keepAwake",
-        "brightness",
-        "nightLight"
-      ]
-    },
-    {
-      "id": "tools",
-      "title": "Tools",
-      "glyph": "󰹑",
-      "summary": "Capture, clipboard, command bar and media tools.",
-      "features": [
-        "island",
-        "screenshot",
-        "colorPicker",
-        "screenOCR",
-        "screenRecorder",
-        "clipboardHistory",
-        "shelf",
-        "urlCleaner",
-        "commandBar",
-        "quickLauncher",
-        "scratchpad",
-        "radialMenu",
-        "mediaTools"
-      ]
-    },
-    {
-      "id": "windows",
-      "title": "Windows",
-      "glyph": "▤",
-      "summary": "Switcher, layout controls, quit apps and auto quit.",
-      "features": [
-        "island",
-        "switcher",
-        "windowMaximizer",
-        "windowLayout",
-        "quitApps",
-        "autoQuit"
-      ]
-    },
-    {
-      "id": "input",
-      "title": "Input",
-      "glyph": "◈",
-      "summary": "Helper-backed input tweaks, snippets and quit protection.",
-      "features": [
-        "island",
-        "scrollInverter",
-        "smoothScroll",
-        "mouseNavigation",
-        "mouseButtonShortcuts",
-        "textSnippets",
-        "superKey",
-        "quitWindowProtection"
+        "notchCalendar",
+        "notchNotifications",
+        "notchTimer",
+        "mixer",
+        "soundOutputSwitcher",
+        "quickToggles"
       ]
     },
     {
       "id": "everything",
       "title": "Everything",
       "glyph": "◆",
-      "summary": "Every feature in the catalog.",
+      "summary": "Every feature kept in the catalog.",
       "features": [
         "*"
       ]
@@ -152,7 +74,7 @@
       "glyph": "◷",
       "chip": "Runs in the pill",
       "summary": "Timers, a stopwatch and focused work sessions in the Island.",
-      "default": true
+      "default": false
     },
     {
       "id": "notchNotifications",
@@ -161,25 +83,7 @@
       "glyph": "󰂚",
       "chip": "Reads the notification server",
       "summary": "New system notifications inside the Island.",
-      "default": true
-    },
-    {
-      "id": "notchDownloads",
-      "title": "Downloads",
-      "group": "island",
-      "glyph": "↓",
-      "chip": "Watches your Downloads folder",
-      "summary": "See files arriving in Downloads inside the Island.",
-      "default": true
-    },
-    {
-      "id": "notchMascot",
-      "title": "Companion",
-      "group": "island",
-      "glyph": "○",
-      "chip": "Says hello now and then",
-      "summary": "A little friend in the Island who greets you and reacts to what happens.",
-      "default": true
+      "default": false
     },
     {
       "id": "notchGestures",
@@ -188,7 +92,7 @@
       "glyph": "↕",
       "chip": "Scroll and swipe",
       "summary": "Open the Island by scrolling and change tracks with a horizontal swipe.",
-      "default": true
+      "default": false
     },
     {
       "id": "notchCalendar",
@@ -197,7 +101,7 @@
       "glyph": "󰃭",
       "chip": "iCalendar files",
       "summary": "Browse the month and upcoming appointments in the Island.",
-      "default": true
+      "default": false
     },
     {
       "id": "notchLyrics",
@@ -206,16 +110,7 @@
       "glyph": "󰎆",
       "chip": "Looks up lyrics online",
       "summary": "Follow the current song's lyrics in the Music page.",
-      "default": true
-    },
-    {
-      "id": "notchQueue",
-      "title": "Up next",
-      "group": "island",
-      "glyph": "󰐑",
-      "chip": "Player queue",
-      "summary": "See the upcoming tracks shared by your player.",
-      "default": true
+      "default": false
     },
     {
       "id": "notchLiveEqualizer",
@@ -224,132 +119,6 @@
       "glyph": "≈",
       "chip": "Listens to the audio",
       "summary": "The Island's bars move with the sound your player makes.",
-      "default": true
-    },
-    {
-      "id": "notchAccessories",
-      "title": "Accessories",
-      "group": "island",
-      "glyph": "󰁹",
-      "chip": "UPower battery",
-      "summary": "Connected wireless accessories, with a warning when battery is low.",
-      "default": true
-    },
-    {
-      "id": "notchWatch",
-      "title": "Watch",
-      "group": "island",
-      "glyph": "◉",
-      "chip": "Watches a screen region",
-      "summary": "Turn a screen region into a live activity with an alert when it changes.",
-      "default": true
-    },
-    {
-      "id": "keepAwake",
-      "title": "Keep awake",
-      "group": "display",
-      "glyph": "☕",
-      "chip": "Holds an idle inhibitor",
-      "summary": "Caffeine switch that holds an idle inhibitor while you need the screen on.",
-      "default": true
-    },
-    {
-      "id": "brightness",
-      "title": "Displays",
-      "group": "display",
-      "glyph": "󰍹",
-      "chip": "Brightness and layout",
-      "summary": "Brightness and layout controls for each connected monitor.",
-      "default": true
-    },
-    {
-      "id": "nightLight",
-      "title": "Night light",
-      "group": "display",
-      "glyph": "☾",
-      "chip": "Screen temperature",
-      "summary": "Warm the screen colour temperature on demand.",
-      "default": true
-    },
-    {
-      "id": "screenshot",
-      "title": "Screenshot",
-      "group": "tools",
-      "glyph": "󰹑",
-      "chip": "Compositor capture",
-      "summary": "Capture the screen, a region or a window.",
-      "default": true
-    },
-    {
-      "id": "monitorCPU",
-      "title": "CPU",
-      "group": "monitor",
-      "glyph": "󰍛",
-      "chip": "Usage and temperature",
-      "summary": "Processor usage, load average and package temperature.",
-      "default": true
-    },
-    {
-      "id": "monitorGPU",
-      "title": "GPU",
-      "group": "monitor",
-      "glyph": "◈",
-      "chip": "Usage and temperature",
-      "summary": "Graphics usage, VRAM and temperature when sensors exist.",
-      "default": true
-    },
-    {
-      "id": "monitorMemory",
-      "title": "Memory",
-      "group": "monitor",
-      "glyph": "▤",
-      "chip": "RAM, swap and pressure",
-      "summary": "Memory use, swap and pressure stall information.",
-      "default": true
-    },
-    {
-      "id": "monitorNetwork",
-      "title": "Network",
-      "group": "monitor",
-      "glyph": "󰖟",
-      "chip": "Traffic and address",
-      "summary": "Live transfer rates, session totals and local IP address.",
-      "default": true
-    },
-    {
-      "id": "monitorDisk",
-      "title": "Disk",
-      "group": "monitor",
-      "glyph": "▥",
-      "chip": "Space per mount",
-      "summary": "Used and total space for your root and home filesystems.",
-      "default": true
-    },
-    {
-      "id": "monitorPower",
-      "title": "Power",
-      "group": "monitor",
-      "glyph": "󰁹",
-      "chip": "Battery and health",
-      "summary": "Battery charge, charging state, time left and health.",
-      "default": true
-    },
-    {
-      "id": "connectedDevices",
-      "title": "Devices",
-      "group": "monitor",
-      "glyph": "▣",
-      "chip": "USB peripherals",
-      "summary": "Count and names of connected USB devices.",
-      "default": true
-    },
-    {
-      "id": "fanControl",
-      "title": "Fans",
-      "group": "monitor",
-      "glyph": "≡",
-      "chip": "Fan speeds",
-      "summary": "Fan speeds reported by hardware sensor monitors.",
       "default": true
     },
     {
@@ -389,42 +158,6 @@
       "default": true
     },
     {
-      "id": "clipboardHistory",
-      "title": "Clipboard history",
-      "group": "files",
-      "glyph": "▣",
-      "chip": "Local text history",
-      "summary": "Keep a local history of what you copy, pin favorites and copy them back.",
-      "default": true
-    },
-    {
-      "id": "pastePlain",
-      "title": "Paste as plain text",
-      "group": "files",
-      "glyph": "◇",
-      "chip": "Strips formatting",
-      "summary": "Replace the clipboard with its plain text so the next paste has no formatting.",
-      "default": true
-    },
-    {
-      "id": "shelf",
-      "title": "Shelf",
-      "group": "files",
-      "glyph": "▧",
-      "chip": "Parked files and links",
-      "summary": "Park files, links and text in the Shelf to drop or copy them later.",
-      "default": true
-    },
-    {
-      "id": "urlCleaner",
-      "title": "Clean URL",
-      "group": "files",
-      "glyph": "→",
-      "chip": "Strips tracking params",
-      "summary": "Copied links lose their tracking junk automatically.",
-      "default": true
-    },
-    {
       "id": "quickToggles",
       "title": "Quick toggles",
       "group": "tools",
@@ -434,76 +167,13 @@
       "default": true
     },
     {
-      "id": "colorPicker",
-      "title": "Color picker",
-      "group": "tools",
-      "glyph": "◐",
-      "chip": "Pick any colour",
-      "summary": "Pick a pixel anywhere on screen and copy its hex code.",
-      "default": true
-    },
-    {
-      "id": "screenOCR",
-      "title": "Screen OCR",
-      "group": "tools",
-      "glyph": "▣",
-      "chip": "Text and QR from screen",
-      "summary": "Copy text or a QR code from any screen region.",
-      "default": true
-    },
-    {
-      "id": "wallpaper",
-      "title": "Wallpaper",
-      "group": "tools",
-      "glyph": "▯",
-      "chip": "Still wallpapers",
-      "summary": "Pick a still wallpaper from your wallpapers folder.",
-      "default": true
-    },
-    {
-      "id": "cleaner",
-      "title": "Cleaner",
-      "group": "tools",
-      "glyph": "▨",
-      "chip": "Clear caches",
-      "summary": "See the biggest cache folders and clear them.",
-      "default": true
-    },
-    {
-      "id": "killProcess",
-      "title": "Processes",
-      "group": "tools",
-      "glyph": "▩",
-      "chip": "Find and kill",
-      "summary": "Search running processes and stop them.",
-      "default": true
-    },
-    {
-      "id": "portManager",
-      "title": "Ports",
-      "group": "tools",
-      "glyph": "↔",
-      "chip": "Listening ports",
-      "summary": "See listening ports and stop the process using them.",
-      "default": true
-    },
-    {
-      "id": "appUpdates",
-      "title": "Updates",
-      "group": "tools",
-      "glyph": "▲",
-      "chip": "Package updates",
-      "summary": "List pending package updates and run the updater.",
-      "default": true
-    },
-    {
       "id": "commandBar",
       "title": "Command bar",
       "group": "tools",
       "glyph": "▸",
       "chip": "One field for everything",
       "summary": "Find apps, Island pages and commands from one field.",
-      "default": true
+      "default": false
     },
     {
       "id": "scratchpad",
@@ -512,34 +182,7 @@
       "glyph": "▫",
       "chip": "Quick notes",
       "summary": "A floating autosaved note for short-lived thoughts.",
-      "default": true
-    },
-    {
-      "id": "packages",
-      "title": "Packages",
-      "group": "tools",
-      "glyph": "◆",
-      "chip": "Package search",
-      "summary": "Search packages and install or remove them in a terminal.",
-      "default": true
-    },
-    {
-      "id": "cameraPreview",
-      "title": "Camera preview",
-      "group": "tools",
-      "glyph": "◘",
-      "chip": "Webcam window",
-      "summary": "Open a floating mirror of your camera before a call.",
-      "default": true
-    },
-    {
-      "id": "screenRecorder",
-      "title": "Screen recorder",
-      "group": "tools",
-      "glyph": "●",
-      "chip": "Records with wf-recorder",
-      "summary": "Record a screen region to a video file, start and stop from Capture.",
-      "default": true
+      "default": false
     },
     {
       "id": "quickLauncher",
@@ -548,25 +191,7 @@
       "glyph": "◑",
       "chip": "Floating palette",
       "summary": "A floating palette of your installed tools and pages.",
-      "default": true
-    },
-    {
-      "id": "quitApps",
-      "title": "Quit apps",
-      "group": "tools",
-      "glyph": "■",
-      "chip": "Open windows",
-      "summary": "See open windows and quit them one by one, all at once or all but the front one.",
-      "default": true
-    },
-    {
-      "id": "mediaTools",
-      "title": "Media tools",
-      "group": "tools",
-      "glyph": "▶",
-      "chip": "ffmpeg conversions",
-      "summary": "Compress videos and images or turn a video into a GIF, locally.",
-      "default": true
+      "default": false
     },
     {
       "id": "radialMenu",
@@ -575,7 +200,7 @@
       "glyph": "◠",
       "chip": "Wheel around the pointer",
       "summary": "Open a wheel of quick actions around your pointer.",
-      "default": true
+      "default": false
     },
     {
       "id": "cleaningMode",
@@ -584,25 +209,7 @@
       "glyph": "◌",
       "chip": "Lock keyboard and screen",
       "summary": "Black the screen and swallow the keyboard while you clean.",
-      "default": true
-    },
-    {
-      "id": "uninstaller",
-      "title": "Uninstaller",
-      "group": "tools",
-      "glyph": "□",
-      "chip": "Remove apps and leftovers",
-      "summary": "Browse desktop applications, remove user entries with leftovers or hand packages to the terminal.",
-      "default": true
-    },
-    {
-      "id": "bluetoothSleep",
-      "title": "Bluetooth on sleep",
-      "group": "display",
-      "glyph": "◌",
-      "chip": "Off while asleep",
-      "summary": "Switch Bluetooth off while sleeping so headphones in a bag stay disconnected.",
-      "default": true
+      "default": false
     },
     {
       "id": "switcher",
@@ -611,177 +218,6 @@
       "glyph": "▥",
       "chip": "Searchable window list",
       "summary": "Switch windows with a searchable list and Enter.",
-      "default": true
-    },
-    {
-      "id": "windowMaximizer",
-      "title": "Maximize windows",
-      "group": "windows",
-      "glyph": "▲",
-      "chip": "Maximize action",
-      "summary": "Maximize or restore the active window from the Windows page or Command Bar.",
-      "default": true
-    },
-    {
-      "id": "windowLayout",
-      "title": "Window layout",
-      "group": "windows",
-      "glyph": "▤",
-      "chip": "Snap and move",
-      "summary": "Snap floating windows, move windows between workspaces and monitors, and save or restore layouts.",
-      "default": true
-    },
-    {
-      "id": "autoQuit",
-      "title": "Quit on close",
-      "group": "windows",
-      "glyph": "◁",
-      "chip": "Quit selected apps",
-      "summary": "Quit selected apps when their last window closes.",
-      "default": true
-    },
-    {
-      "id": "scrollInverter",
-      "title": "Invert mouse scrolling",
-      "group": "input",
-      "glyph": "↕",
-      "chip": "Invert wheel",
-      "summary": "Invert the mouse wheel direction (touchpads untouched).",
-      "default": false
-    },
-    {
-      "id": "scrollHorizontal",
-      "title": "Scroll sideways with a key",
-      "group": "input",
-      "glyph": "↔",
-      "chip": "Right Ctrl + wheel",
-      "summary": "Hold Right Ctrl and scroll the wheel to scroll horizontally.",
-      "default": false
-    },
-    {
-      "id": "scrollZoom",
-      "title": "Scroll zoom",
-      "group": "input",
-      "glyph": "◐",
-      "chip": "Alt + wheel zooms",
-      "summary": "Hold Alt and scroll the wheel to send Ctrl+wheel to the app.",
-      "default": false
-    },
-    {
-      "id": "focusFollowsMouse",
-      "title": "Focus follows mouse",
-      "group": "input",
-      "glyph": "▷",
-      "chip": "Compositor follow_mouse",
-      "summary": "Bring the window under the pointer into focus.",
-      "default": false
-    },
-    {
-      "id": "smoothScroll",
-      "title": "Smooth scrolling",
-      "group": "input",
-      "glyph": "≈",
-      "chip": "High-res wheel glide",
-      "summary": "Spread each wheel notch into a short smooth glide.",
-      "default": false
-    },
-    {
-      "id": "linearScroll",
-      "title": "Linear scrolling",
-      "group": "input",
-      "glyph": "≡",
-      "chip": "One notch one step",
-      "summary": "Clamp fast wheels so every notch scrolls the same distance.",
-      "default": false
-    },
-    {
-      "id": "scrollSpeed",
-      "title": "Scroll speed",
-      "group": "input",
-      "glyph": "▶",
-      "chip": "Wheel speed factor",
-      "summary": "Multiply the mouse wheel speed for the compositor.",
-      "default": false
-    },
-    {
-      "id": "mouseAcceleration",
-      "title": "Disable mouse acceleration",
-      "group": "input",
-      "glyph": "◇",
-      "chip": "Flat acceleration",
-      "summary": "Remove pointer acceleration for mice.",
-      "default": false
-    },
-    {
-      "id": "mouseNavigation",
-      "title": "Side buttons",
-      "group": "input",
-      "glyph": "◄",
-      "chip": "Back and forward",
-      "summary": "Map side mouse buttons to Alt+Left and Alt+Right.",
-      "default": false
-    },
-    {
-      "id": "mouseButtonShortcuts",
-      "title": "Mouse button shortcuts",
-      "group": "input",
-      "glyph": "▫",
-      "chip": "Button to key combo",
-      "summary": "Map extra mouse buttons to key combinations from input.json.",
-      "default": false
-    },
-    {
-      "id": "middleClick",
-      "title": "Middle click",
-      "group": "input",
-      "glyph": "○",
-      "chip": "Three-finger tap",
-      "summary": "A three-finger touchpad tap becomes a middle click.",
-      "default": false
-    },
-    {
-      "id": "mouseClickDebounce",
-      "title": "Click filter",
-      "group": "input",
-      "glyph": "◈",
-      "chip": "Ignores worn clicks",
-      "summary": "Drop rapid duplicate clicks from worn mouse buttons.",
-      "default": false
-    },
-    {
-      "id": "keyboardDebounce",
-      "title": "Key debounce",
-      "group": "input",
-      "glyph": "◆",
-      "chip": "Ignores worn keys",
-      "summary": "Drop rapid duplicate key presses from worn keyboards.",
-      "default": false
-    },
-    {
-      "id": "textSnippets",
-      "title": "Text snippets",
-      "group": "input",
-      "glyph": "▪",
-      "chip": "Triggers expand",
-      "summary": "Type a short trigger to expand text from snippets.json.",
-      "default": false
-    },
-    {
-      "id": "superKey",
-      "title": "Super key",
-      "group": "input",
-      "glyph": "◉",
-      "chip": "Caps Lock as Super",
-      "summary": "Turn Caps Lock into the Super modifier through the compositor keymap.",
-      "default": false
-    },
-    {
-      "id": "quitWindowProtection",
-      "title": "Quit protection",
-      "group": "input",
-      "glyph": "□",
-      "chip": "Hold Ctrl+Q/W",
-      "summary": "Ctrl+Q and Ctrl+W only fire when held for half a second.",
       "default": false
     }
   ]

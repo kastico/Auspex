@@ -1,0 +1,204 @@
+{
+  "modules": [
+    {
+      "id": "agents",
+      "title": "AI Agents",
+      "summary": "Follow AI plan limits, tokens and work in progress.",
+      "glyph": "✦",
+      "category": "content",
+      "color": "#ff375f",
+      "default": true,
+      "page": "agents",
+      "requires": "notchAgents"
+    },
+    {
+      "id": "music",
+      "title": "Now Playing",
+      "summary": "Artwork, playback controls and live equalizer bars.",
+      "glyph": "♪",
+      "category": "content",
+      "color": "#fa2e4a",
+      "default": true,
+      "page": "music"
+    },
+    {
+      "id": "timer",
+      "title": "Timer",
+      "summary": "Timers, stopwatch and focus sessions.",
+      "glyph": "◷",
+      "category": "content",
+      "color": "#ff9f0a",
+      "default": true,
+      "page": "timer",
+      "requires": "notchTimer"
+    },
+    {
+      "id": "notifications",
+      "title": "Notifications",
+      "summary": "New system notifications in the island.",
+      "glyph": "󰂚",
+      "category": "content",
+      "color": "#5e5ce6",
+      "default": true,
+      "page": "notifications",
+      "requires": "notchNotifications"
+    },
+    {
+      "id": "calendar",
+      "title": "Calendar",
+      "summary": "Browse the month and upcoming appointments.",
+      "glyph": "󰃭",
+      "category": "content",
+      "color": "#ff453a",
+      "default": true,
+      "page": "calendar",
+      "requires": "notchCalendar"
+    },
+    {
+      "id": "tools",
+      "title": "Tools",
+      "summary": "Hosted widgets and tools in the island.",
+      "glyph": "▦",
+      "category": "tools",
+      "color": "#4c8dff",
+      "default": true,
+      "page": "tools"
+    },
+    {
+      "id": "settings",
+      "title": "Island Layout",
+      "summary": "Panel size, tabs, buttons and compact behavior.",
+      "glyph": "⚙",
+      "category": "tools",
+      "color": "#98989d",
+      "default": true,
+      "page": "settings"
+    },
+    {
+      "id": "monitors",
+      "title": "Displays",
+      "summary": "Brightness controls for every display.",
+      "glyph": "󰍹",
+      "category": "tools",
+      "color": "#64d2ff",
+      "default": true,
+      "ext": "Display"
+    },
+    {
+      "id": "mixer",
+      "title": "Volume Mixer",
+      "summary": "Output, microphone and per-app volume sliders.",
+      "glyph": "󰕾",
+      "category": "tools",
+      "color": "#bf5af2",
+      "default": true,
+      "page": "mixer",
+      "requiresAny": [
+        "mixer",
+        "soundOutputSwitcher",
+        "audioPriority",
+        "micMute"
+      ]
+    },
+    {
+      "id": "toggles",
+      "title": "Quick Toggles",
+      "summary": "One-click actions like dark mode and Trash.",
+      "glyph": "◈",
+      "category": "tools",
+      "color": "#4c8dff",
+      "default": true,
+      "page": "toggles",
+      "requires": "quickToggles"
+    },
+    {
+      "id": "command",
+      "title": "Command Bar",
+      "summary": "Find and run everything Auspex does.",
+      "glyph": "▸",
+      "category": "tools",
+      "color": "#4c8dff",
+      "default": true,
+      "window": "commandOpen",
+      "requires": "commandBar"
+    },
+    {
+      "id": "scratchpad",
+      "title": "Scratchpad",
+      "summary": "Floating pads for short-lived notes.",
+      "glyph": "▫",
+      "category": "tools",
+      "color": "#ff9f0a",
+      "default": true,
+      "window": "scratchpadOpen",
+      "requires": "scratchpad"
+    },
+    {
+      "id": "quick",
+      "title": "Quick Launcher",
+      "summary": "Your favourite tools in a floating panel.",
+      "glyph": "◑",
+      "category": "tools",
+      "color": "#4c8dff",
+      "default": true,
+      "window": "quickOpen",
+      "requires": "quickLauncher"
+    },
+    {
+      "id": "radial",
+      "title": "Radial Menu",
+      "summary": "A wheel of actions around the pointer.",
+      "glyph": "◠",
+      "category": "tools",
+      "color": "#bf5af2",
+      "default": true,
+      "window": "radialOpen",
+      "requires": "radialMenu"
+    },
+    {
+      "id": "cleaning",
+      "title": "Cleaning Mode",
+      "summary": "Lock input and screen for cleaning.",
+      "glyph": "◌",
+      "category": "tools",
+      "color": "#30d158",
+      "default": true,
+      "window": "cleaningOpen",
+      "requires": "cleaningMode"
+    },
+    {
+      "id": "switcher",
+      "title": "Window Switcher",
+      "summary": "Switch apps and windows with previews.",
+      "glyph": "▥",
+      "category": "tools",
+      "color": "#4c8dff",
+      "default": true,
+      "window": "switcherOpen",
+      "requires": "switcher",
+      "compositor": "hyprland"
+    }
+  ],
+  "presets": {
+    "simple": [
+      "music",
+      "mixer",
+      "toggles",
+      "settings"
+    ],
+    "balanced": [
+      "music",
+      "agents",
+      "timer",
+      "calendar",
+      "notifications",
+      "mixer",
+      "toggles",
+      "tools",
+      "settings"
+    ],
+    "complex": [
+      "*"
+    ]
+  }
+}

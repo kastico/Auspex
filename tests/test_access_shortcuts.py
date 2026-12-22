@@ -42,7 +42,7 @@ class AccessTest(unittest.TestCase):
             self.fake(tool)
         features = self.base / "config" / "auspex" / "features.json"
         features.parent.mkdir(parents=True, exist_ok=True)
-        features.write_text(json.dumps({"installed": {"screenOCR": True, "clipboardHistory": True}}),
+        features.write_text(json.dumps({"installed": {"mixer": True, "clipboardHistory": True}}),
                             encoding="utf-8")
         result = subprocess.run([str(PLATFORM / "access"), "report"],
                                 capture_output=True, text=True, env=self.env, timeout=20)
@@ -51,16 +51,16 @@ class AccessTest(unittest.TestCase):
         caps = {cap["id"]: cap for cap in data["capabilities"]}
         self.assertTrue(caps["clipboard"]["available"])
         self.assertTrue(caps["compositor-control"]["available"])
-        self.assertFalse(caps["ocr-text"]["available"])
-        fix = caps["ocr-text"]["fix"]
-        self.assertIn("tesseract", fix)
+        self.assertFalse(caps["audio"]["available"])
+        fix = caps["audio"]["fix"]
+        self.assertIn("libpulse", fix)
         self.assertTrue(any(pm in fix for pm in ("pacman", "apt", "dnf")), fix)
         needed = {item["id"]: item for item in data["features"]}
-        self.assertIn("screenOCR", needed)
-        self.assertIn("ocr-text", [cap["id"] for cap in needed["screenOCR"]["capabilities"]])
-        self.assertIn("ocr-text", data["missing"])
+        self.assertIn("mixer", needed)
+        self.assertIn("audio", [cap["id"] for cap in needed["mixer"]["capabilities"]])
+        self.assertIn("audio", data["missing"])
         missing_by_feature = {item["id"]: item["missing"] for item in data["allFeatures"]}
-        self.assertIn("Text OCR", missing_by_feature["screenOCR"])
+        self.assertIn("Audio tools", missing_by_feature["mixer"])
 
 
 class ShortcutsTest(unittest.TestCase):

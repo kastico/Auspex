@@ -1,0 +1,107 @@
+# Extending Auspex
+
+Auspex has three layers:
+
+1. **Catalog** — what exists: built-in modules (`shell/modules.json`),
+   extensions (`~/.config/auspex/extensions/<id>/`) and widgets
+   (`shell/widgets`, `~/.config/auspex/widgets`). Only manifests are read
+   until a module is actually opened.
+2. **Views** — what is shown: built-in default views in `shell/views/*.json`
+   (`simple`, `balanced`, `complex`) plus user overrides and custom views in
+   `~/.config/auspex/views.json`.
+3. **Active view** — ordered module instances with per-instance `config` and
+   per-view side-button targets (`leftTop`, `leftBottom`, `rightTop`,
+   `rightBottom`, `bottom`).
+
+Simple is the default view and ships with a handful of modules. Everything
+else is added on demand from **Settings → Dynamic Island → Content**.
+
+## CLI
+
+    platform/modules list
+    platform/modules add <module> [view]
+    platform/modules remove <instance> [view]
+    platform/modules toggle <module> [view]
+    platform/modules move <instance> up|down [view]
+    platform/modules configure <instance> '<json-object>' [view]
+    platform/modules button <slot> <target> [view]
+    platform/modules view create <id> <name>
+    platform/modules view select <id>
+    platform/modules view rename <id> <name>
+    platform/modules view delete <id>
+    platform/modules view reset <id>
+    platform/modules preset simple|balanced|complex
+
+Editing a built-in view stores a user copy in `views.json`; the shipped file
+in `shell/views/` is never modified. Reset removes the override.
+
+View JSON (`~/.config/auspex/views.json`):
+
+```json
+{
+  "version": 1,
+  "activeView": "simple",
+  "views": {
+    "mine": {
+      "name": "My View",
+      "description": "Custom view",
+      "modules": [
+        { "id": "music", "module": "music", "config": {} }
+      ],
+      "buttons": {
+        "leftTop": "home",
+        "leftBottom": "toggles",
+        "rightTop": "settingsWindow",
+        "rightBottom": "mixer",
+        "bottom": "music"
+      }
+    }
+  }
+}
+```
+
+Instance ids are unique inside a view, so the same module can be added more
+than once with different `config` values. Buttons may target `home`,
+`settingsWindow`, or any catalog module id.
+
+## Extensions
+
+Folders under `~/.config/auspex/extensions/<id>/` are discovered
+automatically. A manifest is optional but recommended:
+
+```json
+{
+  "name": "My Module",
+  "description": "What it does",
+  "glyph": "★",
+  "color": "#ff375f",
+  "entryPoints": { "island": "Module.qml", "barWidget": "BarWidget.qml" },
+  "requires": [],
+  "requiresAny": []
+}
+```
+
+- `Module.qml` (or `entryPoints.island`) is shown inside the island. The root
+  item receives `ui`, `notifier`, `moduleId`, `moduleConfig` and
+  `requestClose()`; set `implicitHeight` and let the host size the width.
+- `BarWidget.qml` (or `entryPoints.barWidget`) is the captive bar widget
+  loaded by `WidgetHost`; it receives `ui`, `notifier` and `bar`.
+- `requires` / `requiresAny` gate the module on Feature ids.
+- Extensions are trusted local QML running in the same process; only
+  manifests are scanned until the module is added and opened.
+
+Scaffold and add one:
+
+    auspex ext new my-module "My Module"
+
+This creates the folder, writes `manifest.json`, `Module.qml` and
+`BarWidget.qml`, and appends the extension to the active view. Remove it with
+`platform/modules remove ext:my-module`.
+
+## Widgets
+
+- Built-in bar widgets: `shell/widgets/*.qml`
+- User widgets: `~/.config/auspex/widgets/*.qml`
+
+They appear in the catalog as `widget:<Name>` and can be added to any view
+like any other module.

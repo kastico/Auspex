@@ -1,0 +1,1156 @@
+{
+  "note": "Machine-readable record of parked modules. Restore one at a time with parked/README.md.",
+  "modules": [
+    {
+      "id": "downloads",
+      "title": "Downloads",
+      "page": "downloads",
+      "pageFile": "parked/island/DownloadsPage.qml",
+      "module": {
+        "id": "downloads",
+        "title": "Downloads",
+        "summary": "Files arriving in a folder you choose.",
+        "glyph": "↓",
+        "category": "content",
+        "color": "#30d158",
+        "default": true,
+        "page": "downloads",
+        "requires": "notchDownloads"
+      },
+      "features": [
+        "notchDownloads"
+      ],
+      "island": {
+        "loader": "          // ----- Downloads -----\n          Loader {\n            id: downloadsLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"notchDownloads\")\n            visible: active && root.extension === \"\" && root.page === \"downloads\"\n            sourceComponent: downloadsComponent\n          }",
+        "component": "          Component {\n            id: downloadsComponent\n            DownloadsPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"downloads\": return \"Downloads\"",
+        "heightCase": "case \"downloads\": return downloadsLoader.item ? downloadsLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "companion",
+      "title": "Companion",
+      "page": "companion",
+      "pageFile": "parked/island/CompanionPage.qml",
+      "module": {
+        "id": "companion",
+        "title": "Companion",
+        "summary": "A little friend who reacts to what happens.",
+        "glyph": "○",
+        "category": "content",
+        "color": "#bf5af2",
+        "default": true,
+        "page": "companion",
+        "requires": "notchMascot"
+      },
+      "features": [
+        "notchMascot"
+      ],
+      "island": {
+        "loader": "          // ----- Companion -----\n          Loader {\n            id: companionLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"notchMascot\")\n            visible: active && root.extension === \"\" && root.page === \"companion\"\n            sourceComponent: companionComponent\n          }",
+        "component": "          Component {\n            id: companionComponent\n            CompanionPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"companion\": return \"Companion\"",
+        "heightCase": "case \"companion\": return companionLoader.item ? companionLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "queue",
+      "title": "Up Next",
+      "page": "queue",
+      "pageFile": "parked/island/QueuePage.qml",
+      "module": {
+        "id": "queue",
+        "title": "Up Next",
+        "summary": "See the actual upcoming songs from your player.",
+        "glyph": "󰐑",
+        "category": "content",
+        "color": "#ff375f",
+        "default": true,
+        "page": "queue",
+        "requires": "notchQueue"
+      },
+      "features": [
+        "notchQueue"
+      ],
+      "island": {
+        "loader": "          // ----- Up next -----\n          Loader {\n            id: queueLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"notchQueue\")\n            visible: active && root.extension === \"\" && root.page === \"queue\"\n            sourceComponent: queueComponent\n          }",
+        "component": "          Component {\n            id: queueComponent\n            QueuePage {\n              anchors.fill: parent\n              player: root.activePlayer\n            }\n          }",
+        "titleCase": "case \"queue\": return \"Up Next\"",
+        "heightCase": "case \"queue\": return queueLoader.item ? queueLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "accessories",
+      "title": "Accessories",
+      "page": "accessories",
+      "pageFile": "parked/island/AccessoriesPage.qml",
+      "module": {
+        "id": "accessories",
+        "title": "Accessories",
+        "summary": "Connected accessories and low battery alerts.",
+        "glyph": "󰁹",
+        "category": "content",
+        "color": "#64d2ff",
+        "default": true,
+        "page": "accessories",
+        "requires": "notchAccessories"
+      },
+      "features": [
+        "notchAccessories"
+      ],
+      "island": {
+        "loader": "          // ----- Accessories -----\n          Loader {\n            id: accessoriesLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"notchAccessories\")\n            visible: active && root.extension === \"\" && root.page === \"accessories\"\n            sourceComponent: accessoriesComponent\n          }",
+        "component": "          Component {\n            id: accessoriesComponent\n            AccessoriesPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"accessories\": return \"Accessories\"",
+        "heightCase": "case \"accessories\": return accessoriesLoader.item ? accessoriesLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "watch",
+      "title": "Watch",
+      "page": "watch",
+      "pageFile": "parked/island/WatchPage.qml",
+      "module": {
+        "id": "watch",
+        "title": "Watch",
+        "summary": "Turn part of a window into a live activity.",
+        "glyph": "◉",
+        "category": "content",
+        "color": "#30d158",
+        "default": true,
+        "page": "watch",
+        "requires": "notchWatch"
+      },
+      "features": [
+        "notchWatch"
+      ],
+      "island": {
+        "loader": "          // ----- Watch -----\n          Loader {\n            id: watchLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"notchWatch\")\n            visible: active && root.extension === \"\" && root.page === \"watch\"\n            sourceComponent: watchComponent\n          }",
+        "component": "          Component {\n            id: watchComponent\n            WatchPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"watch\": return \"Watch\"",
+        "heightCase": "case \"watch\": return watchLoader.item ? watchLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "capture",
+      "title": "Capture",
+      "page": "capture",
+      "pageFile": "parked/island/CapturePage.qml",
+      "module": {
+        "id": "capture",
+        "title": "Capture",
+        "summary": "Screenshots, recording, colour picker and OCR.",
+        "glyph": "󰹑",
+        "category": "tools",
+        "color": "#4c8dff",
+        "default": true,
+        "page": "capture",
+        "requiresAny": [
+          "screenshot",
+          "colorPicker",
+          "screenOCR",
+          "cameraPreview",
+          "screenRecorder"
+        ]
+      },
+      "features": [
+        "cameraPreview",
+        "colorPicker",
+        "screenOCR",
+        "screenRecorder",
+        "screenshot"
+      ],
+      "island": {
+        "loader": "          // ----- Capture (screenshots, colour picker, OCR, camera, recorder) -----\n          Loader {\n            id: captureLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"screenshot\") || Features.isInstalled(\"colorPicker\")\n              || Features.isInstalled(\"screenOCR\") || Features.isInstalled(\"cameraPreview\")\n              || Features.isInstalled(\"screenRecorder\")\n            visible: active && root.extension === \"\" && root.page === \"capture\"\n            sourceComponent: captureComponent\n          }",
+        "component": "          Component {\n            id: captureComponent\n            CapturePage {\n              anchors.fill: parent\n              onRun: function(id) { root.runCapture(id) }\n              onPickColor: {\n                root.close()\n                Quickshell.execDetached([Config.platformDir + \"/color-pick\"])\n              }\n              onCamera: {\n                root.close()\n                Quickshell.execDetached([Config.platformDir + \"/camera\", \"start\"])\n              }\n            }\n          }",
+        "titleCase": "case \"capture\": return \"Capture\"",
+        "heightCase": "case \"capture\": return captureLoader.item ? captureLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "caffeine",
+      "title": "Keep Awake",
+      "page": "caffeine",
+      "pageFile": "parked/island/CaffeinePage.qml",
+      "module": {
+        "id": "caffeine",
+        "title": "Keep Awake",
+        "summary": "Keep the session awake on demand.",
+        "glyph": "☕",
+        "category": "tools",
+        "color": "#ff9f0a",
+        "default": true,
+        "page": "caffeine",
+        "requires": "keepAwake"
+      },
+      "features": [
+        "keepAwake"
+      ],
+      "island": {
+        "loader": "          // ----- Caffeine -----\n          Loader {\n            id: caffeineLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"keepAwake\")\n            visible: active && root.extension === \"\" && root.page === \"caffeine\"\n            sourceComponent: caffeineComponent\n          }",
+        "component": "          Component {\n            id: caffeineComponent\n            CaffeinePage {\n              anchors.fill: parent\n              active: root.caffeine\n              onToggled: root.caffeine = !root.caffeine\n            }\n          }",
+        "titleCase": "case \"caffeine\": return \"Keep Awake\"",
+        "heightCase": "case \"caffeine\": return caffeineLoader.item ? caffeineLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "nightlight",
+      "title": "Night Light",
+      "page": "nightlight",
+      "pageFile": "parked/island/NightLightPage.qml",
+      "module": {
+        "id": "nightlight",
+        "title": "Night Light",
+        "summary": "Warm the display at night.",
+        "glyph": "☾",
+        "category": "tools",
+        "color": "#ff9f0a",
+        "default": true,
+        "page": "nightlight",
+        "requires": "nightLight"
+      },
+      "features": [
+        "nightLight"
+      ],
+      "island": {
+        "loader": "          // ----- Night light -----\n          Loader {\n            id: nightLightLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"nightLight\")\n            visible: active && root.extension === \"\" && root.page === \"nightlight\"\n            sourceComponent: nightLightComponent\n          }",
+        "component": "          Component {\n            id: nightLightComponent\n            NightLightPage {\n              anchors.fill: parent\n              active: root.nightLight\n              temperature: root.nightLightTemperature\n              available: root.nightLightAvailable\n              onToggled: {\n                root.nightLight = !root.nightLight\n                root.applyNightLight()\n              }\n              onMoved: function(value) { root.setNightLight(value) }\n            }\n          }",
+        "titleCase": "case \"nightlight\": return \"Night Light\"",
+        "heightCase": "case \"nightlight\": return nightLightLoader.item ? nightLightLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "monitor",
+      "title": "System Monitor",
+      "page": "monitor",
+      "pageFile": "parked/island/MonitorPage.qml",
+      "module": {
+        "id": "monitor",
+        "title": "System Monitor",
+        "summary": "Processor, graphics, memory, network and disks.",
+        "glyph": "󰍛",
+        "category": "tools",
+        "color": "#30d158",
+        "default": true,
+        "page": "monitor",
+        "requiresAny": [
+          "monitorCPU",
+          "monitorGPU",
+          "monitorMemory",
+          "monitorNetwork",
+          "monitorDisk",
+          "monitorPower",
+          "connectedDevices",
+          "fanControl"
+        ]
+      },
+      "features": [
+        "connectedDevices",
+        "fanControl",
+        "monitorCPU",
+        "monitorDisk",
+        "monitorGPU",
+        "monitorMemory",
+        "monitorNetwork",
+        "monitorPower"
+      ],
+      "island": {
+        "loader": "          // ----- Monitor -----\n          Loader {\n            id: monitorLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"monitorCPU\") || Features.isInstalled(\"monitorGPU\")\n              || Features.isInstalled(\"monitorMemory\") || Features.isInstalled(\"monitorNetwork\")\n              || Features.isInstalled(\"monitorDisk\") || Features.isInstalled(\"monitorPower\")\n              || Features.isInstalled(\"connectedDevices\") || Features.isInstalled(\"fanControl\")\n            visible: active && root.extension === \"\" && root.page === \"monitor\"\n            sourceComponent: monitorComponent\n          }",
+        "component": "          Component {\n            id: monitorComponent\n            MonitorPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"monitor\": return \"System Monitor\"",
+        "heightCase": "case \"monitor\": return monitorLoader.item ? monitorLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "clipboard",
+      "title": "Clipboard",
+      "page": "clipboard",
+      "pageFile": "parked/island/ClipboardPage.qml",
+      "module": {
+        "id": "clipboard",
+        "title": "Clipboard",
+        "summary": "A local history of what you copy.",
+        "glyph": "▣",
+        "category": "tools",
+        "color": "#30d158",
+        "default": true,
+        "page": "clipboard",
+        "requires": "clipboardHistory"
+      },
+      "features": [
+        "clipboardHistory",
+        "pastePlain",
+        "urlCleaner"
+      ],
+      "island": {
+        "loader": "          // ----- Clipboard -----\n          Loader {\n            id: clipboardLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"clipboardHistory\")\n            visible: active && root.extension === \"\" && root.page === \"clipboard\"\n            sourceComponent: clipboardComponent\n          }",
+        "component": "          Component {\n            id: clipboardComponent\n            ClipboardPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"clipboard\": return \"Clipboard\"",
+        "heightCase": "case \"clipboard\": return clipboardLoader.item ? clipboardLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "shelf",
+      "title": "Shelf",
+      "page": "shelf",
+      "pageFile": "parked/island/ShelfPage.qml",
+      "module": {
+        "id": "shelf",
+        "title": "Shelf",
+        "summary": "Park files, links and text.",
+        "glyph": "▧",
+        "category": "tools",
+        "color": "#ff9f0a",
+        "default": true,
+        "page": "shelf",
+        "requires": "shelf"
+      },
+      "features": [
+        "shelf"
+      ],
+      "island": {
+        "loader": "          // ----- Shelf -----\n          Loader {\n            id: shelfLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"shelf\")\n            visible: active && root.extension === \"\" && root.page === \"shelf\"\n            sourceComponent: shelfComponent\n          }",
+        "component": "          Component {\n            id: shelfComponent\n            ShelfPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"shelf\": return \"Shelf\"",
+        "heightCase": "case \"shelf\": return shelfLoader.item ? shelfLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "processes",
+      "title": "Processes",
+      "page": "processes",
+      "pageFile": "parked/island/ProcessesPage.qml",
+      "module": {
+        "id": "processes",
+        "title": "Processes",
+        "summary": "Search running processes and stop them.",
+        "glyph": "▩",
+        "category": "tools",
+        "color": "#ff453a",
+        "default": true,
+        "page": "processes",
+        "requires": "killProcess"
+      },
+      "features": [
+        "killProcess"
+      ],
+      "island": {
+        "loader": "          // ----- Processes -----\n          Loader {\n            id: processesLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"killProcess\")\n            visible: active && root.extension === \"\" && root.page === \"processes\"\n            sourceComponent: processesComponent\n          }",
+        "component": "          Component {\n            id: processesComponent\n            ProcessesPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"processes\": return \"Processes\"",
+        "heightCase": "case \"processes\": return processesLoader.item ? processesLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "ports",
+      "title": "Ports",
+      "page": "ports",
+      "pageFile": "parked/island/PortsPage.qml",
+      "module": {
+        "id": "ports",
+        "title": "Ports",
+        "summary": "View listening ports and their owners.",
+        "glyph": "↔",
+        "category": "tools",
+        "color": "#64d2ff",
+        "default": true,
+        "page": "ports",
+        "requires": "portManager"
+      },
+      "features": [
+        "portManager"
+      ],
+      "island": {
+        "loader": "          // ----- Ports -----\n          Loader {\n            id: portsLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"portManager\")\n            visible: active && root.extension === \"\" && root.page === \"ports\"\n            sourceComponent: portsComponent\n          }",
+        "component": "          Component {\n            id: portsComponent\n            PortsPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"ports\": return \"Ports\"",
+        "heightCase": "case \"ports\": return portsLoader.item ? portsLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "cleaner",
+      "title": "Cleaner",
+      "page": "cleaner",
+      "pageFile": "parked/island/CleanerPage.qml",
+      "module": {
+        "id": "cleaner",
+        "title": "Cleaner",
+        "summary": "Clear caches and junk files.",
+        "glyph": "▨",
+        "category": "tools",
+        "color": "#30d158",
+        "default": true,
+        "page": "cleaner",
+        "requires": "cleaner"
+      },
+      "features": [
+        "cleaner"
+      ],
+      "island": {
+        "loader": "          // ----- Cleaner -----\n          Loader {\n            id: cleanerLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"cleaner\")\n            visible: active && root.extension === \"\" && root.page === \"cleaner\"\n            sourceComponent: cleanerComponent\n          }",
+        "component": "          Component {\n            id: cleanerComponent\n            CleanerPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"cleaner\": return \"Cleaner\"",
+        "heightCase": "case \"cleaner\": return cleanerLoader.item ? cleanerLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "updates",
+      "title": "Updates",
+      "page": "updates",
+      "pageFile": "parked/island/UpdatesPage.qml",
+      "module": {
+        "id": "updates",
+        "title": "Updates",
+        "summary": "Find and install system and app updates.",
+        "glyph": "▲",
+        "category": "tools",
+        "color": "#ff9f0a",
+        "default": true,
+        "page": "updates",
+        "requires": "appUpdates"
+      },
+      "features": [
+        "appUpdates"
+      ],
+      "island": {
+        "loader": "          // ----- Updates -----\n          Loader {\n            id: updatesLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"appUpdates\")\n            visible: active && root.extension === \"\" && root.page === \"updates\"\n            sourceComponent: updatesComponent\n          }",
+        "component": "          Component {\n            id: updatesComponent\n            UpdatesPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"updates\": return \"Updates\"",
+        "heightCase": "case \"updates\": return updatesLoader.item ? updatesLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "wallpaper",
+      "title": "Wallpaper",
+      "page": "wallpaper",
+      "pageFile": "parked/island/WallpaperPage.qml",
+      "module": {
+        "id": "wallpaper",
+        "title": "Wallpaper",
+        "summary": "Pick a still wallpaper.",
+        "glyph": "▯",
+        "category": "tools",
+        "color": "#bf5af2",
+        "default": true,
+        "page": "wallpaper",
+        "requires": "wallpaper"
+      },
+      "features": [
+        "wallpaper"
+      ],
+      "island": {
+        "loader": "          // ----- Wallpaper -----\n          Loader {\n            id: wallpaperLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"wallpaper\")\n            visible: active && root.extension === \"\" && root.page === \"wallpaper\"\n            sourceComponent: wallpaperComponent\n          }",
+        "component": "          Component {\n            id: wallpaperComponent\n            WallpaperPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"wallpaper\": return \"Wallpaper\"",
+        "heightCase": "case \"wallpaper\": return wallpaperLoader.item ? wallpaperLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "packages",
+      "title": "Packages",
+      "page": "packages",
+      "pageFile": "parked/island/PackagesPage.qml",
+      "module": {
+        "id": "packages",
+        "title": "Packages",
+        "summary": "Search and install packages.",
+        "glyph": "◆",
+        "category": "tools",
+        "color": "#30d158",
+        "default": true,
+        "page": "packages",
+        "requires": "packages"
+      },
+      "features": [
+        "packages"
+      ],
+      "island": {
+        "loader": "          // ----- Packages -----\n          Loader {\n            id: packagesLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"packages\")\n            visible: active && root.extension === \"\" && root.page === \"packages\"\n            sourceComponent: packagesComponent\n          }",
+        "component": "          Component {\n            id: packagesComponent\n            PackagesPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"packages\": return \"Packages\"",
+        "heightCase": "case \"packages\": return packagesLoader.item ? packagesLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "apps",
+      "title": "Open Apps",
+      "page": "apps",
+      "pageFile": "parked/island/QuitAppsPage.qml",
+      "module": {
+        "id": "apps",
+        "title": "Open Apps",
+        "summary": "See open apps and quit them.",
+        "glyph": "■",
+        "category": "tools",
+        "color": "#ff453a",
+        "default": true,
+        "page": "apps",
+        "requires": "quitApps"
+      },
+      "features": [
+        "quitApps"
+      ],
+      "island": {
+        "loader": "          // ----- Open apps -----\n          Loader {\n            id: appsLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"quitApps\")\n            visible: active && root.extension === \"\" && root.page === \"apps\"\n            sourceComponent: appsComponent\n          }",
+        "component": "          Component {\n            id: appsComponent\n            QuitAppsPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"apps\": return \"Open Apps\"",
+        "heightCase": "case \"apps\": return appsLoader.item ? appsLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "media",
+      "title": "Media Tools",
+      "page": "media",
+      "pageFile": "parked/island/MediaPage.qml",
+      "module": {
+        "id": "media",
+        "title": "Media Tools",
+        "summary": "Compress, trim, watermark and convert.",
+        "glyph": "▶",
+        "category": "tools",
+        "color": "#ff375f",
+        "default": true,
+        "page": "media",
+        "requires": "mediaTools"
+      },
+      "features": [
+        "mediaTools"
+      ],
+      "island": {
+        "loader": "          // ----- Media tools -----\n          Loader {\n            id: mediaLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"mediaTools\")\n            visible: active && root.extension === \"\" && root.page === \"media\"\n            sourceComponent: mediaComponent\n          }",
+        "component": "          Component {\n            id: mediaComponent\n            MediaPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"media\": return \"Media Tools\"",
+        "heightCase": "case \"media\": return mediaLoader.item ? mediaLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "uninstaller",
+      "title": "Uninstaller",
+      "page": "uninstaller",
+      "pageFile": "parked/island/UninstallerPage.qml",
+      "module": {
+        "id": "uninstaller",
+        "title": "Uninstaller",
+        "summary": "Remove apps and their leftovers.",
+        "glyph": "□",
+        "category": "tools",
+        "color": "#ff453a",
+        "default": true,
+        "page": "uninstaller",
+        "requires": "uninstaller"
+      },
+      "features": [
+        "uninstaller"
+      ],
+      "island": {
+        "loader": "          // ----- Uninstaller -----\n          Loader {\n            id: uninstallerLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"uninstaller\")\n            visible: active && root.extension === \"\" && root.page === \"uninstaller\"\n            sourceComponent: uninstallerComponent\n          }",
+        "component": "          Component {\n            id: uninstallerComponent\n            UninstallerPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"uninstaller\": return \"Uninstaller\"",
+        "heightCase": "case \"uninstaller\": return uninstallerLoader.item ? uninstallerLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "layout",
+      "title": "Window Layout",
+      "page": "layout",
+      "pageFile": "parked/island/LayoutPage.qml",
+      "module": {
+        "id": "layout",
+        "title": "Window Layout",
+        "summary": "Arrange windows with presets and snapping.",
+        "glyph": "▤",
+        "category": "tools",
+        "color": "#4c8dff",
+        "default": true,
+        "page": "layout",
+        "requiresAny": [
+          "windowMaximizer",
+          "windowLayout"
+        ],
+        "compositor": "hyprland"
+      },
+      "features": [
+        "windowLayout",
+        "windowMaximizer"
+      ],
+      "island": {
+        "loader": "          // ----- Windows layout / maximize -----\n          Loader {\n            id: layoutLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"windowMaximizer\") || Features.isInstalled(\"windowLayout\")\n            visible: active && root.extension === \"\" && root.page === \"layout\"\n            sourceComponent: layoutComponent\n          }",
+        "component": "          Component {\n            id: layoutComponent\n            LayoutPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"layout\": return \"Window Layout\"",
+        "heightCase": "case \"layout\": return layoutLoader.item ? layoutLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "autoquit",
+      "title": "Auto Quit",
+      "page": "autoquit",
+      "pageFile": "parked/island/AutoQuitPage.qml",
+      "module": {
+        "id": "autoquit",
+        "title": "Auto Quit",
+        "summary": "Quit apps when their last window closes.",
+        "glyph": "◁",
+        "category": "tools",
+        "color": "#ff453a",
+        "default": true,
+        "page": "autoquit",
+        "requires": "autoQuit"
+      },
+      "features": [
+        "autoQuit"
+      ],
+      "island": {
+        "loader": "          // ----- Quit on close -----\n          Loader {\n            id: autoquitLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"autoQuit\")\n            visible: active && root.extension === \"\" && root.page === \"autoquit\"\n            sourceComponent: autoquitComponent\n          }",
+        "component": "          Component {\n            id: autoquitComponent\n            AutoQuitPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"autoquit\": return \"Auto Quit\"",
+        "heightCase": "case \"autoquit\": return autoquitLoader.item ? autoquitLoader.item.contentHeight : 0"
+      }
+    },
+    {
+      "id": "input",
+      "title": "Input",
+      "page": "input",
+      "pageFile": "parked/island/InputPage.qml",
+      "module": {
+        "id": "input",
+        "title": "Input",
+        "summary": "Scroll, snippets and input tweaks.",
+        "glyph": "▦",
+        "category": "tools",
+        "color": "#ff9f0a",
+        "default": true,
+        "page": "input",
+        "requiresAny": [
+          "scrollInverter",
+          "scrollHorizontal",
+          "scrollZoom",
+          "focusFollowsMouse",
+          "smoothScroll",
+          "linearScroll",
+          "scrollSpeed",
+          "mouseAcceleration",
+          "mouseNavigation",
+          "mouseButtonShortcuts",
+          "middleClick",
+          "mouseClickDebounce",
+          "keyboardDebounce",
+          "textSnippets",
+          "superKey",
+          "quitWindowProtection"
+        ]
+      },
+      "features": [
+        "focusFollowsMouse",
+        "keyboardDebounce",
+        "linearScroll",
+        "middleClick",
+        "mouseAcceleration",
+        "mouseButtonShortcuts",
+        "mouseClickDebounce",
+        "mouseNavigation",
+        "quitWindowProtection",
+        "scrollHorizontal",
+        "scrollInverter",
+        "scrollSpeed",
+        "scrollZoom",
+        "smoothScroll",
+        "superKey",
+        "textSnippets"
+      ],
+      "island": {
+        "loader": "          // ----- Input -----\n          Loader {\n            id: inputLoader\n            anchors.fill: parent\n            active: Features.isInstalled(\"scrollInverter\") || Features.isInstalled(\"scrollHorizontal\")\n              || Features.isInstalled(\"scrollZoom\") || Features.isInstalled(\"focusFollowsMouse\")\n              || Features.isInstalled(\"smoothScroll\") || Features.isInstalled(\"linearScroll\")\n              || Features.isInstalled(\"scrollSpeed\") || Features.isInstalled(\"mouseAcceleration\")\n              || Features.isInstalled(\"mouseNavigation\") || Features.isInstalled(\"mouseButtonShortcuts\")\n              || Features.isInstalled(\"middleClick\") || Features.isInstalled(\"mouseClickDebounce\")\n              || Features.isInstalled(\"keyboardDebounce\") || Features.isInstalled(\"textSnippets\")\n              || Features.isInstalled(\"superKey\") || Features.isInstalled(\"quitWindowProtection\")\n            visible: active && root.extension === \"\" && root.page === \"input\"\n            sourceComponent: inputComponent\n          }",
+        "component": "          Component {\n            id: inputComponent\n            InputPage {\n              anchors.fill: parent\n            }\n          }",
+        "titleCase": "case \"input\": return \"Input\"",
+        "heightCase": "case \"input\": return inputLoader.item ? inputLoader.item.contentHeight : 0"
+      }
+    }
+  ],
+  "features": [
+    {
+      "id": "notchDownloads",
+      "title": "Downloads",
+      "group": "island",
+      "glyph": "↓",
+      "chip": "Watches your Downloads folder",
+      "summary": "See files arriving in Downloads inside the Island.",
+      "default": false
+    },
+    {
+      "id": "notchMascot",
+      "title": "Companion",
+      "group": "island",
+      "glyph": "○",
+      "chip": "Says hello now and then",
+      "summary": "A little friend in the Island who greets you and reacts to what happens.",
+      "default": false
+    },
+    {
+      "id": "notchQueue",
+      "title": "Up next",
+      "group": "island",
+      "glyph": "󰐑",
+      "chip": "Player queue",
+      "summary": "See the upcoming tracks shared by your player.",
+      "default": false
+    },
+    {
+      "id": "notchAccessories",
+      "title": "Accessories",
+      "group": "island",
+      "glyph": "󰁹",
+      "chip": "UPower battery",
+      "summary": "Connected wireless accessories, with a warning when battery is low.",
+      "default": false
+    },
+    {
+      "id": "notchWatch",
+      "title": "Watch",
+      "group": "island",
+      "glyph": "◉",
+      "chip": "Watches a screen region",
+      "summary": "Turn a screen region into a live activity with an alert when it changes.",
+      "default": false
+    },
+    {
+      "id": "keepAwake",
+      "title": "Keep awake",
+      "group": "display",
+      "glyph": "☕",
+      "chip": "Holds an idle inhibitor",
+      "summary": "Caffeine switch that holds an idle inhibitor while you need the screen on.",
+      "default": true
+    },
+    {
+      "id": "brightness",
+      "title": "Displays",
+      "group": "display",
+      "glyph": "󰍹",
+      "chip": "Brightness and layout",
+      "summary": "Brightness and layout controls for each connected monitor.",
+      "default": false
+    },
+    {
+      "id": "nightLight",
+      "title": "Night light",
+      "group": "display",
+      "glyph": "☾",
+      "chip": "Screen temperature",
+      "summary": "Warm the screen colour temperature on demand.",
+      "default": false
+    },
+    {
+      "id": "screenshot",
+      "title": "Screenshot",
+      "group": "tools",
+      "glyph": "󰹑",
+      "chip": "Compositor capture",
+      "summary": "Capture the screen, a region or a window.",
+      "default": false
+    },
+    {
+      "id": "monitorCPU",
+      "title": "CPU",
+      "group": "monitor",
+      "glyph": "󰍛",
+      "chip": "Usage and temperature",
+      "summary": "Processor usage, load average and package temperature.",
+      "default": false
+    },
+    {
+      "id": "monitorGPU",
+      "title": "GPU",
+      "group": "monitor",
+      "glyph": "◈",
+      "chip": "Usage and temperature",
+      "summary": "Graphics usage, VRAM and temperature when sensors exist.",
+      "default": false
+    },
+    {
+      "id": "monitorMemory",
+      "title": "Memory",
+      "group": "monitor",
+      "glyph": "▤",
+      "chip": "RAM, swap and pressure",
+      "summary": "Memory use, swap and pressure stall information.",
+      "default": false
+    },
+    {
+      "id": "monitorNetwork",
+      "title": "Network",
+      "group": "monitor",
+      "glyph": "󰖟",
+      "chip": "Traffic and address",
+      "summary": "Live transfer rates, session totals and local IP address.",
+      "default": false
+    },
+    {
+      "id": "monitorDisk",
+      "title": "Disk",
+      "group": "monitor",
+      "glyph": "▥",
+      "chip": "Space per mount",
+      "summary": "Used and total space for your root and home filesystems.",
+      "default": false
+    },
+    {
+      "id": "monitorPower",
+      "title": "Power",
+      "group": "monitor",
+      "glyph": "󰁹",
+      "chip": "Battery and health",
+      "summary": "Battery charge, charging state, time left and health.",
+      "default": false
+    },
+    {
+      "id": "connectedDevices",
+      "title": "Devices",
+      "group": "monitor",
+      "glyph": "▣",
+      "chip": "USB peripherals",
+      "summary": "Count and names of connected USB devices.",
+      "default": false
+    },
+    {
+      "id": "fanControl",
+      "title": "Fans",
+      "group": "monitor",
+      "glyph": "≡",
+      "chip": "Fan speeds",
+      "summary": "Fan speeds reported by hardware sensor monitors.",
+      "default": false
+    },
+    {
+      "id": "clipboardHistory",
+      "title": "Clipboard history",
+      "group": "files",
+      "glyph": "▣",
+      "chip": "Local text history",
+      "summary": "Keep a local history of what you copy, pin favorites and copy them back.",
+      "default": false
+    },
+    {
+      "id": "pastePlain",
+      "title": "Paste as plain text",
+      "group": "files",
+      "glyph": "◇",
+      "chip": "Strips formatting",
+      "summary": "Replace the clipboard with its plain text so the next paste has no formatting.",
+      "default": false
+    },
+    {
+      "id": "shelf",
+      "title": "Shelf",
+      "group": "files",
+      "glyph": "▧",
+      "chip": "Parked files and links",
+      "summary": "Park files, links and text in the Shelf to drop or copy them later.",
+      "default": false
+    },
+    {
+      "id": "urlCleaner",
+      "title": "Clean URL",
+      "group": "files",
+      "glyph": "→",
+      "chip": "Strips tracking params",
+      "summary": "Copied links lose their tracking junk automatically.",
+      "default": false
+    },
+    {
+      "id": "colorPicker",
+      "title": "Color picker",
+      "group": "tools",
+      "glyph": "◐",
+      "chip": "Pick any colour",
+      "summary": "Pick a pixel anywhere on screen and copy its hex code.",
+      "default": false
+    },
+    {
+      "id": "screenOCR",
+      "title": "Screen OCR",
+      "group": "tools",
+      "glyph": "▣",
+      "chip": "Text and QR from screen",
+      "summary": "Copy text or a QR code from any screen region.",
+      "default": false
+    },
+    {
+      "id": "wallpaper",
+      "title": "Wallpaper",
+      "group": "tools",
+      "glyph": "▯",
+      "chip": "Still wallpapers",
+      "summary": "Pick a still wallpaper from your wallpapers folder.",
+      "default": false
+    },
+    {
+      "id": "cleaner",
+      "title": "Cleaner",
+      "group": "tools",
+      "glyph": "▨",
+      "chip": "Clear caches",
+      "summary": "See the biggest cache folders and clear them.",
+      "default": false
+    },
+    {
+      "id": "killProcess",
+      "title": "Processes",
+      "group": "tools",
+      "glyph": "▩",
+      "chip": "Find and kill",
+      "summary": "Search running processes and stop them.",
+      "default": false
+    },
+    {
+      "id": "portManager",
+      "title": "Ports",
+      "group": "tools",
+      "glyph": "↔",
+      "chip": "Listening ports",
+      "summary": "See listening ports and stop the process using them.",
+      "default": false
+    },
+    {
+      "id": "appUpdates",
+      "title": "Updates",
+      "group": "tools",
+      "glyph": "▲",
+      "chip": "Package updates",
+      "summary": "List pending package updates and run the updater.",
+      "default": false
+    },
+    {
+      "id": "packages",
+      "title": "Packages",
+      "group": "tools",
+      "glyph": "◆",
+      "chip": "Package search",
+      "summary": "Search packages and install or remove them in a terminal.",
+      "default": false
+    },
+    {
+      "id": "cameraPreview",
+      "title": "Camera preview",
+      "group": "tools",
+      "glyph": "◘",
+      "chip": "Webcam window",
+      "summary": "Open a floating mirror of your camera before a call.",
+      "default": false
+    },
+    {
+      "id": "screenRecorder",
+      "title": "Screen recorder",
+      "group": "tools",
+      "glyph": "●",
+      "chip": "Records with wf-recorder",
+      "summary": "Record a screen region to a video file, start and stop from Capture.",
+      "default": false
+    },
+    {
+      "id": "quitApps",
+      "title": "Quit apps",
+      "group": "tools",
+      "glyph": "■",
+      "chip": "Open windows",
+      "summary": "See open windows and quit them one by one, all at once or all but the front one.",
+      "default": false
+    },
+    {
+      "id": "mediaTools",
+      "title": "Media tools",
+      "group": "tools",
+      "glyph": "▶",
+      "chip": "ffmpeg conversions",
+      "summary": "Compress videos and images or turn a video into a GIF, locally.",
+      "default": false
+    },
+    {
+      "id": "uninstaller",
+      "title": "Uninstaller",
+      "group": "tools",
+      "glyph": "□",
+      "chip": "Remove apps and leftovers",
+      "summary": "Browse desktop applications, remove user entries with leftovers or hand packages to the terminal.",
+      "default": false
+    },
+    {
+      "id": "bluetoothSleep",
+      "title": "Bluetooth on sleep",
+      "group": "display",
+      "glyph": "◌",
+      "chip": "Off while asleep",
+      "summary": "Switch Bluetooth off while sleeping so headphones in a bag stay disconnected.",
+      "default": false
+    },
+    {
+      "id": "windowMaximizer",
+      "title": "Maximize windows",
+      "group": "windows",
+      "glyph": "▲",
+      "chip": "Maximize action",
+      "summary": "Maximize or restore the active window from the Windows page or Command Bar.",
+      "default": false
+    },
+    {
+      "id": "windowLayout",
+      "title": "Window layout",
+      "group": "windows",
+      "glyph": "▤",
+      "chip": "Snap and move",
+      "summary": "Snap floating windows, move windows between workspaces and monitors, and save or restore layouts.",
+      "default": false
+    },
+    {
+      "id": "autoQuit",
+      "title": "Quit on close",
+      "group": "windows",
+      "glyph": "◁",
+      "chip": "Quit selected apps",
+      "summary": "Quit selected apps when their last window closes.",
+      "default": false
+    },
+    {
+      "id": "scrollInverter",
+      "title": "Invert mouse scrolling",
+      "group": "input",
+      "glyph": "↕",
+      "chip": "Invert wheel",
+      "summary": "Invert the mouse wheel direction (touchpads untouched).",
+      "default": false
+    },
+    {
+      "id": "scrollHorizontal",
+      "title": "Scroll sideways with a key",
+      "group": "input",
+      "glyph": "↔",
+      "chip": "Right Ctrl + wheel",
+      "summary": "Hold Right Ctrl and scroll the wheel to scroll horizontally.",
+      "default": false
+    },
+    {
+      "id": "scrollZoom",
+      "title": "Scroll zoom",
+      "group": "input",
+      "glyph": "◐",
+      "chip": "Alt + wheel zooms",
+      "summary": "Hold Alt and scroll the wheel to send Ctrl+wheel to the app.",
+      "default": false
+    },
+    {
+      "id": "focusFollowsMouse",
+      "title": "Focus follows mouse",
+      "group": "input",
+      "glyph": "▷",
+      "chip": "Compositor follow_mouse",
+      "summary": "Bring the window under the pointer into focus.",
+      "default": false
+    },
+    {
+      "id": "smoothScroll",
+      "title": "Smooth scrolling",
+      "group": "input",
+      "glyph": "≈",
+      "chip": "High-res wheel glide",
+      "summary": "Spread each wheel notch into a short smooth glide.",
+      "default": false
+    },
+    {
+      "id": "linearScroll",
+      "title": "Linear scrolling",
+      "group": "input",
+      "glyph": "≡",
+      "chip": "One notch one step",
+      "summary": "Clamp fast wheels so every notch scrolls the same distance.",
+      "default": false
+    },
+    {
+      "id": "scrollSpeed",
+      "title": "Scroll speed",
+      "group": "input",
+      "glyph": "▶",
+      "chip": "Wheel speed factor",
+      "summary": "Multiply the mouse wheel speed for the compositor.",
+      "default": false
+    },
+    {
+      "id": "mouseAcceleration",
+      "title": "Disable mouse acceleration",
+      "group": "input",
+      "glyph": "◇",
+      "chip": "Flat acceleration",
+      "summary": "Remove pointer acceleration for mice.",
+      "default": false
+    },
+    {
+      "id": "mouseNavigation",
+      "title": "Side buttons",
+      "group": "input",
+      "glyph": "◄",
+      "chip": "Back and forward",
+      "summary": "Map side mouse buttons to Alt+Left and Alt+Right.",
+      "default": false
+    },
+    {
+      "id": "mouseButtonShortcuts",
+      "title": "Mouse button shortcuts",
+      "group": "input",
+      "glyph": "▫",
+      "chip": "Button to key combo",
+      "summary": "Map extra mouse buttons to key combinations from input.json.",
+      "default": false
+    },
+    {
+      "id": "middleClick",
+      "title": "Middle click",
+      "group": "input",
+      "glyph": "○",
+      "chip": "Three-finger tap",
+      "summary": "A three-finger touchpad tap becomes a middle click.",
+      "default": false
+    },
+    {
+      "id": "mouseClickDebounce",
+      "title": "Click filter",
+      "group": "input",
+      "glyph": "◈",
+      "chip": "Ignores worn clicks",
+      "summary": "Drop rapid duplicate clicks from worn mouse buttons.",
+      "default": false
+    },
+    {
+      "id": "keyboardDebounce",
+      "title": "Key debounce",
+      "group": "input",
+      "glyph": "◆",
+      "chip": "Ignores worn keys",
+      "summary": "Drop rapid duplicate key presses from worn keyboards.",
+      "default": false
+    },
+    {
+      "id": "textSnippets",
+      "title": "Text snippets",
+      "group": "input",
+      "glyph": "▪",
+      "chip": "Triggers expand",
+      "summary": "Type a short trigger to expand text from snippets.json.",
+      "default": false
+    },
+    {
+      "id": "superKey",
+      "title": "Super key",
+      "group": "input",
+      "glyph": "◉",
+      "chip": "Caps Lock as Super",
+      "summary": "Turn Caps Lock into the Super modifier through the compositor keymap.",
+      "default": false
+    },
+    {
+      "id": "quitWindowProtection",
+      "title": "Quit protection",
+      "group": "input",
+      "glyph": "□",
+      "chip": "Hold Ctrl+Q/W",
+      "summary": "Ctrl+Q and Ctrl+W only fire when held for half a second.",
+      "default": false
+    }
+  ]
+}

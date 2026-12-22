@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import ".."
 
-// Volume mixer with Vorssaint-style horizontal sliders: output, system sounds
+// Volume mixer with horizontal sliders: output, system sounds
 // and microphone selectors, one card per app with its output selector, slider,
 // percentage, reset and mute controls, and a collapsed Options drawer for
 // outputs, priorities, inputs, microphone indicator and drop volume.

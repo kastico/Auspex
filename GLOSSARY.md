@@ -75,3 +75,19 @@ Tier 3 X11/GNOME (fallback only).
 **Mirror watcher**:
 The fallback notification listener that shows notifications in the Island when
 another process owns `org.freedesktop.Notifications`.
+
+**Module**:
+An addable Island part: built-in content or tool, hosted widget, or
+third-party extension. Modules are declared in `shell/modules.json`, extension
+manifests and widget files.
+_Avoid_: tile (in settings context), plugin
+
+**View**:
+An ordered set of module instances plus side-button targets, stored in
+`shell/views/*.json` (defaults) and `~/.config/auspex/views.json` (user
+overrides and custom views). The active view decides what the Island shows.
+_Avoid_: profile (for views), layout preset
+
+**Extension**:
+A third-party or user module under `~/.config/auspex/extensions/<id>/` with a
+manifest and `Module.qml` (Island page) and/or `BarWidget.qml`.

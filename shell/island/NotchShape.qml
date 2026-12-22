@@ -12,6 +12,9 @@ Item {
   property real strokeWidth: 1
   property real topRadius: -1
   property real bottomRadius: -1
+  // MacOS-style shoulders: concave quarter circles at the top corners that
+  // flare the shape out into the screen edge. 0 keeps the plain outline.
+  property real shoulderRadius: 0
 
   Shape {
     anchors.fill: parent
@@ -40,6 +43,21 @@ Item {
     var k = 0.55228475
     var f = function(n) { return Math.round(n * 100) / 100 }
     var w = f(W), h = f(H), tk = t * k, bk = b * k, t1 = t * (1 - k), b1 = b * (1 - k)
+
+    var sh = Math.max(0, Math.min(root.shoulderRadius, W / 2 - 1, H / 2))
+    if (sh > 0.5) {
+      var sb = Math.min(b, W / 2 - sh, H / 2)
+      var sbk = sb * k
+      var s1 = sb * (1 - k)
+      return "M0 0"
+        + " Q" + f(sh) + " 0 " + f(sh) + " " + f(sh)
+        + " L" + f(sh) + " " + f(H - sb)
+        + " C" + f(sh) + " " + f(H - s1) + " " + f(sh + s1) + " " + h + " " + f(sh + sb) + " " + h
+        + " L" + f(W - sh - sb) + " " + h
+        + " C" + f(W - sh - s1) + " " + h + " " + f(W - sh) + " " + f(H - s1) + " " + f(W - sh) + " " + f(H - sb)
+        + " L" + f(W - sh) + " " + f(sh)
+        + " Q" + f(W - sh) + " 0 " + w + " 0Z"
+    }
 
     return "M" + f(t) + " 0"
       + " L" + f(W - t) + " 0"

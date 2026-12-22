@@ -27,17 +27,17 @@ class FeaturesTest(unittest.TestCase):
         return json.loads(path.read_text())
 
     def test_set_toggles_one_feature(self):
-        self.assertEqual(self.run_features("set", "keepAwake", "off").returncode, 0)
-        self.assertFalse(self.state()["installed"]["keepAwake"])
-        self.assertEqual(self.run_features("set", "keepAwake", "on").returncode, 0)
-        self.assertTrue(self.state()["installed"]["keepAwake"])
+        self.assertEqual(self.run_features("set", "notchTimer", "off").returncode, 0)
+        self.assertFalse(self.state()["installed"]["notchTimer"])
+        self.assertEqual(self.run_features("set", "notchTimer", "on").returncode, 0)
+        self.assertTrue(self.state()["installed"]["notchTimer"])
 
     def test_preset_installs_only_listed_features(self):
         self.assertEqual(self.run_features("preset", "essentials").returncode, 0)
         installed = self.state()["installed"]
         self.assertTrue(installed["island"])
         self.assertTrue(installed["notchAgents"])
-        self.assertFalse(installed["screenshot"])
+        self.assertFalse(installed.get("commandBar", False))
 
     def test_all_toggles_recommended_features(self):
         self.assertEqual(self.run_features("all", "off").returncode, 0)

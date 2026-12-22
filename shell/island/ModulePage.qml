@@ -1,0 +1,48 @@
+import QtQuick
+import Quickshell
+import ".."
+
+// Hosts a third-party or user island module from ~/.config/auspex/extensions.
+// The module QML receives `ui`, `notifier`, `moduleId`, `moduleConfig` and a
+// `requestClose()` function, and is sized to the panel width.
+Item {
+  id: page
+
+  property string moduleId: ""
+  property string entry: ""
+  property var ui
+  property var notifier
+  property var moduleConfig: ({})
+  property real availableHeight: 320
+  readonly property var contentItem: loader.item
+  readonly property real contentHeight: Math.min(availableHeight,
+    Math.max(60, loader.item ? (loader.item.implicitHeight > 0 ? loader.item.implicitHeight : (loader.item.height > 0 ? loader.item.height : 120)) : 120) + 4)
+
+  function close() {
+    if (page.ui && page.ui.island) {
+      page.ui.island.extension = ""
+      page.ui.island.page = "home"
+    }
+  }
+
+  Loader {
+    id: loader
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.top: parent.top
+    height: Math.max(60, item ? (item.implicitHeight > 0 ? item.implicitHeight : (item.height > 0 ? item.height : 120)) : 120)
+    active: page.entry !== ""
+    source: page.entry !== "" ? "file://" + page.entry : ""
+
+    onLoaded: {
+      if (!item) return
+      item.width = Qt.binding(function() { return loader.width })
+      if ("ui" in item) item.ui = page.ui
+      if ("notifier" in item) item.notifier = page.notifier
+      if ("moduleId" in item) item.moduleId = page.moduleId
+      if ("moduleConfig" in item) item.moduleConfig = page.moduleConfig
+      if ("requestClose" in item) item.requestClose = page.close
+    }
+    onStatusChanged: if (status === Loader.Error) console.warn("Auspex: cannot load module " + page.moduleId + " at " + page.entry)
+  }
+}

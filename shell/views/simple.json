@@ -1,0 +1,60 @@
+{
+  "id": "simple",
+  "name": "Simple",
+  "order": 1,
+  "description": "The kept set: agents, now playing, calendar, notifications, timer, mixer, toggles and layout settings.",
+  "modules": [
+    {
+      "id": "music",
+      "module": "music",
+      "config": {}
+    },
+    {
+      "id": "agents",
+      "module": "agents",
+      "config": {}
+    },
+    {
+      "id": "calendar",
+      "module": "calendar",
+      "config": {}
+    },
+    {
+      "id": "notifications",
+      "module": "notifications",
+      "config": {}
+    },
+    {
+      "id": "timer",
+      "module": "timer",
+      "config": {}
+    },
+    {
+      "id": "mixer",
+      "module": "mixer",
+      "config": {}
+    },
+    {
+      "id": "toggles",
+      "module": "toggles",
+      "config": {}
+    },
+    {
+      "id": "tools",
+      "module": "tools",
+      "config": {}
+    },
+    {
+      "id": "settings",
+      "module": "settings",
+      "config": {}
+    }
+  ],
+  "buttons": {
+    "leftTop": "home",
+    "leftBottom": "toggles",
+    "rightTop": "settingsWindow",
+    "rightBottom": "mixer",
+    "bottom": "music"
+  }
+}

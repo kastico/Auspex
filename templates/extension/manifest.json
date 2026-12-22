@@ -1,0 +1,16 @@
+{
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "1.0.0",
+  "description": "A small Auspex extension module.",
+  "author": "",
+  "glyph": "✦",
+  "color": "#bf5af2",
+  "default": false,
+  "requires": [],
+  "requiresAny": [],
+  "entryPoints": {
+    "island": "Module.qml",
+    "barWidget": "BarWidget.qml"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "id": "balanced",
+  "name": "Balanced",
+  "order": 2,
+  "description": "Everyday content: agents, now playing, timer, calendar, notifications, mixer, toggles and tools.",
+  "modules": [
+    {
+      "id": "music",
+      "module": "music",
+      "config": {}
+    },
+    {
+      "id": "agents",
+      "module": "agents",
+      "config": {}
+    },
+    {
+      "id": "timer",
+      "module": "timer",
+      "config": {}
+    },
+    {
+      "id": "calendar",
+      "module": "calendar",
+      "config": {}
+    },
+    {
+      "id": "notifications",
+      "module": "notifications",
+      "config": {}
+    },
+    {
+      "id": "mixer",
+      "module": "mixer",
+      "config": {}
+    },
+    {
+      "id": "toggles",
+      "module": "toggles",
+      "config": {}
+    },
+    {
+      "id": "tools",
+      "module": "tools",
+      "config": {}
+    },
+    {
+      "id": "settings",
+      "module": "settings",
+      "config": {}
+    }
+  ],
+  "buttons": {
+    "leftTop": "home",
+    "leftBottom": "toggles",
+    "rightTop": "settingsWindow",
+    "rightBottom": "mixer",
+    "bottom": "music"
+  }
+}

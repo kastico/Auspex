@@ -93,17 +93,18 @@ def new_extension(args):
         (target / source.name).write_text(text, encoding="utf-8")
 
     if enable:
-        settings = REPO / "platform" / "settings"
-        list_path = "bar." + section
-        # A freshly scaffolded id cannot be in the list yet, so toggle appends it.
-        rc = subprocess.call([str(settings), "toggle", list_path, identifier])
+        modules = REPO / "platform" / "modules"
+        rc = subprocess.call([str(modules), "add", "ext:" + identifier],
+                             stdout=subprocess.DEVNULL)
         if rc != 0:
-            print("extension: created but could not enable automatically", file=sys.stderr)
+            print("extension: created; enable it from Settings → Dynamic Island", file=sys.stderr)
             enable = False
 
     print("created " + str(target))
-    print("edit   " + str(target / "BarWidget.qml"))
-    print("toggle Settings → Extensions" + (" (enabled on " + section + ")" if enable else ""))
+    print("island  " + str(target / "Module.qml"))
+    print("bar     " + str(target / "BarWidget.qml"))
+    print("manage  Settings → Dynamic Island → Content → Modules"
+          + (" (added)" if enable else ""))
     return 0
 
 

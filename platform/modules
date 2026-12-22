@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+# Module registry and island views.
+#
+# Three layers:
+#   catalog  - what exists: built-ins (shell/modules.json), extensions
+#              (~/.config/auspex/extensions/<id>/manifest.json) and widgets
+#              (shell/widgets, ~/.config/auspex/widgets). Manifests only.
+#   views    - what is shown: shell/views/*.json defaults plus user overrides
+#              and custom views in ~/.config/auspex/views.json.
+#   active   - activeView's ordered module instances with per-instance config
+#              and per-view side-button targets.
+#
+# Commands:
+#   modules list
+#   modules extensions
+#   modules add <module> [view]
+#   modules remove <instance> [view]
+#   modules toggle <module> [view]
+#   modules move <instance> up|down [view]
+#   modules configure <instance> <json-object> [view]
+#   modules button <slot> <target> [view]
+#   modules view create <id> <name>
+#   modules view select <id>
+#   modules view rename <id> <name>
+#   modules view delete <id>
+#   modules view reset <id>
+#   modules preset <id>            (alias of view select)
+
+import json
+import os
+import re
+import sys
+import tempfile
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+USER_DIR = os.path.join(CONFIG_DIR, "auspex")
+VIEWS_FILE = os.path.join(USER_DIR, "views.json")
+REPO_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+SHELL_DIR = os.path.join(REPO_DIR, "shell")
+CATALOG_FILE = os.path.join(SHELL_DIR, "modules.json")
+VIEWS_DIR = os.path.join(SHELL_DIR, "views")
+WIDGETS_DIR = os.path.join(SHELL_DIR, "widgets")
+USER_WIDGETS = os.path.join(USER_DIR, "widgets")
+USER_EXTENSIONS = os.path.join(USER_DIR, "extensions")
+
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+BUTTON_SLOTS = ("leftTop", "leftBottom", "rightTop", "rightBottom", "bottom")
+DEFAULT_BUTTONS = {
+    "leftTop": "home",
+    "leftBottom": "toggles",
+    "rightTop": "settingsWindow",
+    "rightBottom": "mixer",
+    "bottom": "music",
+}
+SPECIAL_TARGETS = ("home", "settingsWindow")
+
+WIDGET_META = {
+    "AiUsage": ("AI Usage", "󰚩", "#bf5af2"),
+    "Sandboxes": ("Sandboxes", "󰒃", "#ff9f0a"),
+    "System": ("System", "󰍛", "#30d158"),
+    "Display": ("Display", "󰍹", "#64d2ff"),
+    "Bluetooth": ("Bluetooth", "󰂯", "#4c8dff"),
+    "Audio": ("Sound", "󰕾", "#bf5af2"),
+    "Network": ("Network", "󰖟", "#4c8dff"),
+    "Battery": ("Battery", "󰁹", "#30d158"),
+    "Updates": ("Updates", "󰇚", "#ff9f0a"),
+    "Notifications": ("Notifications", "󰂚", "#5e5ce6"),
+    "Clock": ("Clock", "󰥔", "#98989d"),
+    "Workspaces": ("Workspaces", "▦", "#4c8dff"),
+    "Menu": ("Menu", "✦", "#ff375f"),
+}
+WIDGET_ORDER = list(WIDGET_META)
+
+
+def read_json(path, fallback):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+def write_json(path, data):
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".json-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def builtin_catalog():
+    data = read_json(CATALOG_FILE, {"modules": []})
+    mods = data.get("modules") if isinstance(data.get("modules"), list) else []
+    out = []
+    for raw in mods:
+        m = dict(raw)
+        if not m.get("id"):
+            continue
+        if isinstance(m.get("requires"), str):
+            m["requires"] = [m["requires"]] if m["requires"] else []
+        if isinstance(m.get("requiresAny"), str):
+            m["requiresAny"] = [m["requiresAny"]] if m["requiresAny"] else []
+        m["kind"] = "builtin"
+        m["builtin"] = True
+        out.append(m)
+    return out
+
+
+def extension_entries():
+    out = []
+    try:
+        names = sorted(os.listdir(USER_EXTENSIONS))
+    except OSError:
+        return out
+    for name in names:
+        folder = os.path.join(USER_EXTENSIONS, name)
+        if not os.path.isdir(folder):
+            continue
+        manifest = read_json(os.path.join(folder, "manifest.json"), {})
+        entry = ""
+        points = manifest.get("entryPoints") if isinstance(manifest.get("entryPoints"), dict) else {}
+        candidates = []
+        for key in ("island", "module"):
+            if isinstance(points.get(key), str):
+                candidates.append(points[key])
+        if isinstance(manifest.get("module"), str):
+            candidates.append(manifest["module"])
+        candidates.extend(["Module.qml", "Island.qml"])
+        for relative in candidates:
+            if not relative or relative.startswith("/") or ".." in relative.split("/"):
+                continue
+            path = os.path.join(folder, relative)
+            if os.path.isfile(path):
+                entry = path
+                break
+        if not entry:
+            continue
+        out.append({
+            "id": "ext:" + name,
+            "title": str(manifest.get("name") or manifest.get("title") or name),
+            "summary": str(manifest.get("description") or manifest.get("summary") or "Third-party island module"),
+            "glyph": str(manifest.get("glyph") or manifest.get("icon") or "✦"),
+            "color": str(manifest.get("color") or "#bf5af2"),
+            "category": "extensions",
+            "kind": "extension",
+            "module": entry,
+            "source": name,
+            "requires": [str(x) for x in manifest.get("requires", [])] if isinstance(manifest.get("requires"), list) else [],
+            "requiresAny": [str(x) for x in manifest.get("requiresAny", [])] if isinstance(manifest.get("requiresAny"), list) else [],
+            "builtin": False,
+        })
+    return out
+
+
+def widget_entries():
+    names = []
+    try:
+        for name in os.listdir(WIDGETS_DIR):
+            if name.endswith(".qml"):
+                names.append(name[:-4])
+    except OSError:
+        pass
+    try:
+        for name in os.listdir(USER_WIDGETS):
+            if name.endswith(".qml") and name[:-4] not in names:
+                names.append(name[:-4])
+    except OSError:
+        pass
+
+    def rank(name):
+        return WIDGET_ORDER.index(name) if name in WIDGET_ORDER else len(WIDGET_ORDER)
+
+    out = []
+    for name in sorted(names, key=lambda n: (rank(n), n.lower())):
+        meta = WIDGET_META.get(name, (name, "◆", "#4c8dff"))
+        builtin = os.path.isfile(os.path.join(WIDGETS_DIR, name + ".qml"))
+        out.append({
+            "id": "widget:" + name,
+            "title": meta[0],
+            "summary": "Built-in bar widget, shown as a tile inside the island." if builtin else "User widget from ~/.config/auspex/widgets.",
+            "glyph": meta[1],
+            "color": meta[2],
+            "category": "widgets",
+            "kind": "widget",
+            "widget": name,
+            "ext": name,
+            "source": "built-in" if builtin else name,
+            "builtin": builtin,
+        })
+    return out
+
+
+def catalog():
+    return builtin_catalog() + extension_entries() + widget_entries()
+
+
+def builtin_views():
+    out = []
+    try:
+        names = sorted(os.listdir(VIEWS_DIR))
+    except OSError:
+        return out
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        data = read_json(os.path.join(VIEWS_DIR, name), {})
+        if not data.get("id"):
+            data["id"] = name[:-5]
+        if not isinstance(data.get("modules"), list):
+            data["modules"] = []
+        if not isinstance(data.get("buttons"), dict):
+            data["buttons"] = dict(DEFAULT_BUTTONS)
+        data["builtin"] = True
+        out.append(data)
+    out.sort(key=lambda v: (int(v.get("order", 99)), str(v.get("id"))))
+    return out
+
+
+def load_user_views():
+    data = read_json(VIEWS_FILE, {})
+    views = data.get("views") if isinstance(data.get("views"), dict) else {}
+    clean = {}
+    for vid, view in views.items():
+        if not isinstance(view, dict) or not ID_RE.match(str(vid)):
+            continue
+        item = dict(view)
+        item["id"] = str(vid)
+        if not isinstance(item.get("modules"), list):
+            item["modules"] = []
+        if not isinstance(item.get("buttons"), dict):
+            item["buttons"] = dict(DEFAULT_BUTTONS)
+        clean[str(vid)] = item
+    active = str(data.get("activeView") or "")
+    return {"activeView": active, "views": clean}
+
+
+def save_user_views(data):
+    write_json(VIEWS_FILE, {"version": 1, "activeView": data.get("activeView", ""), "views": data.get("views", {})})
+
+
+def normalize_instance(inst, fallback_index=0):
+    if isinstance(inst, str):
+        return {"id": inst, "module": inst, "config": {}}
+    if not isinstance(inst, dict):
+        return None
+    module = str(inst.get("module") or inst.get("id") or "")
+    if not module:
+        return None
+    iid = str(inst.get("id") or module)
+    config = inst.get("config") if isinstance(inst.get("config"), dict) else {}
+    return {"id": iid, "module": module, "config": config}
+
+
+def all_views(cat):
+    builtins = builtin_views()
+    user = load_user_views()
+    seen = set()
+    out = []
+    for view in builtins:
+        vid = str(view["id"])
+        seen.add(vid)
+        if vid in user["views"]:
+            merged = dict(view)
+            override = user["views"][vid]
+            merged.update({
+                "name": override.get("name") or view.get("name") or vid,
+                "description": override.get("description") or view.get("description") or "",
+                "modules": override.get("modules") or [],
+                "buttons": override.get("buttons") if isinstance(override.get("buttons"), dict) else view.get("buttons") or DEFAULT_BUTTONS,
+                "builtin": True,
+                "overridden": True,
+            })
+            out.append(merged)
+        else:
+            item = dict(view)
+            item["overridden"] = False
+            out.append(item)
+    for vid, view in user["views"].items():
+        if vid in seen:
+            continue
+        item = dict(view)
+        item["builtin"] = False
+        item["overridden"] = True
+        item["order"] = int(item.get("order", 100))
+        out.append(item)
+    out.sort(key=lambda v: (int(v.get("order", 100)), str(v.get("id"))))
+    resolved = []
+    for view in out:
+        modules = []
+        for i, inst in enumerate(view.get("modules", [])):
+            norm = normalize_instance(inst, i)
+            if norm:
+                modules.append(norm)
+        buttons = dict(DEFAULT_BUTTONS)
+        if isinstance(view.get("buttons"), dict):
+            for slot in BUTTON_SLOTS:
+                if isinstance(view["buttons"].get(slot), str) and view["buttons"][slot]:
+                    buttons[slot] = view["buttons"][slot]
+        resolved.append({
+            "id": str(view["id"]),
+            "name": str(view.get("name") or view["id"]),
+            "description": str(view.get("description") or ""),
+            "order": int(view.get("order", 100)),
+            "builtin": bool(view.get("builtin")),
+            "overridden": bool(view.get("overridden")),
+            "modules": modules,
+            "buttons": buttons,
+        })
+    return resolved, user
+
+
+def active_view_id(views, user):
+    active = user.get("activeView") or ""
+    ids = [v["id"] for v in views]
+    if active and active in ids:
+        return active
+    return "simple" if "simple" in ids else (ids[0] if ids else "")
+
+
+def build():
+    cat = catalog()
+    views, user = all_views(cat)
+    active_id = active_view_id(views, user)
+    active = next((v for v in views if v["id"] == active_id), {"id": "", "name": "", "description": "", "modules": [], "buttons": dict(DEFAULT_BUTTONS), "builtin": False, "overridden": False})
+    return {
+        "catalog": cat,
+        "views": views,
+        "activeView": active_id,
+        "active": active,
+    }
+
+
+def materialize_view(view_id):
+    views, user = all_views(catalog())
+    target = next((v for v in views if v["id"] == view_id), None)
+    if target is None:
+        raise SystemExit("modules: unknown view %s" % view_id)
+    if view_id not in user["views"]:
+        user["views"][view_id] = {
+            "id": view_id,
+            "name": target["name"],
+            "description": target["description"],
+            "basedOn": view_id if target["builtin"] else None,
+            "modules": [dict(inst) for inst in target["modules"]],
+            "buttons": dict(target["buttons"]),
+        }
+        if user["views"][view_id]["basedOn"] is None:
+            del user["views"][view_id]["basedOn"]
+        user["activeView"] = active_view_id(views, user)
+        save_user_views(user)
+    return user, user["views"][view_id]
+
+
+def new_instance_id(view, module_id):
+    existing = {inst["id"] for inst in view["modules"]}
+    if module_id not in existing:
+        return module_id
+    n = 2
+    while "%s-%d" % (module_id, n) in existing:
+        n += 1
+    return "%s-%d" % (module_id, n)
+
+
+def view_arg(args, index, active_id):
+    if len(args) > index and args[index]:
+        return args[index]
+    return active_id
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    data = build()
+    cat = data["catalog"]
+    cat_by_id = {m["id"]: m for m in cat}
+    views_by_id = {v["id"]: v for v in data["views"]}
+    active_id = data["activeView"]
+
+    if command == "list":
+        print(json.dumps(data, separators=(",", ":")))
+        return
+    if command == "extensions":
+        print(json.dumps({"extensions": extension_entries()}, separators=(",", ":")))
+        return
+
+    if command == "view":
+        sub = args[1] if len(args) > 1 else ""
+        if sub in ("select", "set") and len(args) >= 3:
+            vid = args[2]
+            if vid not in views_by_id:
+                raise SystemExit("modules: unknown view %s" % vid)
+            user = load_user_views()
+            user["activeView"] = vid
+            save_user_views(user)
+            print(json.dumps(build(), separators=(",", ":")))
+            return
+        if sub == "create" and len(args) >= 4:
+            vid, name = args[2], " ".join(args[3:]).strip()
+            if not ID_RE.match(vid):
+                raise SystemExit("modules: view id must match [a-z0-9][a-z0-9._-]*")
+            if vid in views_by_id:
+                raise SystemExit("modules: view %s already exists" % vid)
+            if not name:
+                raise SystemExit("modules: view name required")
+            views, user = all_views(catalog())
+            source = next((v for v in views if v["id"] == active_id), None)
+            user["views"][vid] = {
+                "id": vid,
+                "name": name,
+                "description": "Custom view",
+                "modules": [dict(inst) for inst in source["modules"]] if source else [],
+                "buttons": dict(source["buttons"]) if source else dict(DEFAULT_BUTTONS),
+            }
+            user["activeView"] = vid
+            save_user_views(user)
+            print(json.dumps(build(), separators=(",", ":")))
+            return
+        if sub == "rename" and len(args) >= 4:
+            vid, name = args[2], " ".join(args[3:]).strip()
+            if vid not in views_by_id:
+                raise SystemExit("modules: unknown view %s" % vid)
+            user, view = materialize_view(vid)
+            view["name"] = name or view["name"]
+            save_user_views(user)
+            print(json.dumps(build(), separators=(",", ":")))
+            return
+        if sub in ("delete", "reset") and len(args) >= 3:
+            vid = args[2]
+            user = load_user_views()
+            if vid in user["views"]:
+                del user["views"][vid]
+            elif vid not in views_by_id:
+                raise SystemExit("modules: unknown view %s" % vid)
+            builtin_ids = {v["id"] for v in builtin_views()}
+            if user.get("activeView") == vid and vid not in user["views"] and vid not in builtin_ids:
+                user["activeView"] = "simple"
+            save_user_views(user)
+            print(json.dumps(build(), separators=(",", ":")))
+            return
+        raise SystemExit("modules: view create <id> <name> | select <id> | rename <id> <name> | delete|reset <id>")
+
+    if command == "add" and len(args) >= 2:
+        module_id = args[1]
+        if module_id not in cat_by_id:
+            raise SystemExit("modules: unknown module %s" % module_id)
+        vid = view_arg(args, 2, active_id)
+        user, view = materialize_view(vid)
+        iid = new_instance_id(view, module_id)
+        view["modules"].append({"id": iid, "module": module_id, "config": {}})
+        save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    if command == "remove" and len(args) >= 2:
+        target = args[1]
+        vid = view_arg(args, 2, active_id)
+        user, view = materialize_view(vid)
+        before = len(view["modules"])
+        view["modules"] = [inst for inst in view["modules"] if inst.get("id") != target]
+        if len(view["modules"]) == before:
+            # Allow removing every instance of a module id as convenience.
+            view["modules"] = [inst for inst in view["modules"] if inst.get("module") != target]
+        if len(view["modules"]) == before:
+            raise SystemExit("modules: instance %s not found in %s" % (target, vid))
+        save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    if command == "toggle" and len(args) >= 2:
+        module_id = args[1]
+        if module_id not in cat_by_id:
+            raise SystemExit("modules: unknown module %s" % module_id)
+        vid = view_arg(args, 2, active_id)
+        user, view = materialize_view(vid)
+        matches = [inst for inst in view["modules"] if inst.get("module") == module_id]
+        if matches:
+            view["modules"] = [inst for inst in view["modules"] if inst.get("module") != module_id]
+        else:
+            iid = new_instance_id(view, module_id)
+            view["modules"].append({"id": iid, "module": module_id, "config": {}})
+        save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    if command == "move" and len(args) >= 3:
+        target, direction = args[1], args[2]
+        if direction not in ("up", "down"):
+            raise SystemExit("modules: move expects up or down")
+        vid = view_arg(args, 3, active_id)
+        user, view = materialize_view(vid)
+        modules = view["modules"]
+        idx = next((i for i, inst in enumerate(modules) if inst.get("id") == target), -1)
+        if idx < 0:
+            raise SystemExit("modules: instance %s not found in %s" % (target, vid))
+        swap = idx - 1 if direction == "up" else idx + 1
+        if 0 <= swap < len(modules):
+            modules[idx], modules[swap] = modules[swap], modules[idx]
+            save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    if command == "configure" and len(args) >= 3:
+        target = args[1]
+        raw = args[2]
+        vid = view_arg(args, 3, active_id)
+        try:
+            config = json.loads(raw)
+        except ValueError as error:
+            raise SystemExit("modules: invalid config JSON: %s" % error)
+        if not isinstance(config, dict):
+            raise SystemExit("modules: config must be a JSON object")
+        user, view = materialize_view(vid)
+        inst = next((i for i in view["modules"] if i.get("id") == target), None)
+        if inst is None:
+            raise SystemExit("modules: instance %s not found in %s" % (target, vid))
+        inst["config"] = config
+        save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    if command == "button" and len(args) >= 3:
+        slot, target = args[1], args[2]
+        if slot not in BUTTON_SLOTS:
+            raise SystemExit("modules: slot expects %s" % "/".join(BUTTON_SLOTS))
+        if target not in SPECIAL_TARGETS and target not in cat_by_id:
+            raise SystemExit("modules: unknown button target %s" % target)
+        vid = view_arg(args, 3, active_id)
+        user, view = materialize_view(vid)
+        view["buttons"][slot] = target
+        save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    if command == "preset" and len(args) >= 2:
+        vid = args[1]
+        if vid not in views_by_id:
+            raise SystemExit("modules: unknown view %s" % vid)
+        user = load_user_views()
+        user["activeView"] = vid
+        save_user_views(user)
+        print(json.dumps(build(), separators=(",", ":")))
+        return
+
+    raise SystemExit(
+        "usage: modules list | extensions | add <module> [view] | remove <instance> [view] | "
+        "toggle <module> [view] | move <instance> up|down [view] | configure <instance> <json> [view] | "
+        "button <slot> <target> [view] | view create|select|rename|delete|reset ... | preset <view>"
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

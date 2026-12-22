@@ -1,0 +1,95 @@
+{
+  "id": "complex",
+  "name": "Complex",
+  "order": 3,
+  "description": "Every module kept in the shell, tool windows included.",
+  "modules": [
+    {
+      "id": "agents",
+      "module": "agents",
+      "config": {}
+    },
+    {
+      "id": "music",
+      "module": "music",
+      "config": {}
+    },
+    {
+      "id": "timer",
+      "module": "timer",
+      "config": {}
+    },
+    {
+      "id": "notifications",
+      "module": "notifications",
+      "config": {}
+    },
+    {
+      "id": "calendar",
+      "module": "calendar",
+      "config": {}
+    },
+    {
+      "id": "tools",
+      "module": "tools",
+      "config": {}
+    },
+    {
+      "id": "settings",
+      "module": "settings",
+      "config": {}
+    },
+    {
+      "id": "monitors",
+      "module": "monitors",
+      "config": {}
+    },
+    {
+      "id": "mixer",
+      "module": "mixer",
+      "config": {}
+    },
+    {
+      "id": "toggles",
+      "module": "toggles",
+      "config": {}
+    },
+    {
+      "id": "command",
+      "module": "command",
+      "config": {}
+    },
+    {
+      "id": "scratchpad",
+      "module": "scratchpad",
+      "config": {}
+    },
+    {
+      "id": "quick",
+      "module": "quick",
+      "config": {}
+    },
+    {
+      "id": "radial",
+      "module": "radial",
+      "config": {}
+    },
+    {
+      "id": "cleaning",
+      "module": "cleaning",
+      "config": {}
+    },
+    {
+      "id": "switcher",
+      "module": "switcher",
+      "config": {}
+    }
+  ],
+  "buttons": {
+    "leftTop": "home",
+    "leftBottom": "toggles",
+    "rightTop": "settingsWindow",
+    "rightBottom": "mixer",
+    "bottom": "music"
+  }
+}

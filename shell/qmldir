@@ -1,6 +1,7 @@
 singleton Config 1.0 Config.qml
 singleton Services 1.0 Services.qml
 singleton Features 1.0 Features.qml
+singleton Modules 1.0 Modules.qml
 Ui 1.0 Ui.qml
 Notifier 1.0 Notifier.qml
 Island 1.0 Island.qml

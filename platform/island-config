@@ -4,9 +4,11 @@
 #   island-config set <key> <value>
 # Keys: badges (finished|running|off), musicWings, musicStyle, notifyFinish,
 #       notifyAttention, badgeDuration (ms), width, maxHeight, cornerRadius,
-#       tileColumns, tileLayout (grid|list), sideButtons, musicButton,
-#       translucent, showOutline, openMode (hover|click), hiddenTiles,
-#       tileOrder. `theme <name>` writes accent palette overrides.
+#       tileColumns, tileLayout (grid|list), compactShape (pill|notch|rect|tab),
+#       sideButtons, musicButton,
+#       translucent, showOutline, attachTop, openMode (hover|click),
+#       leftTopPage, leftBottomPage, hiddenTiles, tileOrder, favorites.
+#       `theme <name>` writes accent palette overrides.
 #       `preset compact|spacious` writes the four layout size keys at once.
 
 import json
@@ -32,20 +34,32 @@ DEFAULTS = {
     "cornerRadius": 24,
     "tileColumns": 5,
     "tileLayout": "grid",
+    "compactShape": "pill",
     "sideButtons": True,
     "musicButton": True,
     "translucent": True,
     "showOutline": True,
+    "attachTop": True,
     "openMode": "hover",
+    "leftTopPage": "home",
+    "leftBottomPage": "toggles",
     "hiddenTiles": [],
     "tileOrder": [],
+    "favorites": [],
 }
 BOOLS = ("musicWings", "notifyFinish", "notifyAttention", "sideButtons", "musicButton",
-         "translucent", "showOutline")
+         "translucent", "showOutline", "attachTop")
 BADGES = ("finished", "running", "off")
 MUSIC_STYLES = ("art", "title")
 TILE_LAYOUTS = ("grid", "list")
+COMPACT_SHAPES = ("pill", "notch", "rect", "tab")
 OPEN_MODES = ("hover", "click")
+PAGE_TARGETS = ("home", "toggles", "caffeine", "mixer", "monitor", "calendar", "notifications",
+                "tools", "clipboard", "capture", "settings", "music", "agents", "timer",
+                "downloads", "companion", "queue", "accessories", "watch", "shelf",
+                "cleaner", "updates", "wallpaper", "packages", "apps", "media", "input",
+                "layout", "autoquit", "nightlight", "monitors", "command", "scratchpad",
+                "quick", "radial", "cleaning", "uninstaller", "switcher", "processes", "ports")
 PRESETS = {
     "compact": {"width": 480, "maxHeight": 560, "cornerRadius": 22, "tileColumns": 4},
     "spacious": {"width": 540, "maxHeight": 640, "cornerRadius": 24, "tileColumns": 5},
@@ -147,6 +161,10 @@ def parse(key, raw):
         if raw not in OPEN_MODES:
             raise SystemExit("island-config: openMode expects %s" % "/".join(OPEN_MODES))
         return raw
+    if key in ("leftTopPage", "leftBottomPage"):
+        if raw not in PAGE_TARGETS:
+            raise SystemExit("island-config: %s expects a page id" % key)
+        return raw
     if key == "badgeDuration":
         try:
             value = int(raw)
@@ -165,7 +183,11 @@ def parse(key, raw):
         if raw not in TILE_LAYOUTS:
             raise SystemExit("island-config: tileLayout expects %s" % "/".join(TILE_LAYOUTS))
         return raw
-    if key in ("hiddenTiles", "tileOrder"):
+    if key == "compactShape":
+        if raw not in COMPACT_SHAPES:
+            raise SystemExit("island-config: compactShape expects %s" % "/".join(COMPACT_SHAPES))
+        return raw
+    if key in ("hiddenTiles", "tileOrder", "favorites"):
         return parse_list(raw)
     raise SystemExit("island-config: unknown key %s" % key)
 

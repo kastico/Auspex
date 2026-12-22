@@ -1,52 +1,65 @@
 import QtQuick
 import ".."
 
-// Tiny equalizer: three bars bouncing while playing. When `level` is 0..1 the
-// bars follow the live audio; with level < 0 they use an idle bounce.
+// Equalizer bars: five rounded bars with a soft gradient. Live FFT bands drive
+// the heights while audio is playing; otherwise a smooth phase wave keeps the
+// compact island alive. Heights animate so 20fps audio samples feel fluid.
 Row {
   id: root
 
-  property color tint: Config.color("accent", "#f04a32")
+  property color tint: Config.color("accent", "#4c8dff")
   property bool moving: true
   property real level: -1
   property var levels: []
-  height: 12
-  spacing: 2
+  property real phase: 0
+  readonly property int barCount: 5
+
+  height: 14
+  spacing: 1.5
+
+  function amplitude(index) {
+    if (root.level >= 0) {
+      var value
+      if (root.levels.length > 1) {
+        value = Number(root.levels[index % root.levels.length]) || 0
+      } else {
+        var mix = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(root.phase * 1.4 + index * 0.9))
+        value = Number(root.level) * mix
+      }
+      value = Math.max(0, Math.min(1, value))
+      return 0.12 + 0.88 * Math.sqrt(value)
+    }
+    if (!root.moving) return 0.26 + 0.12 * Math.cos(index * 1.1)
+    var a = Math.abs(Math.sin(root.phase * 1.7 + index * 0.95))
+    var b = 0.55 + 0.45 * Math.abs(Math.sin(root.phase * 0.62 + index * 1.31))
+    return 0.18 + 0.82 * a * b
+  }
+
+  Timer {
+    interval: 33
+    repeat: true
+    running: root.moving || root.level >= 0
+    onTriggered: root.phase += 0.17
+  }
 
   Repeater {
-    model: root.levels.length > 1 ? root.levels : [0.36, 0.78, 0.52]
+    model: root.barCount
 
     Rectangle {
       id: bar
       required property int index
-      required property var modelData
-      width: 2
-      radius: 1
+      width: 2.5
+      radius: 1.25
       color: root.tint
-      property real animated: typeof bar.modelData === "number" ? bar.modelData : 0.5
-      readonly property real live: root.level >= 0
-        ? (root.levels.length > 1
-          ? Math.max(0.08, Math.min(1, Number(root.levels[bar.index]) || 0))
-          : Math.max(0.08, Math.min(1, root.level * (0.55 + bar.animated * 0.75))))
-        : bar.animated
-      height: Math.max(2, Math.round(root.height * Math.max(0.08, Math.min(1, bar.live))))
+      gradient: Gradient {
+        GradientStop { position: 0; color: Qt.lighter(root.tint, 1.4) }
+        GradientStop { position: 1; color: root.tint }
+      }
+      readonly property real amplitude: root.amplitude(bar.index)
+      height: Math.max(2.5, Math.min(root.height, root.height * bar.amplitude))
       y: Math.round((root.height - height) / 2)
-
-      SequentialAnimation on animated {
-        running: root.moving && root.level < 0
-        loops: Animation.Infinite
-        NumberAnimation {
-          from: 0.25 + Math.min(bar.index, 4) * 0.08
-          to: 0.95 - Math.min(bar.index, 4) * 0.12
-          duration: 420 + Math.min(bar.index, 4) * 130
-          easing.type: Easing.InOutSine
-        }
-        NumberAnimation {
-          from: 0.95 - Math.min(bar.index, 4) * 0.12
-          to: 0.32 + Math.min(bar.index, 4) * 0.1
-          duration: 480 + Math.min(bar.index, 4) * 110
-          easing.type: Easing.InOutSine
-        }
+      Behavior on height {
+        NumberAnimation { duration: 95; easing.type: Easing.OutQuad }
       }
     }
   }

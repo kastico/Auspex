@@ -45,11 +45,14 @@ Item {
   }
 
   function isInstalled(id) {
+    var item = root.feature(id)
+    // A Feature that is not in the catalog (parked or unknown) is never
+    // installed, even if stale user state still says it is.
+    if (!item) return false
     var installed = root.state && root.state.installed ? root.state.installed : ({})
     var value = installed[id]
     if (value !== undefined && value !== null) return !!value
-    var item = root.feature(id)
-    return item ? item.default !== false : false
+    return item.default !== false
   }
 
   function featuresInGroup(groupId) {
