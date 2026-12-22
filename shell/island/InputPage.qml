@@ -360,7 +360,7 @@ Item {
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
-            text: String(snippetRow.modelData.text).replace(/\n/g, " ")
+            text: String(snippetRow.modelData.text).replace(/\n/g, " ↵ ")
             color: Config.color("foreground", "#e6dfd1")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 9
@@ -389,13 +389,13 @@ Item {
 
       Item {
         width: parent.width
-        height: 28
+        height: 56
 
         Rectangle {
           id: triggerBox
           x: 0
           width: 90
-          height: parent.height
+          height: 30
           radius: 8
           color: Config.color("islandBackground", "#0b0f12")
           border.width: 1
@@ -436,35 +436,44 @@ Item {
           anchors.leftMargin: 6
           anchors.right: addBtn.left
           anchors.rightMargin: 6
-          height: parent.height
+          height: 56
           radius: 8
           color: Config.color("islandBackground", "#0b0f12")
           border.width: 1
           border.color: Config.color("border", "#2a3035")
 
-          TextInput {
+          TextEdit {
             id: replacementInput
             anchors.fill: parent
             anchors.leftMargin: 8
             anchors.rightMargin: 6
-            verticalAlignment: TextInput.AlignVCenter
+            anchors.topMargin: 6
+            anchors.bottomMargin: 6
             text: page.newText
             color: Config.color("foreground", "#e6dfd1")
             selectionColor: Config.color("accent", "#f04a32")
             selectedTextColor: Config.color("ink", "#0e1114")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 9
+            wrapMode: TextEdit.Wrap
             clip: true
-            onTextEdited: page.newText = replacementInput.text
-            onAccepted: page.addSnippet()
+            onTextChanged: if (replacementInput.text !== page.newText) page.newText = replacementInput.text
+            Keys.onPressed: function(event) {
+              if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                  && (event.modifiers & Qt.ControlModifier)) {
+                page.addSnippet()
+                event.accepted = true
+              }
+            }
           }
 
           Text {
             anchors.left: parent.left
             anchors.leftMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.top: parent.top
+            anchors.topMargin: 6
             visible: replacementInput.text === ""
-            text: "replacement"
+            text: "replacement · Ctrl+Enter to add"
             color: Config.color("muted", "#8b918f")
             opacity: 0.7
             font.family: Config.value(Config.font, "family", "monospace")

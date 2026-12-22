@@ -10,11 +10,12 @@ Text {
 
   Process {
     id: check
-    command: [Config.platformDir + "/update-check"]
+    command: [Config.platformDir + "/updates", "list"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
-          root.info = JSON.parse(text)
+          var data = JSON.parse(text)
+          root.info = { count: Array.isArray(data.updates) ? data.updates.length : 0 }
         } catch (e) {
           root.info = ({})
         }

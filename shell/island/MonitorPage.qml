@@ -14,6 +14,15 @@ Item {
   property string speedTest: ""
   property string speedNote: ""
   property bool speedRunning: false
+  property string fanNote: ""
+  readonly property var controllableFans: {
+    var list = page.stats && Array.isArray(page.stats.fans) ? page.stats.fans : []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].hwmon && list[i].index !== undefined && list[i].pwm !== undefined) out.push(list[i])
+    }
+    return out
+  }
 
   readonly property bool showCpu: Features.isInstalled("monitorCPU")
   readonly property bool showGpu: Features.isInstalled("monitorGPU")
@@ -172,6 +181,15 @@ Item {
     return out
   }
 
+  function setFan(fan, value) {
+    if (!fan || !fan.hwmon) return
+    if (fanProc.running) return
+    page.fanNote = "setting fan…"
+    fanProc.command = [Config.platformDir + "/monitor", "fan", "set", String(fan.hwmon),
+                       String(fan.index), String(value)]
+    fanProc.running = true
+  }
+
   function runSpeedTest() {
     if (page.speedRunning) return
     page.speedRunning = true
@@ -253,6 +271,22 @@ Item {
     repeat: true
     running: page.visible
     onTriggered: page.refresh()
+  }
+
+  Process {
+    id: fanProc
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.fanNote = data.ok ? "fan updated" : (data.error || "could not set fan")
+        } catch (e) {
+          page.fanNote = "could not set fan"
+        }
+        page.refresh()
+      }
+    }
   }
 
   Process {
@@ -533,6 +567,70 @@ Item {
                 height: parent.height
                 radius: 1.5
                 color: Config.color("accent", "#f04a32")
+              }
+            }
+          }
+        }
+      }
+
+      Rectangle {
+        visible: page.showFans && page.controllableFans.length > 0
+        width: parent.width
+        height: visible ? fansCol.implicitHeight + 16 : 0
+        radius: 10
+        color: Config.color("islandSurface", "#12e6dfd1")
+        border.width: 1
+        border.color: Config.color("islandHairline", "#26f04a32")
+
+        Column {
+          id: fansCol
+          x: 10
+          y: 8
+          width: parent.width - 20
+          spacing: 5
+
+          Text {
+            text: "fan control" + (page.fanNote !== "" ? " · " + page.fanNote : "")
+            color: Config.color("muted", "#8b918f")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 8
+            font.bold: true
+          }
+
+          Repeater {
+            model: page.controllableFans.slice(0, 2)
+
+            Row {
+              required property var modelData
+              width: fansCol.width
+              spacing: 6
+
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 150
+                elide: Text.ElideRight
+                text: (modelData.name || "fan") + " · " + modelData.pwm + "%"
+                color: Config.color("foreground", "#e6dfd1")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 9
+              }
+
+              HubButton {
+                implicitHeight: 22
+                label: "−"
+                onClicked: page.setFan(modelData, Math.max(0, Number(modelData.pwm) - 10))
+              }
+
+              HubButton {
+                implicitHeight: 22
+                label: "+"
+                onClicked: page.setFan(modelData, Math.min(100, Number(modelData.pwm) + 10))
+              }
+
+              HubButton {
+                implicitHeight: 22
+                label: "auto"
+                onClicked: page.setFan(modelData, "auto")
               }
             }
           }

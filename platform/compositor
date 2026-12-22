@@ -62,7 +62,7 @@ def info():
             "windows": bool(window_adapter),
             "windowAdapter": window_adapter,
             "workspaces": bool(window_adapter),
-            "input": hypr,
+            "input": hypr or sway,
             "captureRegion": capture_region,
             "captureWindow": capture_window,
             "color": color,

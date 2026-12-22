@@ -14,6 +14,7 @@ Item {
   property string tab: "features"
   property string query: ""
   property bool hideUnavailable: true
+  readonly property bool firstRun: Features.stateText === ""
   property var caps: []
   property var capFeatures: []
   property var featureMissing: ({})
@@ -494,6 +495,62 @@ Item {
         visible: hub.tab === "features"
         width: parent.width
         spacing: 14
+
+        // First-run welcome
+        Rectangle {
+          visible: hub.firstRun && hub.query === ""
+          width: featuresTab.width
+          height: welcomeCol.implicitHeight + 24
+          radius: 14
+          color: Config.color("surface", "#171d21")
+          border.width: 1
+          border.color: Config.color("islandHairlineStrong", "#4df04a32")
+
+          Column {
+            id: welcomeCol
+            x: 14
+            y: 12
+            width: parent.width - 28
+            spacing: 8
+
+            Text {
+              text: "Welcome to Auspex"
+              color: Config.color("foreground", "#e6dfd1")
+              font.family: Config.value(Config.font, "family", "monospace")
+              font.pixelSize: 13
+              font.bold: true
+            }
+
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              text: "Every Feature is installable and removable in one click. Pick a starting preset below, or install only the recommended set and add more later. The Access tab shows anything the system still needs."
+              color: Config.color("muted", "#8b918f")
+              font.family: Config.value(Config.font, "family", "monospace")
+              font.pixelSize: 10
+            }
+
+            Row {
+              spacing: 6
+
+              HubButton {
+                label: "Recommended"
+                selected: true
+                onClicked: Features.installRecommended()
+              }
+
+              HubButton {
+                label: "Essentials"
+                onClicked: Features.applyPreset("essentials")
+              }
+
+              HubButton {
+                label: "Tools"
+                onClicked: Features.applyPreset("tools")
+              }
+            }
+          }
+        }
 
         // Summary: tally, bulk actions and share bar
         Rectangle {

@@ -14,13 +14,26 @@ Rectangle {
   implicitHeight: 28
   radius: 8
   opacity: btn.enabled ? 1 : 0.45
+  activeFocusOnTab: btn.enabled
+  Accessible.role: Accessible.Button
+  Accessible.name: btn.label
+  Accessible.description: btn.selected ? "selected" : ""
   color: btn.selected
     ? Config.color("selectedFill", "#26f04a32")
     : (btn.hovered ? Config.color("islandSurfaceHover", "#1fe6dfd1") : Config.color("surface", "#171d21"))
   border.width: 1
-  border.color: btn.selected
-    ? Config.color("islandHairlineStrong", "#4df04a32")
-    : Config.color("border", "#2a3035")
+  border.color: btn.activeFocus
+    ? Config.color("accent", "#f04a32")
+    : (btn.selected
+      ? Config.color("islandHairlineStrong", "#4df04a32")
+      : Config.color("border", "#2a3035"))
+  Keys.onPressed: function(event) {
+    if (!btn.enabled) return
+    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+      btn.clicked()
+      event.accepted = true
+    }
+  }
   Behavior on color { ColorAnimation { duration: 120 } }
 
   Text {
@@ -38,6 +51,9 @@ Rectangle {
     enabled: btn.enabled
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
-    onClicked: btn.clicked()
+    onClicked: {
+      if (btn.enabled) btn.forceActiveFocus()
+      btn.clicked()
+    }
   }
 }

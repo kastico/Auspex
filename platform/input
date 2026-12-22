@@ -468,7 +468,35 @@ def eval_config(input_table):
     hyprctl("eval", "hl.config({ input = { %s } })" % ", ".join(parts))
 
 
+def swaymsg(*args):
+    try:
+        result = subprocess.run(["swaymsg", *args], capture_output=True, text=True, timeout=3)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def sway_sync(features, defaults):
+    config = load_config()
+    if feature_installed("focusFollowsMouse", defaults):
+        swaymsg("focus_follows_mouse", "yes" if config.get("focusFollowsMouse", True) else "no")
+    if feature_installed("mouseAcceleration", defaults):
+        swaymsg("input", "type:mouse", "accel_profile",
+                "flat" if config.get("mouseAcceleration") else "adaptive")
+    if feature_installed("scrollSpeed", defaults):
+        try:
+            speed = float(config.get("scrollSpeed", 1.25))
+        except (TypeError, ValueError):
+            speed = 1.25
+        swaymsg("input", "type:mouse", "scroll_factor", str(speed))
+
+
 def sync_compositor():
+    if os.environ.get("SWAYSOCK") and shutil.which("swaymsg") and not (
+            os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl")):
+        defaults = read_json(FEATURES_CATALOG, {})
+        sway_sync(HELPER_FEATURES, defaults)
+        return
     state = read_json(STATE, {})
     if not state:
         legacy = read_json(CONFIG_FILE, {})

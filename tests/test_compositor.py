@@ -72,7 +72,7 @@ class CompositorTest(unittest.TestCase):
         self.assertEqual(info["compositor"], "sway")
         self.assertEqual(info["tier"], 2)
         self.assertEqual(info["capabilities"]["windowAdapter"], "sway")
-        self.assertFalse(info["capabilities"]["input"])
+        self.assertTrue(info["capabilities"]["input"])
         x11 = self.run_tool("compositor", "tier",
                             env=dict(self.env, XDG_SESSION_TYPE="x11", XDG_CURRENT_DESKTOP="XFCE"))
         self.assertEqual(x11, "3")
@@ -114,6 +114,37 @@ exit 0''' % (tree, outputs))
         self.assertIn("[con_id=10] floating enable", log)
         self.assertIn("[con_id=10] resize set width 960 px height 1080 px", log)
         self.assertIn("[con_id=10] move position 0 px 0 px", log)
+
+    def test_sway_workspace_mode_and_input_sync(self):
+        spaces = self.base / "spaces.json"
+        tree = self.base / "tree.json"
+        spaces.write_text(json.dumps([{"name": "2", "num": 2, "id": 22, "focused": True,
+                                       "layout": "splith"}]), encoding="utf-8")
+        tree.write_text(json.dumps(SWAY_TREE), encoding="utf-8")
+        self.fake("swaymsg", '''echo "$@" >> "$CALL_LOG"
+if [ "$1" = "-t" ] && [ "$2" = "get_workspaces" ]; then cat "%s"; exit 0; fi
+if [ "$1" = "-t" ] && [ "$2" = "get_tree" ]; then cat "%s"; exit 0; fi
+exit 0''' % (spaces, tree))
+        env = dict(self.env, SWAYSOCK="/run/sway.sock", XDG_STATE_HOME=str(self.base / "state"))
+        current = subprocess.run([str(PLATFORM / "workspace-mode"), "current"], capture_output=True, text=True, env=env)
+        self.assertEqual(current.stdout.strip(), "dwindle")
+        cycled = subprocess.run([str(PLATFORM / "workspace-mode"), "cycle"], capture_output=True, text=True, env=env)
+        self.assertEqual(cycled.stdout.strip(), "floating")
+        log = self.log.read_text()
+        self.assertIn("[con_id=10] floating enable", log)
+        self.assertIn("[con_id=11] floating enable", log)
+
+        config = self.base / "config2"
+        (config / "auspex").mkdir(parents=True)
+        (config / "auspex" / "features.json").write_text(json.dumps({"installed": {
+            "focusFollowsMouse": True, "mouseAcceleration": True, "scrollSpeed": True}}), encoding="utf-8")
+        env2 = dict(env, XDG_CONFIG_HOME=str(config))
+        status = subprocess.run([str(PLATFORM / "input"), "sync"], capture_output=True, text=True, env=env2)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        calls = self.log.read_text()
+        self.assertIn("focus_follows_mouse yes", calls)
+        self.assertIn("input type:mouse accel_profile adaptive", calls)
+        self.assertIn("input type:mouse scroll_factor 1.25", calls)
 
     def test_niri_windows_list_focus_and_layout_guard(self):
         self.fake("niri", '''if [ "$1" = "msg" ] && [ "$2" = "-j" ] && [ "$3" = "windows" ]; then

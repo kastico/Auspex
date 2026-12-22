@@ -75,6 +75,10 @@ Item {
     root.run(["preset", String(id)])
   }
 
+  function installRecommended() {
+    root.run(["all", "on"])
+  }
+
   function run(args) {
     root.queue.push(args)
     if (!writeProc.running) root.next()

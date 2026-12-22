@@ -24,8 +24,8 @@ still needs a live environment, another adapter, or extra polish. See
 
 ## Compositor tiers
 
-- [x] Sway adapter: windows list/focus/maximize/snap/quit
-- [ ] Sway: workspace mode + compositor input settings
+- [x] Sway adapter: windows list/focus/maximize/snap/quit, workspace mode,
+      focus/mouse/scroll input sync
 - [ ] Niri: layout snap / workspace actions (list/focus/maximize/quit done)
 - [ ] KDE Plasma (KWin) adapter: windows/switcher/layout, input settings
 - [ ] River / Wayfire / labwc window adapters
@@ -37,11 +37,11 @@ still needs a live environment, another adapter, or extra polish. See
 
 - [ ] Scrolling capture (multi-frame stitch while a page scrolls)
 - [ ] Radial menu profiles and submenus (custom items + clamping done)
-- [ ] Quit apps: ignore tray apps (app grouping + force quit done)
+- [ ] Quit apps: ignore tray apps (grouping + force quit done)
 - [ ] Agents: subscription rate-limit meters
 - [ ] Gestures: global touchpad swipe bindings (island scroll/swipe exists)
 - [ ] Shelf: drag-and-drop onto the island (picker/open/share done)
-- [ ] Monitor: fan curve presets/UI (PWM read + `monitor fan set` exist)
+- [ ] Monitor: fan curve presets (PWM controls now in Monitor page)
 - [ ] Maximize: automatic titlebar double-click / rule guidance
 - [ ] Window layout: modifier-drag gestures, restore tiled layouts
 - [ ] AutoQuit: exclude tray apps (socket watcher test added)
@@ -52,8 +52,8 @@ still needs a live environment, another adapter, or extra polish. See
 
 - [ ] Quit protection: hold-to-confirm prompt UI, double-press/extra-modifier
       modes
-- [ ] Text snippets: multiline editor (`{date}`, `{time}`, `{clipboard}`
-      variables and app exclusions are done)
+- [x] Text snippets: multiline editor, `{date}`, `{time}`, `{clipboard}`
+      variables, app exclusions, add/remove UI
 - [ ] Super key: tap action and arbitrary source combos
 - [ ] Middle click: movement threshold and touchpad options
 - [ ] Smooth/linear scroll tuning; keyd conflict detection
@@ -64,15 +64,16 @@ still needs a live environment, another adapter, or extra polish. See
 
 - [ ] Localization (`qsTr`) and translations (English-only today)
 - [ ] Keyboard navigation / accessibility audit in the Feature hub
+      (HubButton focus ring/Enter/Space/Accessible names added; full audit left)
 - [ ] Tray icon: live test with a watcher host; DBusMenu context menu (icon
       asset, tooltip and click actions done)
-- [ ] Hub: first-run onboarding beyond the presets
+- [x] Hub: first-run welcome card with preset/recommended actions
 - [ ] Per-feature settings surfaced in the settings window (most live in
       Island pages today)
 - [ ] Packaging: AUR/distro packages, uninstall script (`install.sh` now
       installs launcher entry/icon, `--autostart`, help/version, setup-input)
-- [ ] Cleanup: duplicate `platform/update-check` vs `platform/updates` and
-      legacy widget files; remaining unused adapters
+- [x] Cleanup: removed dead adapters (`settings`, `dev-tools`) and
+      `update-check` (widget now uses `platform/updates`)
 - [ ] Docs: ADR for later decisions, parity checklist
 - [ ] Tests: live helper daemon tests, optional graphical
       `tests/check-shell.sh` in CI (autoquit socket watcher test exists; CI

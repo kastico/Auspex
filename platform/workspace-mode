@@ -2,6 +2,7 @@
 # Workspace layout mode adapter: dwindle (tiled), floating, scrolling.
 #   workspace-mode current [workspace-id]
 #   workspace-mode cycle [workspace-id]   -> prints the new mode
+# Supports Hyprland (workspace rules + floating) and Sway (floating + tabbed).
 #
 # Modes are remembered per workspace under
 # $XDG_STATE_HOME/auspex/workspace-modes/<id>.json. Floating is applied to the
@@ -10,8 +11,125 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+
+
+def backend():
+    if os.environ.get("SWAYSOCK") and shutil.which("swaymsg"):
+        return "sway"
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
+        return "hyprland"
+    if shutil.which("hyprctl"):
+        return "hyprland"
+    return ""
+
+
+def swaymsg(*args):
+    try:
+        result = subprocess.run(["swaymsg", *args], capture_output=True, text=True, timeout=3)
+        return result.stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def sway_json(*args):
+    raw = swaymsg(*args, "-r")
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def sway_workspaces():
+    data = sway_json("-t", "get_workspaces")
+    return data if isinstance(data, list) else []
+
+
+def sway_workspace_tree(name):
+    tree = sway_json("-t", "get_tree")
+
+    def find(node):
+        if not isinstance(node, dict):
+            return None
+        if node.get("type") == "workspace" and str(node.get("name") or "") == name:
+            return node
+        for child in (node.get("nodes") or []) + (node.get("floating_nodes") or []):
+            found = find(child)
+            if found is not None:
+                return found
+        return None
+
+    return find(tree)
+
+
+def sway_collect(node, out):
+    if not isinstance(node, dict):
+        return
+    if node.get("type") in ("con", "floating_con") and isinstance(node.get("window"), int) and node.get("window") > 0:
+        out.append(node)
+    for child in (node.get("nodes") or []) + (node.get("floating_nodes") or []):
+        sway_collect(child, out)
+
+
+def sway_state(ws):
+    spaces = sway_workspaces()
+    chosen = None
+    for space in spaces:
+        if not isinstance(space, dict):
+            continue
+        if ws and (int(space.get("num") or -1) == int(ws) or str(space.get("id")) == str(ws)):
+            chosen = space
+            break
+    if chosen is None:
+        chosen = next((s for s in spaces if isinstance(s, dict) and s.get("focused")), None)
+    if chosen is None:
+        return None
+    name = str(chosen.get("name") or "")
+    saved = load_state(ws or int(chosen.get("num") or 0))
+    if saved:
+        return {"workspace": chosen, "state": saved}
+    layout = str(chosen.get("layout") or "splith")
+    mode = "scrolling" if layout == "tabbed" else "dwindle"
+    return {"workspace": chosen, "state": {"mode": mode, "floated": []}}
+
+
+def sway_current(ws):
+    data = sway_state(ws)
+    return data["state"] if data else {"mode": "dwindle", "floated": []}
+
+
+def sway_cycle(ws):
+    data = sway_state(ws)
+    if not data:
+        return "dwindle"
+    state = data["state"]
+    space = data["workspace"]
+    name = str(space.get("name") or "")
+    num = int(space.get("num") or ws or 0)
+    order = ["dwindle", "floating", "scrolling"]
+    mode = state.get("mode") if state.get("mode") in order else "dwindle"
+    next_mode = order[(order.index(mode) + 1) % len(order)]
+    root = sway_workspace_tree(name)
+    nodes = []
+    sway_collect(root, nodes)
+    floated = []
+    if next_mode != "floating" and state.get("mode") == "floating":
+        for cid in state.get("floated") or []:
+            swaymsg("[con_id=%s] floating disable" % str(cid).replace('"', ""))
+    if next_mode == "floating":
+        for node in nodes:
+            if not node.get("floating") and node.get("id") is not None:
+                floated.append(str(node["id"]))
+                swaymsg("[con_id=%s] floating enable" % node["id"])
+    if root and root.get("id") is not None:
+        if next_mode == "scrolling":
+            swaymsg("[con_id=%s] layout tabbed" % root["id"])
+        else:
+            swaymsg("[con_id=%s] layout splith" % root["id"])
+    save_state(num, next_mode, floated)
+    return next_mode
 
 
 def hyprctl(*args):
@@ -149,7 +267,20 @@ def apply_mode(ws, next_mode, state):
 
 def main():
     action = sys.argv[1] if len(sys.argv) > 1 else "current"
-    ws = int(sys.argv[2]) if len(sys.argv) > 2 and str(sys.argv[2]).isdigit() else active_workspace_id()
+    ws = int(sys.argv[2]) if len(sys.argv) > 2 and str(sys.argv[2]).isdigit() else 0
+    if backend() == "sway":
+        if ws <= 0:
+            ws = 0
+        if action == "current":
+            print(sway_current(ws)["mode"])
+            return 0
+        if action == "cycle":
+            print(sway_cycle(ws))
+            return 0
+        print("usage: workspace-mode current|cycle [id]", file=sys.stderr)
+        return 2
+    if ws <= 0:
+        ws = active_workspace_id()
     if ws <= 0:
         print("dwindle")
         return 0
