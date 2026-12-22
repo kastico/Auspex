@@ -52,7 +52,9 @@ class AccessTest(unittest.TestCase):
         self.assertTrue(caps["clipboard"]["available"])
         self.assertTrue(caps["compositor-control"]["available"])
         self.assertFalse(caps["ocr-text"]["available"])
-        self.assertIn("pacman", caps["ocr-text"]["fix"])
+        fix = caps["ocr-text"]["fix"]
+        self.assertIn("tesseract", fix)
+        self.assertTrue(any(pm in fix for pm in ("pacman", "apt", "dnf")), fix)
         needed = {item["id"]: item for item in data["features"]}
         self.assertIn("screenOCR", needed)
         self.assertIn("ocr-text", [cap["id"] for cap in needed["screenOCR"]["capabilities"]])
