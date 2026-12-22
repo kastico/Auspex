@@ -9,15 +9,15 @@ Item {
 
   property var sections: []
   property string query: ""
-  property int columns: 4
-  property int tileHeight: 64
+  property int columns: 5
+  property int tileHeight: 62
   property int gap: 8
   property int selected: 0
   property var tileYs: ({})
   signal open(string id)
 
-  readonly property int headerHeight: 20
-  readonly property int sectionGap: 12
+  readonly property int headerHeight: 0
+  readonly property int sectionGap: 8
 
   // Flat list of what the search left, in section order, so keyboard
   // selection is a single index even though the grid is drawn per section.
@@ -130,8 +130,8 @@ Item {
           spacing: 6
 
           Text {
-            visible: modelData.label !== ""
-            height: 14
+            visible: false
+            height: 0
             text: modelData.label
             color: Config.color("muted", "#98989d")
             font.family: Config.value(Config.font, "family", "monospace")
@@ -157,14 +157,14 @@ Item {
                 readonly property bool current: gallery.selected === tile.modelData.index
                 width: (parent.width - (gallery.columns - 1) * gallery.gap) / gallery.columns
                 height: gallery.tileHeight
-                radius: 14
+                radius: 13
                 color: tile.hovered || tile.current
-                  ? Config.color("buttonHover", "#48484a")
-                  : Config.color("surface", "#2c2c2e")
+                  ? Config.color("surface", "#2c2c2e")
+                  : Config.color("islandSurface", "#18ffffff")
                 border.width: 1
                 border.color: tile.current
                   ? Config.color("accent", "#4c8dff")
-                  : Config.color("border", "#3a3a3c")
+                  : "transparent"
 
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on border.color { ColorAnimation { duration: 120 } }

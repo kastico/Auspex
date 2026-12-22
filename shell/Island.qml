@@ -64,13 +64,11 @@ Item {
   readonly property bool notifyFinish: Config.value(root.cfg, "notifyFinish", true)
   readonly property bool notifyAttention: Config.value(root.cfg, "notifyAttention", true)
   readonly property int pagePad: 16
-  readonly property int headerTop: 10
-  readonly property int headerHeight: 80
-  readonly property int pageTop: 100
-  readonly property int footerGap: 8
-  readonly property int footerHeight: 42
-  readonly property int bottomPad: 12
-  readonly property int chromeHeight: root.pageTop + root.footerGap + root.footerHeight + root.bottomPad
+  readonly property int headerTop: 12
+  readonly property int headerHeight: 42
+  readonly property int pageTop: 66
+  readonly property int bottomPad: 14
+  readonly property int chromeHeight: root.pageTop + root.bottomPad
   readonly property int cardHeight: Config.value(root.cfg, "cardHeight", 78)
   readonly property int cardGap: 8
   readonly property int emptyHeight: 108
@@ -326,7 +324,7 @@ Item {
 
   // Smooth height for page switches and when sessions appear/disappear. The
   // extra room keeps the header menu from being clipped on short pages.
-  property real panelTarget: root.chromeHeight + Math.max(root.pageHeight, root.moreOpen ? 104 : 0)
+  property real panelTarget: root.chromeHeight + root.pageHeight
   property real panelHeight: root.panelTarget
   Behavior on panelHeight {
     NumberAnimation { duration: root.pageAnimDuration; easing.type: Easing.OutCubic }
@@ -429,19 +427,21 @@ Item {
   readonly property real islandHeight: root.mix(root.pillHeight, root.panelHeight)
   readonly property real islandY: root.mix(root.pillTop, 10)
   // Rounded pill when compact, floating rounded card when expanded.
-  readonly property real topCorner: root.mix(root.pillRadius, 26)
-  readonly property real bottomCorner: root.mix(root.pillRadius, 26)
+  readonly property real topCorner: root.mix(root.pillRadius, 24)
+  readonly property real bottomCorner: root.mix(root.pillRadius, 24)
   readonly property var islandColor: root.parseHexColor(Config.color("islandBackground", "#101010"), { a: 1, r: 0.063, g: 0.063, b: 0.063 })
   readonly property var barColor: root.parseHexColor(Config.color("barBackground", "#191919"), { a: 1, r: 0.098, g: 0.098, b: 0.098 })
   readonly property color shapeFill: root.mixColor(root.islandColor, root.barColor, root.reveal)
-  readonly property color shapeStroke: root.open
-    ? Config.color("islandHairlineStrong", "#33ffffff")
-    : Config.color("border", "#3a3a3c")
+  readonly property color shapeStroke: Config.color("border", "#2c2c2e")
   readonly property real compactOpacity: Math.max(0, 1 - root.reveal * 2.4)
   readonly property real expandedOpacity: Math.max(0, Math.min(1, (root.reveal - 0.3) / 0.5))
 
   implicitWidth: 0
   implicitHeight: 0
+
+  onRevealChanged: if (maskArea) maskArea.changed()
+  onPanelHeightChanged: if (maskArea) maskArea.changed()
+  onPanelWidthChanged: if (maskArea) maskArea.changed()
 
   Component.onCompleted: if (root.ui) root.ui.island = root
   // WidgetHost assigns `ui` after the item is created, so Component.onCompleted
@@ -798,7 +798,7 @@ Item {
     anchors.top: true
     anchors.left: true
     anchors.right: true
-    implicitHeight: root.maxPanelHeight + 34
+    implicitHeight: root.maxPanelHeight + 120
     color: "transparent"
     focusable: root.open && root.pinned
     exclusionMode: ExclusionMode.Ignore
@@ -807,18 +807,135 @@ Item {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: root.open && root.pinned ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    mask: Region { id: maskArea; item: islandRoot }
+    mask: Region {
+      id: maskArea
+      Region { item: islandRoot }
+      Region {
+        x: leftTopBtn.x; y: leftTopBtn.y
+        width: leftTopBtn.visible ? leftTopBtn.width : 0
+        height: leftTopBtn.visible ? leftTopBtn.height : 0
+      }
+      Region {
+        x: leftBottomBtn.x; y: leftBottomBtn.y
+        width: leftBottomBtn.visible ? leftBottomBtn.width : 0
+        height: leftBottomBtn.visible ? leftBottomBtn.height : 0
+      }
+      Region {
+        x: rightTopBtn.x; y: rightTopBtn.y
+        width: rightTopBtn.visible ? rightTopBtn.width : 0
+        height: rightTopBtn.visible ? rightTopBtn.height : 0
+      }
+      Region {
+        x: rightBottomBtn.x; y: rightBottomBtn.y
+        width: rightBottomBtn.visible ? rightBottomBtn.width : 0
+        height: rightBottomBtn.visible ? rightBottomBtn.height : 0
+      }
+      Region {
+        x: bottomMusicBtn.x; y: bottomMusicBtn.y
+        width: bottomMusicBtn.visible ? bottomMusicBtn.width : 0
+        height: bottomMusicBtn.visible ? bottomMusicBtn.height : 0
+      }
+    }
 
-    // Small top-center tab above the floating panel, like a menu-bar notch.
-    Rectangle {
-      visible: root.reveal > 0.55
-      x: Math.round((overlay.width - width) / 2)
-      y: 0
-      width: 56
-      height: 26
-      radius: 13
-      color: Config.color("islandBackground", "#1f1f21")
+    component SideCircle: Rectangle {
+      id: sc
+      property string glyph: ""
+      signal triggered()
+      readonly property bool hovered: scMouse.containsMouse
+      width: 38
+      height: 38
+      radius: 19
+      color: sc.hovered ? Config.color("surface", "#2c2c2e") : Config.color("islandBackground", "#0d0d0f")
+      border.width: 1
+      border.color: sc.hovered ? Config.color("islandHairlineStrong", "#33ffffff") : Config.color("border", "#2c2c2e")
+      Behavior on color { ColorAnimation { duration: 120 } }
+
+      Text {
+        anchors.centerIn: parent
+        text: sc.glyph
+        color: sc.hovered ? Config.color("foreground", "#f5f5f7") : Config.color("muted", "#98989d")
+        font.family: Config.value(Config.font, "family", "Noto Sans")
+        font.pixelSize: 16
+      }
+
+      MouseArea {
+        id: scMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: sc.triggered()
+      }
+    }
+
+    SideCircle {
+      id: leftTopBtn
+      x: Math.round((overlay.width - root.panelWidth) / 2 - width - 12)
+      y: 10 + Math.max(10, Math.round(root.panelHeight * 0.22))
+      visible: root.reveal > 0.55 && root.open
       opacity: Math.max(0, Math.min(1, (root.reveal - 0.55) / 0.35))
+      glyph: (root.page === "home" && root.extension === "") ? "‹" : "▦"
+      onTriggered: {
+        if (root.page === "home" && root.extension === "") root.close()
+        else {
+          root.extension = ""
+          root.page = "home"
+          root.moreOpen = false
+        }
+      }
+    }
+
+    SideCircle {
+      id: leftBottomBtn
+      x: leftTopBtn.x
+      y: leftTopBtn.y + leftTopBtn.height + 8
+      visible: leftTopBtn.visible && (Features.isInstalled("quickToggles") || Features.isInstalled("keepAwake") || Features.isInstalled("cleaningMode"))
+      opacity: leftTopBtn.opacity
+      glyph: "⏻"
+      onTriggered: {
+        if (Features.isInstalled("quickToggles")) root.openTab({ id: "toggles", page: "toggles" })
+        else if (Features.isInstalled("keepAwake")) root.openTab({ id: "caffeine", page: "caffeine" })
+        else {
+          if (root.ui) root.ui.cleaningOpen = true
+          root.close()
+        }
+      }
+    }
+
+    SideCircle {
+      id: rightTopBtn
+      x: Math.round((overlay.width + root.panelWidth) / 2 + 12)
+      y: leftTopBtn.y
+      visible: leftTopBtn.visible
+      opacity: leftTopBtn.opacity
+      glyph: "⚙"
+      onTriggered: {
+        root.close()
+        if (root.ui) root.ui.settingsOpen = true
+      }
+    }
+
+    SideCircle {
+      id: rightBottomBtn
+      x: rightTopBtn.x
+      y: leftTopBtn.y + leftTopBtn.height + 8
+      visible: leftTopBtn.visible && (Features.isInstalled("mixer") || Features.isInstalled("soundOutputSwitcher")
+        || Features.isInstalled("audioPriority") || Features.isInstalled("micMute"))
+      opacity: leftTopBtn.opacity
+      glyph: "󰕾"
+      onTriggered: {
+        if (Features.isInstalled("soundOutputSwitcher")) Sound.cycleSink()
+        else root.openTab({ id: "mixer", page: "mixer" })
+      }
+    }
+
+    SideCircle {
+      id: bottomMusicBtn
+      x: Math.round((overlay.width - width) / 2)
+      y: 10 + root.panelHeight + 10
+      visible: leftTopBtn.visible
+      opacity: leftTopBtn.opacity
+      glyph: "♪"
+      onTriggered: root.openTab({ id: "music", page: "music" })
     }
 
     Item {
@@ -1307,20 +1424,45 @@ Item {
             }
           }
 
-          // Top strip: search on the left, mark centered, pin on the right.
-          Item {
-            x: 0
-            y: 0
-            width: parent.width
-            height: 28
+          RowLayout {
+            anchors.fill: parent
+            spacing: 6
 
             Rectangle {
+              id: backButton
+              Layout.preferredWidth: 28
+              Layout.preferredHeight: 28
+              visible: !root.home
+              radius: 14
+              color: backMouse.containsMouse
+                ? Config.color("buttonHover", "#48484a")
+                : Config.color("surface", "#1c1c1e")
+              Behavior on color { ColorAnimation { duration: 120 } }
+
+              Text {
+                anchors.centerIn: parent
+                text: "‹"
+                color: Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 18
+              }
+
+              MouseArea {
+                id: backMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.goBack()
+              }
+            }
+
+            // Search: an icon that grows into a field on the gallery.
+            Rectangle {
               id: searchBox
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              width: root.searchOpen ? 168 : 26
-              height: 26
-              radius: 13
+              visible: root.home
+              Layout.preferredWidth: root.searchOpen ? 190 : 28
+              Layout.preferredHeight: 28
+              radius: 14
               color: root.searchOpen
                 ? Config.color("surface", "#2c2c2e")
                 : (searchMouse.containsMouse ? Config.color("buttonHover", "#48484a") : "transparent")
@@ -1333,9 +1475,11 @@ Item {
                 visible: !root.searchOpen
                 anchors.centerIn: parent
                 text: "󰍉"
-                color: searchMouse.containsMouse ? Config.color("foreground", "#f5f5f7") : Config.color("muted", "#98989d")
+                color: searchMouse.containsMouse
+                  ? Config.color("foreground", "#f5f5f7")
+                  : Config.color("muted", "#98989d")
                 font.family: Config.value(Config.font, "family", "Noto Sans")
-                font.pixelSize: 13
+                font.pixelSize: 14
               }
 
               TextInput {
@@ -1351,10 +1495,7 @@ Item {
                 font.pixelSize: 11
                 clip: true
                 onTextChanged: root.searchText = text
-                Keys.onReturnPressed: {
-                  root.page = "home"
-                  gallery.openSelected()
-                }
+                Keys.onReturnPressed: gallery.openSelected()
                 Keys.onEscapePressed: {
                   root.searchOpen = false
                   root.searchText = ""
@@ -1375,38 +1516,38 @@ Item {
               }
             }
 
-            Image {
-              anchors.centerIn: parent
-              width: 24
-              height: 24
-              source: "assets/auspex.svg"
-              fillMode: Image.PreserveAspectFit
-              smooth: true
-              opacity: 0.95
+            Text {
+              Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              visible: !root.home
+              text: root.sectionTitle
+              elide: Text.ElideRight
+              color: Config.color("foreground", "#f5f5f7")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 15
+              font.weight: Font.DemiBold
             }
+
+            Item { Layout.fillWidth: true; visible: root.home }
 
             Rectangle {
               id: pinButton
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              width: pinLabel.implicitWidth + 18
-              height: 24
-              radius: 12
-              color: root.pinned
-                ? Qt.rgba(Config.color("accent", "#4c8dff").r, Config.color("accent", "#4c8dff").g,
-                           Config.color("accent", "#4c8dff").b, 0.22)
-                : (pinMouse.containsMouse ? Config.color("buttonHover", "#48484a") : "transparent")
+              readonly property color pinAccentColor: Config.color("accent", "#4c8dff")
+              Layout.preferredWidth: pinLabel.implicitWidth + 16
+              Layout.preferredHeight: 26
+              visible: root.pinned
+              radius: 13
+              color: Qt.rgba(pinAccentColor.r, pinAccentColor.g, pinAccentColor.b, 0.18)
               Behavior on color { ColorAnimation { duration: 140 } }
 
               Text {
                 id: pinLabel
                 anchors.centerIn: parent
-                text: root.pinned ? "Pinned" : "Pin"
-                color: root.pinned ? Config.color("accent", "#4c8dff")
-                  : (pinMouse.containsMouse ? Config.color("foreground", "#f5f5f7") : Config.color("muted", "#98989d"))
+                text: "Pinned"
+                color: Config.color("accent", "#4c8dff")
                 font.family: Config.value(Config.font, "family", "Noto Sans")
                 font.pixelSize: 10
-                font.weight: root.pinned ? Font.DemiBold : Font.Normal
+                font.weight: Font.DemiBold
               }
 
               MouseArea {
@@ -1417,69 +1558,33 @@ Item {
                 onClicked: root.togglePin()
               }
             }
-          }
 
-          // Vorssaint-style icon tab bar.
-          Rectangle {
-            x: 0
-            y: 34
-            width: parent.width
-            height: 44
-            radius: 22
-            color: Config.color("surface", "#2c2c2e")
-            border.width: 1
-            border.color: Config.color("border", "#3a3a3c")
-            clip: true
+            Rectangle {
+              id: moreButton
+              Layout.preferredWidth: 28
+              Layout.preferredHeight: 28
+              radius: 14
+              color: root.moreOpen || moreMouse.containsMouse
+                ? Config.color("buttonHover", "#48484a")
+                : "transparent"
+              Behavior on color { ColorAnimation { duration: 140 } }
 
-            Flickable {
-              id: tabFlick
-              anchors.fill: parent
-              anchors.margins: 4
-              clip: true
-              contentWidth: Math.max(width, tabRow.implicitWidth + 8)
-              contentHeight: height
-              flickableDirection: Flickable.HorizontalFlick
-              boundsBehavior: Flickable.StopAtBounds
-              interactive: contentWidth > width
+              Text {
+                anchors.centerIn: parent
+                text: "⋯"
+                color: root.moreOpen || moreMouse.containsMouse
+                  ? Config.color("foreground", "#f5f5f7")
+                  : Config.color("muted", "#98989d")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 16
+              }
 
-              Row {
-                id: tabRow
-                x: Math.max(4, (tabFlick.width - implicitWidth) / 2)
-                spacing: 4
-
-                Repeater {
-                  model: root.tabs
-
-                  Rectangle {
-                    id: tabItem
-                    required property var modelData
-                    readonly property bool active: root.tabActive(tabItem.modelData)
-                    width: 38
-                    height: 34
-                    radius: 10
-                    color: tabItem.active
-                      ? Config.color("accent", "#4c8dff")
-                      : (tabMouse.containsMouse ? Config.color("buttonHover", "#48484a") : "transparent")
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                      anchors.centerIn: parent
-                      text: tabItem.modelData.glyph || "◆"
-                      color: tabItem.active ? "#ffffff"
-                        : (tabMouse.containsMouse ? Config.color("foreground", "#f5f5f7") : Config.color("muted", "#98989d"))
-                      font.family: Config.value(Config.font, "family", "Noto Sans")
-                      font.pixelSize: 15
-                    }
-
-                    MouseArea {
-                      id: tabMouse
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: root.openTab(tabItem.modelData)
-                    }
-                  }
-                }
+              MouseArea {
+                id: moreMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.moreOpen = !root.moreOpen
               }
             }
           }
@@ -2047,109 +2152,6 @@ Item {
             id: inputComponent
             InputPage {
               anchors.fill: parent
-            }
-          }
-        }
-      }
-
-      // Footer: Settings and Close, like the reference panel.
-      Item {
-        id: footer
-        x: root.pagePad
-        y: root.pageTop + root.pageHeight + root.footerGap
-        width: root.panelWidth - root.pagePad * 2
-        height: root.footerHeight
-        opacity: root.expandedOpacity
-        visible: opacity > 0.01
-
-        Row {
-          anchors.fill: parent
-          spacing: 8
-
-          Rectangle {
-            width: (parent.width - 8) / 2
-            height: parent.height
-            radius: 12
-            color: settingsFootMouse.containsMouse
-              ? Config.color("buttonHover", "#48484a")
-              : Config.color("button", "#3a3a3c")
-            border.width: 1
-            border.color: Config.color("border", "#3a3a3c")
-            Behavior on color { ColorAnimation { duration: 120 } }
-
-            Row {
-              anchors.centerIn: parent
-              spacing: 7
-
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "⚙"
-                color: Config.color("foreground", "#f5f5f7")
-                font.family: Config.value(Config.font, "family", "Noto Sans")
-                font.pixelSize: 13
-              }
-
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Settings"
-                color: Config.color("foreground", "#f5f5f7")
-                font.family: Config.value(Config.font, "family", "Noto Sans")
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-              }
-            }
-
-            MouseArea {
-              id: settingsFootMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                root.close()
-                if (root.ui) root.ui.settingsOpen = true
-              }
-            }
-          }
-
-          Rectangle {
-            width: (parent.width - 8) / 2
-            height: parent.height
-            radius: 12
-            color: closeFootMouse.containsMouse
-              ? Config.color("buttonHover", "#48484a")
-              : Config.color("button", "#3a3a3c")
-            border.width: 1
-            border.color: Config.color("border", "#3a3a3c")
-            Behavior on color { ColorAnimation { duration: 120 } }
-
-            Row {
-              anchors.centerIn: parent
-              spacing: 7
-
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "⏻"
-                color: Config.color("foreground", "#f5f5f7")
-                font.family: Config.value(Config.font, "family", "Noto Sans")
-                font.pixelSize: 12
-              }
-
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Close"
-                color: Config.color("foreground", "#f5f5f7")
-                font.family: Config.value(Config.font, "family", "Noto Sans")
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
-              }
-            }
-
-            MouseArea {
-              id: closeFootMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.close()
             }
           }
         }
