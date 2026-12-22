@@ -70,40 +70,43 @@ PanelWindow {
         color: parent.color
       }
 
-      Row {
-        x: 16
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
-
-        Repeater {
-          model: ["#ff5f57", "#febc2e", "#28c840"]
-
-          Rectangle {
-            required property var modelData
-            width: 12
-            height: 12
-            radius: 6
-            color: modelData
-          }
-        }
-      }
-
       Text {
-        anchors.centerIn: parent
-        text: "Auspex Settings"
-        color: Config.color("muted", "#98989d")
+        x: 18
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Settings"
+        color: Config.color("foreground", "#f5f5f7")
         font.family: Config.value(Config.font, "family", "Noto Sans")
-        font.pixelSize: 11
+        font.pixelSize: 12
         font.weight: Font.DemiBold
       }
 
-      MouseArea {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: 80
-        cursorShape: Qt.PointingHandCursor
-        onClicked: window.closeWindow()
+      Rectangle {
+        id: closeBtn
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        width: 28
+        height: 28
+        radius: 14
+        color: closeMouse.containsMouse
+          ? Config.color("buttonHover", "#48484a")
+          : Config.color("button", "#3a3a3c")
+
+        Text {
+          anchors.centerIn: parent
+          text: "✕"
+          color: Config.color("foreground", "#f5f5f7")
+          font.family: Config.value(Config.font, "family", "Noto Sans")
+          font.pixelSize: 12
+        }
+
+        MouseArea {
+          id: closeMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: window.closeWindow()
+        }
       }
     }
 

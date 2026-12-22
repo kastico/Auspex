@@ -427,10 +427,10 @@ Item {
   }
   readonly property real islandWidth: root.mix(root.compactWidth, root.panelWidth)
   readonly property real islandHeight: root.mix(root.pillHeight, root.panelHeight)
-  readonly property real islandY: root.mix(root.pillTop, 6)
+  readonly property real islandY: root.mix(root.pillTop, 10)
   // Rounded pill when compact, floating rounded card when expanded.
-  readonly property real topCorner: root.mix(root.pillRadius, 22)
-  readonly property real bottomCorner: root.mix(root.pillRadius, 22)
+  readonly property real topCorner: root.mix(root.pillRadius, 26)
+  readonly property real bottomCorner: root.mix(root.pillRadius, 26)
   readonly property var islandColor: root.parseHexColor(Config.color("islandBackground", "#101010"), { a: 1, r: 0.063, g: 0.063, b: 0.063 })
   readonly property var barColor: root.parseHexColor(Config.color("barBackground", "#191919"), { a: 1, r: 0.098, g: 0.098, b: 0.098 })
   readonly property color shapeFill: root.mixColor(root.islandColor, root.barColor, root.reveal)
@@ -798,7 +798,7 @@ Item {
     anchors.top: true
     anchors.left: true
     anchors.right: true
-    implicitHeight: root.maxPanelHeight + 24
+    implicitHeight: root.maxPanelHeight + 34
     color: "transparent"
     focusable: root.open && root.pinned
     exclusionMode: ExclusionMode.Ignore
@@ -808,6 +808,18 @@ Item {
     WlrLayershell.keyboardFocus: root.open && root.pinned ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     mask: Region { id: maskArea; item: islandRoot }
+
+    // Small top-center tab above the floating panel, like a menu-bar notch.
+    Rectangle {
+      visible: root.reveal > 0.55
+      x: Math.round((overlay.width - width) / 2)
+      y: 0
+      width: 56
+      height: 26
+      radius: 13
+      color: Config.color("islandBackground", "#1f1f21")
+      opacity: Math.max(0, Math.min(1, (root.reveal - 0.55) / 0.35))
+    }
 
     Item {
       id: islandRoot
@@ -1413,7 +1425,7 @@ Item {
             y: 34
             width: parent.width
             height: 44
-            radius: 14
+            radius: 22
             color: Config.color("surface", "#2c2c2e")
             border.width: 1
             border.color: Config.color("border", "#3a3a3c")
