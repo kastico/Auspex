@@ -9,15 +9,67 @@ Item {
   id: page
 
   property string status: ""
+  property bool dnd: false
+  property string appearance: "unknown"
+  property var removable: []
 
-  readonly property var rows: [
-    { id: "lock", title: "Lock screen", hint: "lock the session now", glyph: "▣" },
-    { id: "trash", title: "Empty trash", hint: "remove everything in the trash", glyph: "▧" },
-    { id: "clip", title: "Clear clipboard", hint: "replace the clipboard text with nothing", glyph: "▤" }
-  ]
-  readonly property int contentHeight: page.rows.length * 56 + Math.max(0, page.rows.length - 1) * 6 + 22
+  readonly property var rows: {
+    var out = [
+      { id: "dnd", title: "Do not disturb", hint: page.dnd ? "notifications stay quiet" : "silence notification popups",
+        glyph: "◌", action: "toggle", active: page.dnd },
+      { id: "appearance", title: "Appearance", hint: "switch light/dark preference · " + page.appearance,
+        glyph: "◐", action: "run", active: page.appearance === "dark" },
+      { id: "lock", title: "Lock screen", hint: "lock the session now", glyph: "▣" },
+      { id: "trash", title: "Empty trash", hint: "remove everything in the trash", glyph: "▧" },
+      { id: "clip", title: "Clear clipboard", hint: "replace the clipboard text with nothing", glyph: "▤" }
+    ]
+    for (var i = 0; i < page.removable.length; i++) {
+      var drive = page.removable[i]
+      out.push({ id: "eject:" + drive.device, title: "Eject " + drive.label,
+                 hint: "unmount " + drive.mount, glyph: "⏏" })
+    }
+    return out
+  }
+  readonly property int contentHeight: Math.min(342, page.rows.length * 56 + Math.max(0, page.rows.length - 1) * 6 + 22)
 
   implicitHeight: page.contentHeight
+
+  function refresh() {
+    if (!listProc.running) listProc.running = true
+  }
+
+  function apply(data) {
+    page.dnd = !!data.dnd
+    page.appearance = String(data.appearance || "unknown")
+    page.removable = Array.isArray(data.removable) ? data.removable : []
+  }
+
+  onVisibleChanged: if (page.visible) page.refresh()
+  Component.onCompleted: page.refresh()
+
+  property Process listProc: Process {
+    command: [Config.platformDir + "/toggles", "list"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try { page.apply(JSON.parse(text)) } catch (e) {}
+      }
+    }
+  }
+
+  property Process toggleProc: Process {
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          page.apply(data)
+          page.status = data.ok === false ? (data.error || "could not do that") : "done"
+        } catch (e) {
+          page.status = "could not do that"
+        }
+      }
+    }
+  }
 
   function run(id) {
     if (id === "clip") {
@@ -26,6 +78,24 @@ Item {
       return
     }
     if (actionProc.running) return
+    if (id === "dnd") {
+      page.status = "updating…"
+      actionProc.command = [Config.platformDir + "/toggles", "dnd"]
+      actionProc.running = true
+      return
+    }
+    if (id === "appearance") {
+      page.status = "switching appearance…"
+      actionProc.command = [Config.platformDir + "/toggles", "appearance"]
+      actionProc.running = true
+      return
+    }
+    if (String(id).indexOf("eject:") === 0) {
+      page.status = "ejecting…"
+      actionProc.command = [Config.platformDir + "/toggles", "eject", String(id).slice(6)]
+      actionProc.running = true
+      return
+    }
     page.status = id === "lock" ? "locking…" : "emptying trash…"
     actionProc.command = [Config.platformDir + "/toggles", id === "lock" ? "lock" : "empty-trash"]
     actionProc.running = true
@@ -38,7 +108,8 @@ Item {
       onStreamFinished: {
         try {
           var data = JSON.parse(text)
-          page.status = data.ok ? "done" : "could not do that"
+          if (data.dnd !== undefined) page.apply(data)
+          page.status = data.ok === false ? (data.error || "could not do that") : "done"
         } catch (e) {
           page.status = "could not do that"
         }
@@ -61,7 +132,9 @@ Item {
         radius: 12
         color: Config.color("islandSurface", "#12e6dfd1")
         border.width: 1
-        border.color: Config.color("islandHairline", "#26f04a32")
+        border.color: toggleRow.modelData.active
+          ? Config.color("islandHairlineStrong", "#4df04a32")
+          : Config.color("islandHairline", "#26f04a32")
 
         Rectangle {
           id: toggleIcon
@@ -115,7 +188,8 @@ Item {
           anchors.right: parent.right
           anchors.rightMargin: 12
           anchors.verticalCenter: parent.verticalCenter
-          label: "run"
+          label: toggleRow.modelData.id === "dnd" ? (toggleRow.modelData.active ? "on" : "off") : "run"
+          selected: toggleRow.modelData.active === true
           onClicked: page.run(toggleRow.modelData.id)
         }
       }

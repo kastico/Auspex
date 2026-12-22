@@ -11,6 +11,28 @@ Item {
   property var windows: []
   property bool available: true
   property string status: ""
+  property bool groupApps: false
+
+  readonly property var shown: {
+    if (!page.groupApps) return page.windows
+    var out = []
+    var index = {}
+    for (var i = 0; i < page.windows.length; i++) {
+      var item = page.windows[i]
+      var key = String(item.class || "window")
+      if (index[key] === undefined) {
+        index[key] = out.length
+        out.push({ group: true, class: key, title: key, pid: item.pid, active: !!item.active,
+                   count: 1, pids: [item.pid] })
+      } else {
+        var entry = out[index[key]]
+        entry.count += 1
+        if (item.active) entry.active = true
+        if (entry.pids.indexOf(item.pid) < 0) entry.pids.push(item.pid)
+      }
+    }
+    return out
+  }
 
   readonly property var activeWindow: page.windows.filter(function(item) { return item.active })[0] || null
   readonly property int contentHeight: Math.min(342, Math.max(64, 70
@@ -22,9 +44,19 @@ Item {
     if (!listProc.running) listProc.running = true
   }
 
-  function quit(pid) {
+  function quit(pid, force) {
     if (actionProc.running) return
-    actionProc.command = [Config.platformDir + "/windows", "quit", String(pid)]
+    var command = [Config.platformDir + "/windows", "quit", String(pid)]
+    if (force === true) command.push("--force")
+    actionProc.command = command
+    actionProc.running = true
+  }
+
+  function quitClass(klass, force) {
+    if (actionProc.running) return
+    var command = [Config.platformDir + "/windows", "quit-class", String(klass)]
+    if (force === true) command.push("--force")
+    actionProc.command = command
     actionProc.running = true
   }
 
@@ -60,7 +92,10 @@ Item {
       onStreamFinished: {
         try {
           var data = JSON.parse(text)
-          if (data.closed !== undefined) page.status = "quit " + data.closed + (data.closed === 1 ? " app" : " apps")
+          if (data.closed !== undefined) {
+            page.status = (data.class ? data.class + " · " : "") + "quit " + data.closed
+              + (data.closed === 1 ? " app" : " apps")
+          }
           else page.status = data.ok ? "quit" : (data.error || "could not quit")
         } catch (e) {
           page.status = "could not quit"
@@ -109,6 +144,12 @@ Item {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           spacing: 6
+
+          HubButton {
+            label: page.groupApps ? "grouped" : "group apps"
+            selected: page.groupApps
+            onClicked: page.groupApps = !page.groupApps
+          }
 
           HubButton {
             label: "others"
@@ -170,7 +211,7 @@ Item {
       }
 
       Repeater {
-        model: page.windows
+        model: page.shown
 
         Rectangle {
           id: winRow
@@ -195,7 +236,9 @@ Item {
             Text {
               width: parent.width
               elide: Text.ElideRight
-              text: winRow.modelData.title || ""
+              text: winRow.modelData.group
+                ? winRow.modelData.class + "  ×" + winRow.modelData.count
+                : (winRow.modelData.title || "")
               color: Config.color("foreground", "#e6dfd1")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 10
@@ -205,21 +248,40 @@ Item {
             Text {
               width: parent.width
               elide: Text.ElideRight
-              text: (winRow.modelData.class || "window")
-                + (winRow.modelData.active ? " · front" : "") + " · pid " + winRow.modelData.pid
+              text: (winRow.modelData.group
+                ? (winRow.modelData.active ? "front" : "background") + " · " + winRow.modelData.count + " windows"
+                : (winRow.modelData.class || "window")
+                  + (winRow.modelData.active ? " · front" : "") + " · pid " + winRow.modelData.pid)
               color: Config.color("muted", "#8b918f")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 8
             }
           }
 
-          HubButton {
+          Row {
             id: quitButton
             anchors.right: parent.right
-            anchors.rightMargin: 10
+            anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            label: "quit"
-            onClicked: page.quit(winRow.modelData.pid)
+            spacing: 5
+
+            HubButton {
+              implicitHeight: 22
+              label: "force"
+              onClicked: {
+                if (winRow.modelData.group) page.quitClass(winRow.modelData.class, true)
+                else page.quit(winRow.modelData.pid, true)
+              }
+            }
+
+            HubButton {
+              implicitHeight: 22
+              label: "quit"
+              onClicked: {
+                if (winRow.modelData.group) page.quitClass(winRow.modelData.class, false)
+                else page.quit(winRow.modelData.pid, false)
+              }
+            }
           }
         }
       }

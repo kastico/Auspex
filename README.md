@@ -11,13 +11,15 @@ that shows you what is happening.
 ## Install and run
 
 ```sh
-./install.sh          # writes ~/.local/bin/auspex
-auspex                # or: qs -p ./shell
+./install.sh               # wrapper, launcher entry, icon
+./install.sh --autostart   # also start at login
+auspex                     # or: qs -p ./shell
 ```
 
 Needs Quickshell. Hyprland gives full parity (windows, layout, switcher,
-compositor input settings); other layer-shell Wayland compositors get the
-island, panels and all system features. X11/GNOME fallback is not built yet.
+compositor input settings); Sway and Niri add window adapters; other
+layer-shell Wayland compositors get the island, panels and system features.
+See `docs/LIMITATIONS.md` for what is not built or needs extra access.
 
 ## Using it
 
@@ -43,13 +45,16 @@ Everything lives under `~/.config/auspex/`:
 - `hyprland-binds.lua` - generated shortcuts; add
   `dofile(os.getenv("HOME") .. "/.config/auspex/hyprland-binds.lua")` to
   `hyprland.lua` to persist them across config reloads.
-- `snippets.json` (text snippet triggers), `input.json` (mouse button combos,
-  thresholds), `autoquit.json`, `layout.json`, `scratchpad.md`, `audio.json`,
-  `shelf.json`, `clipboard.json`, `watch.json`, `wallpaper.json`.
+- Per-Feature settings: `input.json`, `snippets.json`, `recorder.json`,
+  `screenshot.json`, `clipboard-settings.json`, `monitor.json`, `watch.json`,
+  `autoquit.json`, `layout.json`, `audio.json`, `shelf.json`, `watch.json`,
+  `wallpaper.json`, `camera.json`, `color.json`, `downloads.json`,
+  `companion.json`, `cleaner.json`, `quick.json`, `radial.json`.
+- Notes and scripts: `scratchpad/` (tabs), `scripts/` (Command Bar scripts),
+  `extensions/`, `widgets/`.
 
 Extensions: `~/.config/auspex/widgets/*.qml` and
-`~/.config/auspex/extensions/<id>/` (`manifest.json` + `BarWidget.qml`,
-optional `Panel.qml`).
+`~/.config/auspex/extensions/<id>/` (`manifest.json` + `BarWidget.qml`).
 
 ## Input features
 
@@ -61,9 +66,7 @@ need the `auspex-input` helper, which requires read access to
 `/dev/input/event*` and write access to `/dev/uinput`:
 
 ```sh
-sudo usermod -aG input "$USER"
-# udev rule, e.g. /etc/udev/rules.d/60-auspex-input.rules:
-# KERNEL=="uinput", TAG+="uaccess"
+auspex setup-input   # prints the usermod, udev rule and reload commands
 ```
 
 Then log out and back in. The Access tab in the hub shows exactly what is

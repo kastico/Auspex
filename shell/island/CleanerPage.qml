@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import Quickshell
 import Quickshell.Io
 import ".."
@@ -55,6 +56,35 @@ Item {
 
   function fmtSchedule(days) {
     return days === 0 ? "off" : days + "d"
+  }
+
+  function addFolder(url) {
+    var path = String(url)
+    if (path.indexOf("file://") === 0) path = decodeURIComponent(path.slice(7))
+    if (path === "" || folderProc.running) return
+    folderProc.command = [Config.platformDir + "/cleaner", "add-folder", path]
+    folderProc.running = true
+  }
+
+  function removeFolder(path) {
+    if (folderProc.running) return
+    folderProc.command = [Config.platformDir + "/cleaner", "remove-folder", path]
+    folderProc.running = true
+  }
+
+  FolderDialog {
+    id: folderPicker
+    title: "Add a folder to clean"
+    onAccepted: page.addFolder(selectedFolder)
+  }
+
+  property Process folderProc: Process {
+    command: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try { page.apply(JSON.parse(text)) } catch (e) {}
+      }
+    }
   }
 
   function refresh() {
@@ -152,6 +182,12 @@ Item {
 
           HubButton {
             implicitHeight: 22
+            label: "+ folder"
+            onClicked: folderPicker.open()
+          }
+
+          HubButton {
+            implicitHeight: 22
             label: "auto: " + page.fmtSchedule(page.scheduleDays)
             onClicked: page.cycleSchedule()
           }
@@ -229,7 +265,9 @@ Item {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
-            text: cacheRow.modelData.name
+            text: cacheRow.modelData.custom
+              ? cacheRow.modelData.label + "  " + cacheRow.modelData.name
+              : cacheRow.modelData.name
             color: Config.color("foreground", "#e6dfd1")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 10
@@ -249,6 +287,12 @@ Item {
               color: Config.color("muted", "#8b918f")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 9
+            }
+
+            HubButton {
+              visible: cacheRow.modelData.custom === true
+              label: "×"
+              onClicked: page.removeFolder(cacheRow.modelData.name)
             }
 
             HubButton {

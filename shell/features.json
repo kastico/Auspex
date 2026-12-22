@@ -66,6 +66,57 @@
       ]
     },
     {
+      "id": "tools",
+      "title": "Tools",
+      "glyph": "󰹑",
+      "summary": "Capture, clipboard, command bar and media tools.",
+      "features": [
+        "island",
+        "screenshot",
+        "colorPicker",
+        "screenOCR",
+        "screenRecorder",
+        "clipboardHistory",
+        "shelf",
+        "urlCleaner",
+        "commandBar",
+        "quickLauncher",
+        "scratchpad",
+        "radialMenu",
+        "mediaTools"
+      ]
+    },
+    {
+      "id": "windows",
+      "title": "Windows",
+      "glyph": "▤",
+      "summary": "Switcher, layout controls, quit apps and auto quit.",
+      "features": [
+        "island",
+        "switcher",
+        "windowMaximizer",
+        "windowLayout",
+        "quitApps",
+        "autoQuit"
+      ]
+    },
+    {
+      "id": "input",
+      "title": "Input",
+      "glyph": "◈",
+      "summary": "Helper-backed input tweaks, snippets and quit protection.",
+      "features": [
+        "island",
+        "scrollInverter",
+        "smoothScroll",
+        "mouseNavigation",
+        "mouseButtonShortcuts",
+        "textSnippets",
+        "superKey",
+        "quitWindowProtection"
+      ]
+    },
+    {
       "id": "everything",
       "title": "Everything",
       "glyph": "◆",

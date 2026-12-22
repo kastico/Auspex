@@ -11,6 +11,7 @@ Item {
   property var updates: []
   property string manager: ""
   property bool checking: false
+  property string status: ""
 
   readonly property int contentHeight: {
     var rows = page.updates.length === 0 ? 96 : page.updates.length * 42 + Math.max(0, page.updates.length - 1) * 6
@@ -28,6 +29,19 @@ Item {
 
   function runUpdater() {
     Quickshell.execDetached(Config.terminal.concat([Config.platformDir + "/update-apply"]))
+  }
+
+  function updatePackage(item) {
+    var name = String(item.name || "")
+    var manager = String(item.source || page.manager || "unknown")
+    if (name === "") return
+    var args
+    if (manager === "apt") args = ["sudo", "apt", "install", "--only-upgrade", name]
+    else if (manager === "dnf") args = ["sudo", "dnf", "upgrade", "-y", name]
+    else if (manager === "flatpak") args = ["flatpak", "update", "-y", name]
+    else args = ["sudo", "pacman", "-S", name]
+    Quickshell.execDetached(Config.terminal.concat(args))
+    page.status = "opening update for " + name
   }
 
   onVisibleChanged: if (page.visible) page.refresh()
@@ -154,11 +168,20 @@ Item {
           border.width: 1
           border.color: Config.color("islandHairline", "#26f04a32")
 
+          HubButton {
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            implicitHeight: 22
+            label: "update"
+            onClicked: page.updatePackage(updateRow.modelData)
+          }
+
           Column {
             anchors.left: parent.left
             anchors.leftMargin: 10
             anchors.right: parent.right
-            anchors.rightMargin: 10
+            anchors.rightMargin: 70
             anchors.verticalCenter: parent.verticalCenter
             spacing: 1
 
@@ -176,12 +199,23 @@ Item {
               width: parent.width
               elide: Text.ElideRight
               text: (updateRow.modelData.old || "") + " → " + (updateRow.modelData.new || "")
+                + (updateRow.modelData.source ? "  · " + updateRow.modelData.source : "")
               color: Config.color("muted", "#8b918f")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 8
             }
           }
         }
+      }
+
+      Text {
+        visible: page.status !== ""
+        width: parent.width
+        elide: Text.ElideRight
+        text: page.status
+        color: Config.color("accent", "#f04a32")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 9
       }
     }
   }

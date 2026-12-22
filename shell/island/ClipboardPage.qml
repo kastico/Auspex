@@ -119,6 +119,14 @@ Item {
           }
 
           HubButton {
+            visible: Clipboard.backup
+            implicitHeight: 24
+            label: "restore rich"
+            selected: true
+            onClicked: Clipboard.restoreRich()
+          }
+
+          HubButton {
             visible: page.showClean
             implicitHeight: 24
             label: "clean link"

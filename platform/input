@@ -18,6 +18,7 @@ import glob
 import json
 import os
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -158,6 +159,8 @@ class InputEngine:
         self.quit_state = {}
         self.triple_start = None
         self.now = now
+        self.app_excluded = False
+        self.clipboard_provider = None
 
     def enabled(self, name):
         return name in self.features
@@ -179,6 +182,8 @@ class InputEngine:
 
     def process(self, kind, etype, code, value, now):
         self.now = now
+        if self.app_excluded:
+            return [(etype, code, value)]
         if kind == "touchpad":
             return self._touchpad(etype, code, value, now)
         if kind == "keyboard":
@@ -276,9 +281,24 @@ class InputEngine:
                 for _ in range(len(trigger)):
                     events.append((EV_KEY, KEY_BACKSPACE, 1))
                     events.append((EV_KEY, KEY_BACKSPACE, 0))
-                events.extend(self.type_text(replacement))
+                events.extend(self.type_text(self.render_snippet(replacement)))
                 return events
         return [(EV_KEY, code, value)]
+
+    def render_snippet(self, text):
+        now = time.time()
+        out = (str(text)
+               .replace("{date}", time.strftime("%Y-%m-%d", time.localtime(now)))
+               .replace("{time}", time.strftime("%H:%M", time.localtime(now))))
+        if "{clipboard}" in out:
+            clip = ""
+            if callable(self.clipboard_provider):
+                try:
+                    clip = " ".join(str(self.clipboard_provider() or "").split())
+                except Exception:
+                    clip = ""
+            out = out.replace("{clipboard}", clip)
+        return out
 
     def type_text(self, text):
         events = []
@@ -624,6 +644,39 @@ def emit(uinput_fd, events):
             raise
 
 
+def read_clipboard_text():
+    if not shutil.which("wl-paste"):
+        return ""
+    try:
+        result = subprocess.run(["wl-paste", "-n"], capture_output=True, text=True, timeout=1)
+        return result.stdout if result.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def active_app():
+    try:
+        result = subprocess.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True, timeout=1)
+        data = json.loads(result.stdout)
+        if isinstance(data, dict):
+            return str(data.get("class") or data.get("initialClass") or "").strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def is_excluded_app(config):
+    apps = config.get("excludedApps") if isinstance(config, dict) else None
+    if isinstance(apps, str):
+        apps = [part.strip() for part in apps.split(",") if part.strip()]
+    if not isinstance(apps, list) or not apps:
+        return False
+    current = active_app().lower()
+    if not current:
+        return False
+    return any(str(app).lower() in current for app in apps if str(app).strip())
+
+
 def watch():
     status = access_status()
     if not status["available"]:
@@ -633,6 +686,7 @@ def watch():
     if not features:
         return
     engine = InputEngine(features, load_snippets(), load_config())
+    engine.clipboard_provider = read_clipboard_text
     mtimes = {path: 0.0 for path in (SNIPPETS, CONFIG_FILE, FEATURES_USER, FEATURES_CATALOG)}
     last_mtime_check = 0.0
 
@@ -659,6 +713,7 @@ def watch():
         engine.features = {name for name in HELPER_FEATURES if feature_installed(name, defaults)}
         engine.snippets = load_snippets()
         engine.config = load_config()
+        engine.app_excluded = is_excluded_app(engine.config)
 
     uinput_fd = create_uinput()
     opened = {}
@@ -812,6 +867,19 @@ def selftest():
     assert e.process("touchpad", EV_KEY, BTN_TOOL_TRIPLETAP, 0, 0.1) == [
         (EV_KEY, BTN_MIDDLE, 1), (EV_KEY, BTN_MIDDLE, 0)]
 
+    e = engine({"textSnippets"}, snippets={";d": "{date}"})
+    events = e.process("keyboard", EV_KEY, KEY_LEFTCTRL, 0, 0)
+    e2 = engine({"textSnippets"}, snippets={"ab": "{date}"})
+    assert e2.process("keyboard", EV_KEY, ASCII_KEYS["a"][0], 1, 0)[-1][1] == ASCII_KEYS["a"][0]
+    rendered = e2.process("keyboard", EV_KEY, ASCII_KEYS["b"][0], 1, 0.1)
+    assert any(ev[1] == ASCII_KEYS["1"][0] or ev[1] == ASCII_KEYS["2"][0] for ev in rendered)
+    e4 = engine({"textSnippets"})
+    e4.clipboard_provider = lambda: "clip text"
+    assert e4.render_snippet("x {clipboard} {date}") .startswith("x clip text ")
+    e3 = engine({"superKey", "textSnippets"}, snippets={"ab": "x"})
+    e3.app_excluded = True
+    assert e3.process("keyboard", EV_KEY, KEY_CAPSLOCK, 1, 0) == [(EV_KEY, KEY_CAPSLOCK, 1)]
+
     print("selftest ok")
 
 
@@ -858,6 +926,8 @@ def main():
                 except ValueError:
                     raise SystemExit("input: %s needs a number" % key)
                 config[key] = max(5, min(200, number))
+            elif key == "excludedApps":
+                config[key] = [part.strip() for part in value.split(",") if part.strip()]
             elif key == "mouseButtonShortcuts":
                 try:
                     parsed = json.loads(value)
@@ -872,10 +942,19 @@ def main():
             print(json.dumps(config))
             return
         raise SystemExit("usage: input config [get | set <key> <value>]")
+    if command == "setup":
+        rules = os.path.join(REPO, "platform", "99-auspex-uinput.rules")
+        print("Run these once, then log out and back in:")
+        print("  sudo usermod -aG input %s" % os.environ.get("USER", "$USER"))
+        print("  sudo cp %s /etc/udev/rules.d/99-auspex-uinput.rules" % rules)
+        print("  sudo udevadm control --reload")
+        print("  sudo udevadm trigger")
+        print("Then check with: auspex input status")
+        return
     if command == "selftest":
         selftest()
         return
-    raise SystemExit("usage: input [status | sync | watch | selftest | config get|set]")
+    raise SystemExit("usage: input [status | sync | watch | selftest | setup | config get|set]")
 
 
 if __name__ == "__main__":

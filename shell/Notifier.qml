@@ -12,6 +12,7 @@ Item {
   property var realItems: []
   property var fakeItems: []
   property var items: []
+  property bool dnd: false
 
   readonly property int count: root.items.length
 
@@ -23,7 +24,7 @@ Item {
     notification.tracked = true
     root.realItems = [notification].concat(root.realItems).slice(0, 50)
     root.rebuild()
-    Companion.react("curious", "a notification arrived")
+    if (!root.dnd) Companion.react("curious", "a notification arrived")
   }
 
   function addFake(data) {
@@ -37,7 +38,7 @@ Item {
     }
     root.fakeItems = [item].concat(root.fakeItems).slice(0, 50)
     root.rebuild()
-    Companion.react("curious", "a notification arrived")
+    if (!root.dnd) Companion.react("curious", "a notification arrived")
   }
 
   function remove(notification) {
@@ -84,8 +85,20 @@ Item {
     onTriggered: if (!fallbackProc.running) fallbackProc.running = true
   }
 
+  property FileView dndFile: FileView {
+    path: Config.userDir + "/dnd.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      try { root.dnd = !!JSON.parse(text() || "{}").on } catch (e) { root.dnd = false }
+    }
+    onFileChanged: reload()
+    onLoadFailed: root.dnd = false
+  }
+
   Component.onCompleted: {
     if (!fallbackProc.running) fallbackProc.running = true
+    dndFile.reload()
   }
 
   NotificationServer {

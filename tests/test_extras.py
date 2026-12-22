@@ -107,7 +107,7 @@ done''')
         cache = self.base / "cache2"
         (cache / "big").mkdir(parents=True)
         (cache / "big" / "blob").write_bytes(b"x" * 2048)
-        self.fake("du", 'if [ -f "$3/blob" ]; then printf "2\t%s\\n" "$3"; else printf "0\t%s\\n" "$3"; fi')
+        self.fake("du", 'if [ -n "$(ls -A "$3" 2>/dev/null)" ]; then printf "2\\t%s\\n" "$3"; else printf "0\\t%s\\n" "$3"; fi')
         self.fake("systemctl", 'echo "$@" >> "$CALL_LOG"')
         env = dict(self.env, XDG_CACHE_HOME=str(cache))
         cfg = self.run_adapter("cleaner", "config", "set", "scheduleDays", "7", env=env)
@@ -122,6 +122,19 @@ done''')
         bad = subprocess.run([str(PLATFORM / "cleaner"), "config", "set", "scheduleDays", "2"],
                              capture_output=True, text=True, env=env)
         self.assertNotEqual(bad.returncode, 0)
+
+        extra = self.base / "extra-cache"
+        extra.mkdir()
+        (extra / "junk").write_bytes(b"x" * 100)
+        added = self.run_adapter("cleaner", "add-folder", str(extra), env=env)
+        self.assertTrue(added["ok"])
+        entry = next(item for item in added["entries"] if item.get("custom"))
+        self.assertEqual(entry["name"], str(extra))
+        cleared = self.run_adapter("cleaner", "clean", str(extra), env=env)
+        self.assertTrue(cleared["ok"])
+        self.assertEqual(os.listdir(extra), [])
+        refused = self.run_adapter("cleaner", "clean", "/", env=env)
+        self.assertFalse(refused["ok"])
 
     def test_bluetooth_sleep_blocks_on_sleep_and_restores_on_wake(self):
         rf_log = self.base / "rfkill.log"

@@ -13,6 +13,7 @@ Item {
   property string groupId: Features.groups.length ? String(Features.groups[0].id) : ""
   property string tab: "features"
   property string query: ""
+  property bool hideUnavailable: true
   property var caps: []
   property var capFeatures: []
   property var featureMissing: ({})
@@ -47,6 +48,28 @@ Item {
     }
     return out
   }
+  readonly property var filteredCaps: {
+    var q = hub.query.trim().toLowerCase()
+    if (q === "") return hub.caps
+    var out = []
+    for (var i = 0; i < hub.caps.length; i++) {
+      var item = hub.caps[i]
+      var hay = String(item.title || "") + " " + String(item.detail || "") + " " + String(item.fix || "")
+      if (hay.toLowerCase().indexOf(q) >= 0) out.push(item)
+    }
+    return out
+  }
+  readonly property var filteredShortcuts: {
+    var q = hub.query.trim().toLowerCase()
+    if (q === "") return hub.shortcuts
+    var out = []
+    for (var i = 0; i < hub.shortcuts.length; i++) {
+      var item = hub.shortcuts[i]
+      var hay = String(item.title || "") + " " + String(item.command || "") + " " + String(item.binding || "")
+      if (hay.toLowerCase().indexOf(q) >= 0) out.push(item)
+    }
+    return out
+  }
   readonly property var visibleGroups: {
     var tick = hub.stateTick
     var q = hub.query.toLowerCase()
@@ -56,6 +79,7 @@ Item {
       var all = Features.featuresInGroup(group.id)
       var list = []
       for (var j = 0; j < all.length; j++) {
+        if (hub.hideUnavailable && hub.missingFor(all[j].id).length > 0) continue
         if (q === "" || hub.matches(all[j])) list.push(all[j])
       }
       if (list.length) out.push({ id: group.id, title: group.title, glyph: group.glyph, features: list })
@@ -75,6 +99,44 @@ Item {
       if (Features.isInstalled(list[i].id)) n++
     }
     return n
+  }
+
+  function keyName(key, text) {
+    if (key >= Qt.Key_A && key <= Qt.Key_Z) return String.fromCharCode(key)
+    if (key >= Qt.Key_0 && key <= Qt.Key_9) return String.fromCharCode(key)
+    if (key >= Qt.Key_F1 && key <= Qt.Key_F12) return "F" + (key - Qt.Key_F1 + 1)
+    var map = {
+      "^": null
+    }
+    switch (key) {
+    case Qt.Key_Space: return "SPACE"
+    case Qt.Key_Return: case Qt.Key_Enter: return "RETURN"
+    case Qt.Key_Escape: return "ESCAPE"
+    case Qt.Key_Tab: return "TAB"
+    case Qt.Key_Backspace: return "BACKSPACE"
+    case Qt.Key_Delete: return "DELETE"
+    case Qt.Key_Left: return "LEFT"
+    case Qt.Key_Right: return "RIGHT"
+    case Qt.Key_Up: return "UP"
+    case Qt.Key_Down: return "DOWN"
+    case Qt.Key_Print: return "PRINT"
+    case Qt.Key_Home: return "HOME"
+    case Qt.Key_End: return "END"
+    case Qt.Key_PageUp: return "PAGE_UP"
+    case Qt.Key_PageDown: return "PAGE_DOWN"
+    }
+    if (text && String(text).trim().length === 1) return String(text).trim().toUpperCase()
+    return ""
+  }
+
+  function conflictCount(binding) {
+    var value = String(binding || "").trim().toLowerCase()
+    if (value === "") return 0
+    var count = 0
+    for (var i = 0; i < hub.shortcuts.length; i++) {
+      if (String(hub.shortcuts[i].binding || "").trim().toLowerCase() === value) count += 1
+    }
+    return count
   }
 
   function pickGroup(id) {
@@ -516,12 +578,24 @@ Item {
             width: parent.width - 28
             spacing: 10
 
-            Text {
-              text: "Start with a preset"
-              color: Config.color("foreground", "#e6dfd1")
-              font.family: Config.value(Config.font, "family", "monospace")
-              font.pixelSize: 12
-              font.bold: true
+            RowLayout {
+              width: parent.width
+              spacing: 8
+
+              Text {
+                Layout.fillWidth: true
+                text: "Start with a preset"
+                color: Config.color("foreground", "#e6dfd1")
+                font.family: Config.value(Config.font, "family", "monospace")
+                font.pixelSize: 12
+                font.bold: true
+              }
+
+              HubButton {
+                label: "hide unavailable: " + (hub.hideUnavailable ? "on" : "off")
+                selected: hub.hideUnavailable
+                onClicked: hub.hideUnavailable = !hub.hideUnavailable
+              }
             }
 
             RowLayout {
@@ -845,7 +919,7 @@ Item {
         }
 
         Repeater {
-          model: hub.caps
+          model: hub.filteredCaps
 
           Rectangle {
             id: capCard
@@ -1053,12 +1127,13 @@ Item {
             width: parent.width
 
             Repeater {
-              model: hub.shortcuts
+              model: hub.filteredShortcuts
 
               Item {
                 id: shortRow
                 required property var modelData
                 required property int index
+                readonly property bool duplicate: hub.conflictCount(shortRow.modelData.binding) > 1
                 width: shortCol.width
                 height: 58
 
@@ -1083,8 +1158,10 @@ Item {
                   Text {
                     width: parent.width
                     elide: Text.ElideMiddle
-                    text: shortRow.modelData.command
-                    color: Config.color("muted", "#8b918f")
+                    text: (shortRow.duplicate ? "duplicate · " : "") + shortRow.modelData.command
+                    color: shortRow.duplicate
+                      ? Config.color("accent", "#f04a32")
+                      : Config.color("muted", "#8b918f")
                     font.family: Config.value(Config.font, "family", "monospace")
                     font.pixelSize: 8
                   }
@@ -1103,6 +1180,7 @@ Item {
                   border.color: Config.color("border", "#2a3035")
 
                   TextInput {
+                    id: shortcutInput
                     anchors.fill: parent
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
@@ -1115,6 +1193,28 @@ Item {
                     font.pixelSize: 9
                     clip: true
                     onEditingFinished: hub.setShortcut(shortRow.modelData.id, text)
+                    Keys.onPressed: function(event) {
+                      event.accepted = true
+                      if (event.isAutoRepeat) return
+                      if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete
+                          || event.key === Qt.Key_Escape) {
+                        shortcutInput.text = ""
+                        if (event.key !== Qt.Key_Escape) hub.setShortcut(shortRow.modelData.id, "")
+                        return
+                      }
+                      if (event.key === Qt.Key_Control || event.key === Qt.Key_Shift
+                          || event.key === Qt.Key_Alt || event.key === Qt.Key_Meta) return
+                      var parts = []
+                      if (event.modifiers & Qt.ControlModifier) parts.push("CTRL")
+                      if (event.modifiers & Qt.ShiftModifier) parts.push("SHIFT")
+                      if (event.modifiers & Qt.AltModifier) parts.push("ALT")
+                      if (event.modifiers & Qt.MetaModifier) parts.push("SUPER")
+                      var name = hub.keyName(event.key, event.text)
+                      if (name === "") return
+                      parts.push(name)
+                      shortcutInput.text = parts.join(" + ")
+                      hub.setShortcut(shortRow.modelData.id, shortcutInput.text)
+                    }
                   }
                 }
 

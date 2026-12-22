@@ -10,6 +10,10 @@ Item {
   property bool available: Input.available
   property string reason: Input.reason
   property real scrollSpeed: 1.25
+  property string superKey: "CAPSLOCK"
+  property int keyDebounce: 30
+  property int clickDebounce: 45
+  property string excludedAppsText: ""
   property var snippets: []
   property string newTrigger: ""
   property string newText: ""
@@ -23,12 +27,30 @@ Item {
     if (!configProc.running) configProc.running = true
   }
 
+  function applyConfig(data) {
+    if (!data || typeof data !== "object") return
+    if (data.scrollSpeed !== undefined) page.scrollSpeed = Number(data.scrollSpeed) || 1.25
+    if (data.superKey) page.superKey = String(data.superKey)
+    if (data.keyboardDebounceMs !== undefined) page.keyDebounce = Number(data.keyboardDebounceMs) || 30
+    if (data.mouseClickDebounceMs !== undefined) page.clickDebounce = Number(data.mouseClickDebounceMs) || 45
+    if (Array.isArray(data.excludedApps)) page.excludedAppsText = data.excludedApps.join(", ")
+  }
+
+  function setConfig(key, value) {
+    if (configSet.running) return
+    configSet.command = [Config.platformDir + "/input", "config", "set", String(key), String(value)]
+    configSet.running = true
+  }
+
   function changeScrollSpeed(delta) {
     var next = Math.max(0.75, Math.min(2.0, Math.round((page.scrollSpeed + delta) * 20) / 20))
     page.scrollSpeed = next
-    if (configSet.running) return
-    configSet.command = [Config.platformDir + "/input", "config", "set", "scrollSpeed", String(next)]
-    configSet.running = true
+    page.setConfig("scrollSpeed", next)
+  }
+
+  function cycleValue(values, current) {
+    var idx = values.indexOf(current)
+    return values[(idx + 1) % values.length]
   }
 
   function loadSnippets() {
@@ -98,10 +120,7 @@ Item {
     command: [Config.platformDir + "/input", "config", "get"]
     stdout: StdioCollector {
       onStreamFinished: {
-        try {
-          var data = JSON.parse(text)
-          page.scrollSpeed = Number(data.scrollSpeed) || 1.25
-        } catch (e) {}
+        try { page.applyConfig(JSON.parse(text)) } catch (e) {}
       }
     }
   }
@@ -110,10 +129,7 @@ Item {
     command: []
     stdout: StdioCollector {
       onStreamFinished: {
-        try {
-          var data = JSON.parse(text)
-          page.scrollSpeed = Number(data.scrollSpeed) || page.scrollSpeed
-        } catch (e) {}
+        try { page.applyConfig(JSON.parse(text)) } catch (e) {}
         Input.sync()
       }
     }
@@ -228,6 +244,78 @@ Item {
             label: "+"
             onClicked: page.changeScrollSpeed(0.25)
           }
+        }
+      }
+
+      Row {
+        spacing: 5
+
+        HubButton {
+          implicitHeight: 22
+          label: "super key: " + page.superKey.toLowerCase()
+          onClicked: page.setConfig("superKey",
+            page.cycleValue(["CAPSLOCK", "LEFTCTRL", "LEFTALT", "LEFTMETA"], page.superKey))
+        }
+
+        HubButton {
+          implicitHeight: 22
+          label: "key debounce " + page.keyDebounce + "ms"
+          onClicked: page.setConfig("keyboardDebounceMs",
+            page.cycleValue([5, 10, 20, 30, 50], page.keyDebounce))
+        }
+
+        HubButton {
+          implicitHeight: 22
+          label: "click debounce " + page.clickDebounce + "ms"
+          onClicked: page.setConfig("mouseClickDebounceMs",
+            page.cycleValue([10, 20, 45, 80], page.clickDebounce))
+        }
+      }
+
+      Row {
+        spacing: 6
+
+        Rectangle {
+          width: parent.width - saveExcluded.width - 6
+          height: 26
+          radius: 8
+          color: Config.color("islandBackground", "#0b0f12")
+          border.width: 1
+          border.color: Config.color("border", "#2a3035")
+
+          TextInput {
+            id: excludedInput
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 6
+            verticalAlignment: TextInput.AlignVCenter
+            text: page.excludedAppsText
+            color: Config.color("foreground", "#e6dfd1")
+            selectionColor: Config.color("accent", "#f04a32")
+            selectedTextColor: Config.color("ink", "#0e1114")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 9
+            clip: true
+            onTextEdited: page.excludedAppsText = excludedInput.text
+
+            Text {
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              visible: excludedInput.text === ""
+              text: "excluded apps (comma separated)"
+              color: Config.color("muted", "#8b918f")
+              opacity: 0.7
+              font.family: Config.value(Config.font, "family", "monospace")
+              font.pixelSize: 9
+            }
+          }
+        }
+
+        HubButton {
+          id: saveExcluded
+          implicitHeight: 22
+          label: "save apps"
+          onClicked: page.setConfig("excludedApps", page.excludedAppsText)
         }
       }
 

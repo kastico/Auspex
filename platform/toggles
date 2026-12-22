@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # Quick toggle actions.
-#   toggles empty-trash -> {"ok": bool}
-#   toggles lock        -> {"ok": bool}
-#   toggles list        -> {"trashable": bool}
+#   toggles list              -> {"trashable", "dnd", "appearance", "removable": [{device,label,mount}]}
+#   toggles empty-trash | lock
+#   toggles dnd [on|off|toggle]
+#   toggles appearance        -> toggle light/dark preference
+#   toggles eject <device>    -> unmount and power off a removable drive
 import json
 import os
 import shutil
@@ -10,6 +12,8 @@ import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"),
+                      "auspex", "dnd.json")
 
 
 def empty_trash():
@@ -58,15 +62,135 @@ def lock():
     return False
 
 
+def read_dnd():
+    try:
+        with open(CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return bool(data.get("on")) if isinstance(data, dict) else False
+    except (OSError, ValueError):
+        return False
+
+
+def write_dnd(value):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump({"on": bool(value)}, f, indent=2)
+        f.write("\n")
+
+
+def appearance():
+    if not shutil.which("gsettings"):
+        return "unknown"
+    try:
+        out = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+                             capture_output=True, text=True, timeout=3).stdout.strip()
+        return "dark" if "dark" in out else "light"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def toggle_appearance():
+    current = appearance()
+    if current == "unknown":
+        return {"ok": False, "appearance": "unknown", "error": "gsettings missing"}
+    target = "default" if current == "dark" else "prefer-dark"
+    try:
+        result = subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", target],
+                                capture_output=True, text=True, timeout=3)
+        ok = result.returncode == 0
+        return {"ok": ok, "appearance": "light" if target == "default" else "dark",
+                "error": "" if ok else "gsettings failed"}
+    except (OSError, subprocess.SubprocessError):
+        return {"ok": False, "appearance": current, "error": "gsettings failed"}
+
+
+def removable():
+    if not shutil.which("lsblk"):
+        return []
+    try:
+        out = subprocess.run(["lsblk", "-J", "-o", "NAME,LABEL,MOUNTPOINT,RM,HOTPLUG,TRAN"],
+                             capture_output=True, text=True, timeout=3).stdout
+        data = json.loads(out)
+        blocks = data.get("blockdevices") if isinstance(data, dict) else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        blocks = None
+    found = []
+
+    def walk(items):
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("rm") in (True, "1", 1) or item.get("hotplug") in (True, "1", 1):
+                if item.get("mountpoint"):
+                    found.append({
+                        "device": "/dev/" + str(item.get("name") or ""),
+                        "label": str(item.get("label") or item.get("name") or "drive"),
+                        "mount": str(item.get("mountpoint") or ""),
+                    })
+            walk(item.get("children") or [])
+
+    walk(blocks or [])
+    return found
+
+
+def eject(device):
+    if device in ("", ".", "..") or "/" in device:
+        return False, "bad device"
+    if shutil.which("udisksctl"):
+        try:
+            subprocess.run(["udisksctl", "unmount", "-b", device], capture_output=True, timeout=8)
+            result = subprocess.run(["udisksctl", "power-off", "-b", device], capture_output=True, timeout=8)
+            return result.returncode == 0, "" if result.returncode == 0 else "could not eject"
+        except (OSError, subprocess.SubprocessError):
+            return False, "could not eject"
+    if shutil.which("umount"):
+        try:
+            result = subprocess.run(["umount", device], capture_output=True, timeout=8)
+            return result.returncode == 0, "" if result.returncode == 0 else "could not unmount"
+        except (OSError, subprocess.SubprocessError):
+            return False, "could not unmount"
+    return False, "no eject tool"
+
+
+def emit(**extra):
+    out = {"trashable": True, "dnd": read_dnd(), "appearance": appearance(),
+           "removable": removable()}
+    out.update(extra)
+    print(json.dumps(out))
+
+
 def main():
-    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    args = sys.argv[1:]
+    command = args[0] if args else "list"
+    if command == "list":
+        emit()
+        return
     if command == "empty-trash":
         print(json.dumps({"ok": empty_trash()}))
         return
     if command == "lock":
         print(json.dumps({"ok": lock()}))
         return
-    raise SystemExit("usage: toggles empty-trash | lock")
+    if command == "dnd":
+        current = read_dnd()
+        value = args[1] if len(args) >= 2 else ("off" if current else "on")
+        if value == "toggle":
+            value = "off" if current else "on"
+        if value not in ("on", "off"):
+            raise SystemExit("toggles dnd [on|off|toggle]")
+        write_dnd(value == "on")
+        emit(ok=True)
+        return
+    if command == "appearance":
+        result = toggle_appearance()
+        result.update({"dnd": read_dnd(), "removable": removable()})
+        print(json.dumps(result))
+        return
+    if command == "eject" and len(args) >= 2:
+        ok, error = eject(args[1])
+        emit(ok=ok, error=error)
+        return
+    raise SystemExit("usage: toggles [list | empty-trash | lock | dnd [on|off|toggle] | appearance | eject <device>]")
 
 
 if __name__ == "__main__":

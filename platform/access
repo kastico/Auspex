@@ -31,8 +31,8 @@ FEATURE_CAPS = {
     "notchQueue": ["dbus-tools"], "notchAccessories": ["dbus-tools"], "notchWatch": ["capture"],
     "switcher": ["compositor-control"], "windowMaximizer": ["compositor-control"],
     "windowLayout": ["compositor-control"], "autoQuit": ["compositor-control"],
-    "focusFollowsMouse": ["compositor-control"], "mouseAcceleration": ["compositor-control"],
-    "scrollSpeed": ["compositor-control"], "superKey": ["compositor-control"],
+    "focusFollowsMouse": ["compositor-input"], "mouseAcceleration": ["compositor-input"],
+    "scrollSpeed": ["compositor-input"], "superKey": ["compositor-input"],
     "scrollInverter": ["input-helper"], "scrollHorizontal": ["input-helper"],
     "scrollZoom": ["input-helper"], "smoothScroll": ["input-helper"], "linearScroll": ["input-helper"],
     "mouseNavigation": ["input-helper"], "mouseButtonShortcuts": ["input-helper"],
@@ -112,29 +112,50 @@ def notifications_owner():
         return None
 
 
+def compositor_info():
+    script = os.path.join(os.path.dirname(os.path.realpath(__file__)), "compositor")
+    try:
+        result = subprocess.run([sys.executable, script, "info"], capture_output=True, text=True, timeout=5)
+        data = json.loads(result.stdout)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return {"compositor": "unknown", "tier": 3, "wayland": False, "layerShell": False,
+            "capabilities": {}}
+
+
 def build_report():
     d = distro()
     caps = []
+    comp = compositor_info()
+    comp_caps = comp.get("capabilities") or {}
+    comp_name = str(comp.get("compositor") or "unknown")
+    comp_tier = int(comp.get("tier") or 3)
 
     def add(cid, title, ok, detail="", fix=""):
         caps.append({"id": cid, "title": title, "available": bool(ok),
                      "detail": detail, "fix": "" if ok else fix})
 
-    hyprland = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and shutil.which("hyprctl") is not None
-    wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
+    hyprland = comp_name == "hyprland" and shutil.which("hyprctl") is not None
+    wayland = bool(os.environ.get("WAYLAND_DISPLAY")) or bool(comp.get("wayland"))
     add("wayland", "Wayland session", wayland or hyprland,
-        os.environ.get("WAYLAND_DISPLAY") or ("Hyprland" if hyprland else "not on Wayland"),
+        (comp_name + " (tier %d)" % comp_tier) if wayland else "not on Wayland",
         "run Auspex in a Wayland session (Layer-shell compositor)")
-    add("compositor-control", "Hyprland compositor control", hyprland,
-        "Hyprland" if hyprland else "not Hyprland (Tier 2/3 adapters not built yet)",
-        "window and input controls need Hyprland (Tier 1)")
+    windows_adapter = str(comp_caps.get("windowAdapter") or "")
+    add("compositor-control", "Compositor window control", bool(comp_caps.get("windows")),
+        comp_name + " (tier %d)" % comp_tier + (" · " + windows_adapter if windows_adapter else ""),
+        "window features run on Hyprland (Tier 1), Sway and Niri (Tier 2)")
+    add("compositor-input", "Compositor input controls", bool(comp_caps.get("input")),
+        comp_name + " (tier %d)" % comp_tier,
+        "focus/mouse/scroll/super-key tuning needs Hyprland (Tier 1)")
 
     tools = {
         "clipboard": ("Clipboard tools", ["wl-paste", "wl-copy"], "wl-clipboard"),
         "audio": ("Audio tools", ["pactl", "parec"], "libpulse"),
         "capture": ("Region capture", ["grim", "slurp"], ["grim", "slurp"]),
-        "screenshot": ("Screenshot actions", ["hyprshot"], "hyprshot"),
-        "color": ("Colour picker", ["hyprpicker"], "hyprpicker"),
+        "screenshot": ("Screenshot actions", [], ["grim", "slurp"]),
+        "color": ("Colour picker", [], ["hyprpicker"]),
         "ocr-text": ("Text OCR", ["tesseract"], "tesseract"),
         "ocr-qr": ("QR scanner", ["zbarimg"], "zbar"),
         "recorder": ("Screen recorder", ["wf-recorder"], "wf-recorder"),
@@ -153,6 +174,15 @@ def build_report():
             found = [name for name in ("checkupdates", "pacman", "apt", "dnf") if shutil.which(name)]
             ok = bool(found)
             detail = found[0] if ok else "no update checker"
+        elif cid == "screenshot":
+            swayshot = bool(shutil.which("swaymsg"))
+            region = bool(shutil.which("grim") and shutil.which("slurp"))
+            ok = region or swayshot or (hyprland and bool(shutil.which("hyprshot")))
+            detail = "grim+slurp" if region else ("hyprshot" if ok else "missing grim/slurp")
+        elif cid == "color":
+            ok = bool(shutil.which("hyprpicker") or (shutil.which("grim") and shutil.which("slurp")))
+            detail = ("hyprpicker" if shutil.which("hyprpicker")
+                      else ("grim+slurp fallback" if ok else "missing hyprpicker, or grim and slurp"))
         else:
             missing = [name for name in binaries if not shutil.which(name)]
             ok = not missing
@@ -172,10 +202,11 @@ def build_report():
         ("camera present" if glob.glob("/dev/video*") else "no /dev/video device"),
         "connect a camera and install ffmpeg (ffplay) or mpv")
 
-    wallpaper_ok = bool(shutil.which("hyprpaper") or shutil.which("swww"))
+    wallpaper_tools = [name for name in ("hyprpaper", "swaymsg", "swww", "swaybg") if shutil.which(name)]
+    wallpaper_ok = bool(wallpaper_tools)
     add("wallpaper", "Wallpaper setter", wallpaper_ok,
-        "hyprpaper" if shutil.which("hyprpaper") else ("swww" if shutil.which("swww") else "none"),
-        install_cmd(["hyprpaper"], d))
+        wallpaper_tools[0] if wallpaper_tools else "none",
+        install_cmd(["hyprpaper"], d) if not shutil.which("swaymsg") else "")
 
     input_ok, input_detail = probe_input()
     add("input-helper", "Input helper access", input_ok, input_detail,

@@ -54,14 +54,32 @@ Item {
         font.pixelSize: 9
       }
 
-      Item {
-        width: parent.width
-        height: 28
+      Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 6
 
         HubButton {
-          anchors.centerIn: parent
           label: "say hello"
           onClicked: Companion.greet()
+        }
+
+        HubButton {
+          label: "greetings " + (Companion.greetingsEnabled ? "on" : "off")
+          selected: Companion.greetingsEnabled
+          onClicked: {
+            Companion.greetingsEnabled = !Companion.greetingsEnabled
+            Companion.saveSettings()
+          }
+        }
+
+        HubButton {
+          label: "every " + Math.round(Companion.greetInterval / 60000) + "m"
+          onClicked: {
+            var values = [30000, 60000, 300000, 900000]
+            var idx = values.indexOf(Number(Companion.greetInterval))
+            Companion.greetInterval = values[(idx + 1) % values.length]
+            Companion.saveSettings()
+          }
         }
       }
     }

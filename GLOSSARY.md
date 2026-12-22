@@ -59,3 +59,19 @@ The optional long-lived helper that reads keyboard and mouse events below the
 compositor for the input **Features**. It runs only while an input **Feature**
 is installed.
 _Avoid_: input daemon, grabber
+
+**Capture editor**:
+The overlay window that opens on a new screenshot to annotate, redact, crop,
+add a backdrop or watermark, then save, copy or pin it.
+
+**Pinned capture**:
+A floating always-on-top screenshot card created from the capture editor.
+
+**Compositor tier**:
+How much of Auspex a compositor supports: Tier 1 Hyprland (full), Tier 2
+other layer-shell Wayland (island, panels, system features plus adapters),
+Tier 3 X11/GNOME (fallback only).
+
+**Mirror watcher**:
+The fallback notification listener that shows notifications in the Island when
+another process owns `org.freedesktop.Notifications`.

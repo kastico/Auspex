@@ -12,6 +12,7 @@ import sys
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 SHELL_DIR = os.path.join(REPO, "shell")
+ASSETS = os.path.join(SHELL_DIR, "assets")
 WATCHER = "org.kde.StatusNotifierWatcher"
 ITEM_INTERFACE = "org.kde.StatusNotifierItem"
 
@@ -62,14 +63,14 @@ def run_item():
                 "Title": "Auspex",
                 "Status": "Active",
                 "WindowId": 0,
-                "IconName": "computer",
-                "IconThemePath": "",
-                "ItemIsMenu": True,
+                "IconName": "auspex",
+                "IconThemePath": ASSETS,
+                "ItemIsMenu": False,
                 "Menu": "/",
                 "OverlayIconName": "",
                 "AttentionIconName": "",
                 "AttentionMovieName": "",
-                "ToolTip": ("", [], "Auspex", "Dynamic island and desktop tools"),
+                "ToolTip": ("auspex", [], "Auspex", "Click: toggle Island · Middle/right: Feature hub"),
             }
 
         @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")

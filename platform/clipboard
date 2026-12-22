@@ -8,7 +8,9 @@
 #   clipboard pin <id>
 #   clipboard delete <id>
 #   clipboard clear                 (unpinned entries)
-#   clipboard plain                 (replace the clipboard with its plain text)
+#   clipboard plain                 (replace the clipboard with its plain text;
+#                                    the rich original is backed up for restore)
+#   clipboard restore               (put the backed-up rich clipboard back)
 #   clipboard clean                 (clean the clipboard URL on demand)
 #   clipboard prune                 (retention, auto-clear and max entries)
 #   clipboard auto-clear lock|sleep|timer
@@ -16,6 +18,7 @@
 #   clipboard config get|set <key> <value>
 # State: ~/.config/auspex/clipboard.json. Settings: clipboard-settings.json.
 
+import base64
 import hashlib
 import json
 import os
@@ -33,6 +36,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 STATE = os.path.join(CONFIG_DIR, "auspex", "clipboard.json")
+BACKUP = os.path.join(CONFIG_DIR, "auspex", "clipboard-backup.json")
 SETTINGS = os.path.join(CONFIG_DIR, "auspex", "clipboard-settings.json")
 IMAGES = os.path.join(CONFIG_DIR, "auspex", "clipboard-images")
 FEATURES = os.path.join(CONFIG_DIR, "auspex", "features.json")
@@ -155,6 +159,54 @@ def write_clipboard_bytes(data, mime):
         return True
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+def snapshot_clipboard():
+    types = clipboard_types()
+    if not types:
+        return False
+    wanted = [t for t in ("text/html", "text/uri-list", "image/png", "text/plain") if t in types]
+    if not wanted:
+        return False
+    data = {}
+    total = 0
+    for mime in wanted:
+        raw = paste_bytes(["-t", mime])
+        if not raw:
+            continue
+        total += len(raw)
+        if total > 2 * 1024 * 1024:
+            break
+        data[mime] = base64.b64encode(raw).decode("ascii")
+    if not data:
+        return False
+    try:
+        write_json(BACKUP, {"types": list(data.keys()), "data": data})
+        return True
+    except OSError:
+        return False
+
+
+def restore_clipboard():
+    backup = read_json(BACKUP, {})
+    data = backup.get("data") if isinstance(backup.get("data"), dict) else {}
+    if not data:
+        return False, ""
+    for mime in ("text/html", "text/uri-list", "image/png", "text/plain"):
+        encoded = data.get(mime)
+        if not isinstance(encoded, str):
+            continue
+        try:
+            raw = base64.b64decode(encoded.encode("ascii"))
+        except Exception:
+            continue
+        if write_clipboard_bytes(raw, mime):
+            try:
+                os.unlink(BACKUP)
+            except OSError:
+                pass
+            return True, mime
+    return False, ""
 
 
 def clear_system_clipboard():
@@ -302,7 +354,8 @@ def entry_id(value):
 
 def emit(entries=None, **extra):
     cfg = read_config()
-    out = {"entries": sorted_entries(entries if entries is not None else prune_entries(load_entries(), cfg))}
+    out = {"entries": sorted_entries(entries if entries is not None else prune_entries(load_entries(), cfg)),
+           "backup": os.path.isfile(BACKUP)}
     if extra.get("config") is not None:
         out["config"] = cfg
     out.update({k: v for k, v in extra.items() if k != "config"})
@@ -686,8 +739,14 @@ def main():
         if text == "":
             emit(ok=False)
             return
+        backed = snapshot_clipboard()
         ok = write_clipboard(text)
-        emit(ok=ok)
+        emit(ok=ok, backed=backed)
+        return
+
+    if command == "restore":
+        ok, mime = restore_clipboard()
+        emit(ok=ok, restored=mime)
         return
 
     if command == "clean":

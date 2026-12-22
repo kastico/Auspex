@@ -134,12 +134,24 @@ class ClipboardTest(unittest.TestCase):
         data = self.run_clip("delete", other)
         self.assertEqual(data["entries"], [])
 
-    def test_plain_reports_ok(self):
+    def test_plain_reports_ok_and_restores_rich(self):
         self.set_features({"clipboardHistory": True, "urlCleaner": False})
         self.set_clip("plain text")
         data = self.run_clip("plain")
         self.assertTrue(data["ok"])
         self.assertEqual(self.clip_text(), "plain text")
+
+        self.set_types(["text/html", "text/plain"])
+        self.set_type_data("<b>rich</b>")
+        backed = self.run_clip("plain")
+        self.assertTrue(backed["backed"])
+        self.assertTrue(backed["backup"])
+        restored = self.run_clip("restore")
+        self.assertTrue(restored["ok"])
+        self.assertEqual(restored["restored"], "text/html")
+        self.assertEqual((self.base / "mime-type.txt").read_text(), "text/html")
+        self.assertEqual((self.base / "mime-data.bin").read_text(), "<b>rich</b>")
+        self.assertFalse(self.run_clip("list")["backup"])
 
     def test_image_and_file_history_and_copy(self):
         self.set_features({"clipboardHistory": True, "urlCleaner": False})

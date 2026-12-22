@@ -10,6 +10,7 @@ QtObject {
   id: root
 
   property var entries: []
+  property bool backup: false
   property var queue: []
   property var settings: ({
     "retentionDays": 0,
@@ -54,6 +55,7 @@ QtObject {
     try {
       var parsed = JSON.parse(data || "{}")
       if (parsed && Array.isArray(parsed.entries)) root.entries = parsed.entries
+      if (parsed && parsed.backup !== undefined) root.backup = !!parsed.backup
       if (parsed && parsed.config && typeof parsed.config === "object") root.applySettings(parsed.config)
     } catch (e) {}
   }
@@ -73,6 +75,7 @@ QtObject {
   function remove(id) { root.run(["delete", String(id)]) }
   function clear() { root.run(["clear"]) }
   function makePlain() { root.run(["plain"]) }
+  function restoreRich() { root.run(["restore"]) }
   function cleanNow() { root.run(["clean"]) }
 
   function setSetting(key, value) {

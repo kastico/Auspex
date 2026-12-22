@@ -184,6 +184,20 @@ esac''')
         missing = self.run_adapter("media", "video", str(self.base / "nope.mp4"), env=env)
         self.assertFalse(missing["ok"])
 
+    def test_toggles_list_dnd_and_appearance(self):
+        self.fake("gsettings", 'case "$*" in *get*) printf "\'prefer-dark\\n\'" ;; *set*) echo "$*" >> "$GSET_LOG" ;; esac')
+        env = dict(self.env, XDG_CONFIG_HOME=str(self.base / "config"), GSET_LOG=str(self.base / "gset.log"))
+        listed = self.run_adapter("toggles", "list", env=env)
+        self.assertFalse(listed["dnd"])
+        self.assertEqual(listed["appearance"], "dark")
+        on = self.run_adapter("toggles", "dnd", env=env)
+        self.assertTrue(on["dnd"])
+        off = self.run_adapter("toggles", "dnd", "toggle", env=env)
+        self.assertFalse(off["dnd"])
+        switched = self.run_adapter("toggles", "appearance", env=env)
+        self.assertTrue(switched["ok"])
+        self.assertIn("org.gnome.desktop.interface color-scheme default", (self.base / "gset.log").read_text())
+
     def test_toggles_empty_trash_falls_back_without_gio(self):
         self.fake("gio", "exit 1")
         data_home = self.base / "data"

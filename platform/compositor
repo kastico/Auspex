@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# Compositor detection and tier capabilities (ADR 0007).
+#   compositor info -> {"compositor", "tier", "wayland", "capabilities": {...}}
+#   compositor tier -> 1|2|3
+
+import json
+import os
+import shutil
+import sys
+
+TIER1 = {"hyprland"}
+TIER2 = {"sway", "niri", "river", "wayfire", "labwc", "kde", "plasma", "kwin"}
+
+
+def detect_name():
+    desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or "").lower()
+    session = (os.environ.get("XDG_SESSION_TYPE") or "").lower()
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return "hyprland"
+    if os.environ.get("SWAYSOCK"):
+        return "sway"
+    if os.environ.get("NIRI_SOCKET"):
+        return "niri"
+    if "kde" in desktop or "plasma" in desktop:
+        return "kde"
+    if "gnome" in desktop:
+        return "gnome"
+    if "xfce" in desktop:
+        return "xfce"
+    if session == "x11":
+        return "x11"
+    if os.environ.get("WAYLAND_DISPLAY"):
+        for name in ("river", "wayfire", "labwc"):
+            if name in desktop:
+                return name
+        return "wayland"
+    if shutil.which("hyprctl"):
+        return "hyprland"
+    return "unknown"
+
+
+def info():
+    name = detect_name()
+    wayland = name != "x11"
+    tier = 1 if name in TIER1 else (2 if name in TIER2 or name == "wayland" else 3)
+    hypr = name == "hyprland" and shutil.which("hyprctl") is not None
+    sway = name == "sway" and shutil.which("swaymsg") is not None
+    niri = name == "niri" and shutil.which("niri") is not None
+    layer_shell = tier <= 2 and wayland
+    window_adapter = "hyprland" if hypr else ("sway" if sway else ("niri" if niri else ""))
+    capture_region = bool((shutil.which("grim") and shutil.which("slurp")) or (hypr and shutil.which("hyprshot")))
+    capture_window = bool((hypr and shutil.which("hyprshot")) or sway)
+    color = bool(shutil.which("hyprpicker") or (shutil.which("grim") and shutil.which("slurp")))
+    wallpaper = bool(os.environ.get("AUSPEX_WALLPAPER_DIR") or shutil.which("hyprpaper")
+                     or shutil.which("swaymsg") or shutil.which("swww") or shutil.which("swaybg"))
+    return {
+        "compositor": name,
+        "tier": tier,
+        "wayland": wayland,
+        "layerShell": layer_shell,
+        "capabilities": {
+            "windows": bool(window_adapter),
+            "windowAdapter": window_adapter,
+            "workspaces": bool(window_adapter),
+            "input": hypr,
+            "captureRegion": capture_region,
+            "captureWindow": capture_window,
+            "color": color,
+            "wallpaper": wallpaper,
+        },
+    }
+
+
+def main():
+    args = sys.argv[1:]
+    command = args[0] if args else "info"
+    data = info()
+    if command == "tier":
+        print(data["tier"])
+        return 0
+    if command == "info":
+        print(json.dumps(data, separators=(",", ":")))
+        return 0
+    raise SystemExit("compositor [info | tier]")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

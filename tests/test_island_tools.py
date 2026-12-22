@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QUEUE = ROOT / "platform" / "queue"
+LYRICS = ROOT / "platform" / "lyrics"
 
 
 class QueueTest(unittest.TestCase):
@@ -61,6 +62,31 @@ esac''')
         self.assertFalse(data["available"])
         self.assertEqual(data["tracks"], [])
         self.assertEqual(data["current"], {"title": "Only Song", "artist": "Solo Artist"})
+
+
+class LyricsCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = dict(os.environ, XDG_CACHE_HOME=str(Path(self.tmp.name) / "cache"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_lyrics(self, *args):
+        result = subprocess.run([str(LYRICS), *args], capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_cache_stats_and_clear(self):
+        cache_dir = Path(self.tmp.name) / "cache" / "auspex" / "lyrics"
+        cache_dir.mkdir(parents=True)
+        (cache_dir / "abc.json").write_text(json.dumps({"synced": [{"t": 1, "text": "hi"}], "plain": ""}))
+        stats = self.run_lyrics("cache")
+        self.assertEqual(stats["files"], 1)
+        self.assertGreater(stats["bytes"], 0)
+        cleared = self.run_lyrics("clear")
+        self.assertEqual(cleared["removed"], 1)
+        self.assertEqual(self.run_lyrics("cache")["files"], 0)
 
 
 if __name__ == "__main__":

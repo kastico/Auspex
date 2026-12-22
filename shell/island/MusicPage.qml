@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import ".."
@@ -23,22 +24,39 @@ Item {
   property bool lyricsEnabled: Features.isInstalled("notchLyrics")
   property string trackKey: (page.player && page.player.trackTitle ? page.player.trackTitle : "") + "|" + (page.player && page.player.trackArtist ? page.player.trackArtist : "")
   property var lyricLines: []
+  property string lyricPlain: ""
+  property string lyricStatus: ""
+  property real lyricOffset: 0
   readonly property string lyricLine: {
     if (!page.lyricsEnabled) return ""
     var lines = page.lyricLines
+    if (lines.length === 0) {
+      if (page.lyricPlain !== "") {
+        var plain = page.lyricPlain.split("\n").filter(function(line) { return line.trim() !== "" })
+        if (plain.length === 0) return ""
+        var idxp = Math.min(plain.length - 1, Math.floor(page.position / 4))
+        return plain[idxp].trim()
+      }
+      return page.lyricStatus
+    }
     var idx = -1
     for (var i = 0; i < lines.length; i++) {
-      if (lines[i].t <= page.position + 0.25) idx = i
+      if (lines[i].t <= page.position + 0.25 + page.lyricOffset) idx = i
       else break
     }
-    return idx >= 0 ? String(lines[idx].text) : ""
+    return idx >= 0 ? String(lines[idx].text) : page.lyricStatus
   }
 
-  function fetchLyrics() {
+  function fetchLyrics(force) {
     page.lyricLines = []
+    page.lyricPlain = ""
+    page.lyricStatus = ""
     var title = page.player && page.player.trackTitle ? String(page.player.trackTitle) : ""
     var artist = page.player && page.player.trackArtist ? String(page.player.trackArtist) : ""
     if (!page.lyricsEnabled || title === "") return
+    if (force === true) {
+      Quickshell.execDetached([Config.platformDir + "/lyrics", "clear"])
+    }
     lyricsProc.command = [Config.platformDir + "/lyrics", title, artist]
     if (!lyricsProc.running) lyricsProc.running = true
   }
@@ -55,8 +73,13 @@ Item {
         try {
           var data = JSON.parse(text)
           page.lyricLines = Array.isArray(data.synced) ? data.synced : []
+          page.lyricPlain = String(data.plain || "")
+          page.lyricStatus = data.offline ? "lyrics offline"
+            : (page.lyricLines.length === 0 && page.lyricPlain === "" ? "no lyrics found" : "")
         } catch (e) {
           page.lyricLines = []
+          page.lyricPlain = ""
+          page.lyricStatus = "no lyrics found"
         }
       }
     }
@@ -251,15 +274,57 @@ Item {
         font.pixelSize: 10
       }
 
-      Text {
+      Item {
         Layout.fillWidth: true
-        visible: page.lyricsEnabled && page.lyricLine !== ""
-        text: page.lyricLine
-        color: Config.color("accent", "#f04a32")
-        elide: Text.ElideRight
-        topPadding: 3
-        font.family: Config.value(Config.font, "family", "monospace")
-        font.pixelSize: 10
+        Layout.preferredHeight: 18
+        visible: page.lyricsEnabled
+
+        Text {
+          anchors.left: parent.left
+          anchors.right: lyricButtons.left
+          anchors.rightMargin: 6
+          anchors.verticalCenter: parent.verticalCenter
+          elide: Text.ElideRight
+          text: page.lyricLine
+          color: page.lyricStatus !== "" && page.lyricLine === page.lyricStatus
+            ? Config.color("muted", "#9a9a9a")
+            : Config.color("accent", "#f04a32")
+          font.family: Config.value(Config.font, "family", "monospace")
+          font.pixelSize: 10
+        }
+
+        Row {
+          id: lyricButtons
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 4
+
+          HubButton {
+            implicitHeight: 18
+            label: "−"
+            onClicked: page.lyricOffset -= 0.5
+          }
+
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: (page.lyricOffset >= 0 ? "+" : "") + page.lyricOffset.toFixed(1)
+            color: Config.color("muted", "#9a9a9a")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: 8
+          }
+
+          HubButton {
+            implicitHeight: 18
+            label: "+"
+            onClicked: page.lyricOffset += 0.5
+          }
+
+          HubButton {
+            implicitHeight: 18
+            label: "reload"
+            onClicked: page.fetchLyrics(true)
+          }
+        }
       }
 
       Item { Layout.fillHeight: true }

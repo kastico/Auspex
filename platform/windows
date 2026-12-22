@@ -18,6 +18,7 @@
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -27,6 +28,118 @@ HOME = os.path.expanduser("~")
 CONFIG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 STATE = os.path.join(CONFIG_DIR, "auspex", "layout.json")
 ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]+$")
+TAGGED_RE = re.compile(r"^(sway|niri):[0-9]+$")
+
+
+def backend():
+    if os.environ.get("SWAYSOCK") and shutil.which("swaymsg"):
+        return "sway"
+    if os.environ.get("NIRI_SOCKET") and shutil.which("niri"):
+        return "niri"
+    if shutil.which("hyprctl"):
+        return "hyprland"
+    return ""
+
+
+def sway_json(*args):
+    try:
+        result = subprocess.run(["swaymsg", *args, "-r"], capture_output=True, text=True, timeout=3)
+        if result.returncode != 0:
+            return None
+        return json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def sway_command(command):
+    try:
+        result = subprocess.run(["swaymsg", "--", command], capture_output=True, text=True, timeout=3)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def sway_clients():
+    tree = sway_json("-t", "get_tree")
+    out = []
+
+    def walk(node, workspace="0"):
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "workspace":
+            workspace = str(node.get("name") or "0")
+        if node.get("type") in ("con", "floating_con"):
+            name = str(node.get("name") or "")
+            window = node.get("window")
+            if isinstance(window, int) and window > 0:
+                rect = node.get("rect") or {}
+                out.append({
+                    "address": "sway:%s" % node.get("id"),
+                    "pid": int(node.get("pid") or 0),
+                    "class": str(node.get("app_id") or ""),
+                    "title": name or str(node.get("app_id") or "window"),
+                    "active": bool(node.get("focused")),
+                    "workspace": workspace,
+                    "floating": bool(node.get("type") == "floating_con" or node.get("floating")),
+                    "fullscreen": int(node.get("fullscreen_mode") or 0),
+                    "monitor": str(node.get("output") or ""),
+                    "at": [int(rect.get("x") or 0), int(rect.get("y") or 0)],
+                    "size": [int(rect.get("width") or 0), int(rect.get("height") or 0)],
+                })
+        for child in node.get("nodes") or []:
+            walk(child, workspace)
+        for child in node.get("floating_nodes") or []:
+            walk(child, workspace)
+
+    walk(tree)
+    return out
+
+
+def sway_outputs():
+    data = sway_json("-t", "get_outputs")
+    out = []
+    if isinstance(data, list):
+        for index, item in enumerate(data):
+            if not isinstance(item, dict):
+                continue
+            rect = item.get("rect") or {}
+            out.append({
+                "id": index,
+                "name": str(item.get("name") or ""),
+                "focused": bool(item.get("focused")),
+                "x": int(rect.get("x") or 0), "y": int(rect.get("y") or 0),
+                "width": int(rect.get("width") or 0), "height": int(rect.get("height") or 0),
+                "activeWorkspace": {},
+            })
+    return out
+
+
+def niri_windows():
+    try:
+        result = subprocess.run(["niri", "msg", "-j", "windows"], capture_output=True, text=True, timeout=3)
+        data = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        data = []
+    out = []
+    for item in data if isinstance(data, list) else []:
+        if not isinstance(item, dict):
+            continue
+        rect = item.get("window_rect") or item.get("tile_rect") or {}
+        at = [int(rect.get("x") or 0), int(rect.get("y") or 0)]
+        size = [int(rect.get("width") or 0), int(rect.get("height") or 0)]
+        out.append({
+            "address": "niri:%s" % item.get("id"),
+            "pid": int(item.get("pid") or 0),
+            "class": str(item.get("app_id") or item.get("class") or ""),
+            "title": str(item.get("title") or item.get("app_id") or "window"),
+            "active": bool(item.get("is_focused") or item.get("is_active")),
+            "workspace": int(item.get("workspace_id") or 0),
+            "floating": bool(item.get("is_floating")),
+            "fullscreen": 1 if item.get("is_fullscreen") else 0,
+            "monitor": int(item.get("output_id") or 0),
+            "at": at, "size": size,
+        })
+    return out
 
 
 def hypr(*args):
@@ -80,7 +193,8 @@ def write_json(path, data):
 
 
 def valid_address(address):
-    return isinstance(address, str) and ADDRESS_RE.match(address) is not None
+    return isinstance(address, str) and (ADDRESS_RE.match(address) is not None
+                                         or TAGGED_RE.match(address) is not None)
 
 
 def raw_clients():
@@ -139,6 +253,14 @@ def active_address():
 
 
 def list_windows():
+    if backend() == "sway":
+        windows = sway_clients()
+        return {"available": True, "windows": windows, "monitors": sway_outputs()}
+    if backend() == "niri":
+        windows = niri_windows()
+        return {"available": True, "windows": windows,
+                "monitors": [{"id": 0, "name": "display", "focused": True, "x": 0, "y": 0,
+                              "width": 1920, "height": 1080}]}
     clients = raw_clients()
     if not clients and hypr("clients", "-j") is None:
         return {"available": False, "windows": []}
@@ -182,6 +304,11 @@ def list_windows():
 
 
 def active_window():
+    if backend() in ("sway", "niri"):
+        for window in list_windows()["windows"]:
+            if window.get("active"):
+                return {"available": True, "window": window}
+        return {"available": False, "window": None}
     data = hypr_json("activewindow", "-j")
     if not isinstance(data, dict) or not data.get("address"):
         return {"available": False, "window": None}
@@ -189,6 +316,10 @@ def active_window():
 
 
 def monitors():
+    if backend() == "sway":
+        return sway_outputs()
+    if backend() == "niri":
+        return []
     data = hypr_json("monitors", "-j")
     return data if isinstance(data, list) else []
 
@@ -196,6 +327,19 @@ def monitors():
 def focus_address(address):
     if not valid_address(address):
         return False, "bad address"
+    if address.startswith("sway:"):
+        ok = sway_command("[con_id=%s] focus" % address.split(":", 1)[1])
+        return ok, "" if ok else "focus failed"
+    if address.startswith("niri:"):
+        try:
+            result = subprocess.run(["niri", "msg", "action", "focus-window", "--id", address.split(":", 1)[1]],
+                                    capture_output=True, text=True, timeout=3)
+            ok = result.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        return ok, "" if ok else "focus failed"
+    if backend() == "niri":
+        return False, "niri focus uses niri:<id>"
     ok = lua_dispatch('hl.dsp.focus({ window = "address:%s" })' % address)
     time.sleep(0.05)
     return ok, "" if ok else "focus failed"
@@ -206,6 +350,26 @@ def maximize(address=""):
         ok, error = focus_address(address)
         if not ok:
             return {"ok": False, "error": error}
+    if backend() in ("sway", "niri"):
+        data = active_window()
+        window = data.get("window") if data.get("available") else None
+        if window is None:
+            return {"ok": False, "error": "no active window"}
+        if backend() == "sway":
+            target = int(window["fullscreen"]) == 0
+            ok = sway_command("[con_id=%s] fullscreen toggle" % window["address"].split(":", 1)[1])
+            return {"ok": ok, "maximized": target, "address": window["address"],
+                    "error": "" if ok else "dispatch failed"}
+        try:
+            result = subprocess.run(["niri", "msg", "action", "fullscreen-window",
+                                     "--id", window["address"].split(":", 1)[1]],
+                                    capture_output=True, text=True, timeout=3)
+            ok = result.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        target = int(window.get("fullscreen") or 0) == 0
+        return {"ok": ok, "maximized": target, "address": window["address"],
+                "error": "" if ok else "dispatch failed"}
     active = hypr_json("activewindow", "-j")
     if not isinstance(active, dict) or not active.get("address"):
         return {"ok": False, "error": "no active window"}
@@ -245,6 +409,106 @@ def layout(args):
     if not args:
         return {"ok": False, "error": "usage: windows layout <action>"}
     action = args[0]
+    current_backend = backend()
+
+    if current_backend == "niri" and action in ("move", "snap", "restore", "monitor"):
+        return {"ok": False, "error": "layout actions are not supported on niri yet"}
+
+    if current_backend == "sway" and action in ("move", "snap", "restore", "ws", "monitor"):
+        if action == "move":
+            return {"ok": False, "error": "sway move uses snap instead"}
+        if action == "monitor":
+            return {"ok": False, "error": "move to monitor is not supported on sway"}
+        if action == "ws" and len(args) >= 2:
+            window = active_summary()
+            if window is None:
+                return {"ok": False, "error": "no active window"}
+            current = int(window.get("workspace") or 1)
+            target = args[1]
+            if target == "prev":
+                target = max(1, current - 1)
+            elif target == "next":
+                target = current + 1
+            if not str(target).isdigit():
+                return {"ok": False, "error": "unknown workspace target"}
+            ok = sway_command("[con_id=%s] move container to workspace number %s"
+                              % (window["address"].split(":", 1)[1], target))
+            return {"ok": ok, "workspace": str(target), "error": "" if ok else "dispatch failed"}
+        if action == "snap" and len(args) >= 2:
+            preset = args[1]
+            if len(args) >= 3 and valid_address(args[2]):
+                focus_address(args[2])
+            window = active_summary()
+            if window is None:
+                return {"ok": False, "error": "no active window"}
+            if preset == "maximize":
+                return maximize(window["address"])
+            if preset not in ("left", "right", "center", "top", "bottom",
+                              "topleft", "topright", "bottomleft", "bottomright"):
+                return {"ok": False, "error": "unknown snap preset"}
+            state = read_json(STATE, {})
+            state = save_geometry(state, window)
+            write_json(STATE, state)
+            info = sway_outputs()
+            monitor = next((item for item in info if item["name"] == window["monitor"]), None)
+            if monitor is None and info:
+                monitor = info[0]
+            if monitor is None:
+                return {"ok": False, "error": "no monitor"}
+            mx, my, mw, mh = monitor["x"], monitor["y"], monitor["width"], monitor["height"]
+            hw, hh = mw // 2, mh // 2
+            if preset == "left":
+                x, y, w, h = mx, my, hw, mh
+            elif preset == "right":
+                x, y, w, h = mx + hw, my, hw, mh
+            elif preset == "top":
+                x, y, w, h = mx, my, mw, hh
+            elif preset == "bottom":
+                x, y, w, h = mx, my + hh, mw, mh - hh
+            elif preset == "topleft":
+                x, y, w, h = mx, my, hw, hh
+            elif preset == "topright":
+                x, y, w, h = mx + hw, my, hw, hh
+            elif preset == "bottomleft":
+                x, y, w, h = mx, my + hh, hw, hh
+            elif preset == "bottomright":
+                x, y, w, h = mx + hw, my + hh, hw, hh
+            else:
+                w, h = int(mw * 0.6), int(mh * 0.7)
+                x, y = mx + (mw - w) // 2, my + (mh - h) // 2
+            cid = window["address"].split(":", 1)[1]
+            if not window["floating"]:
+                sway_command("[con_id=%s] floating enable" % cid)
+            sway_command("[con_id=%s] resize set width %d px height %d px" % (cid, w, h))
+            sway_command("[con_id=%s] move position %d px %d px" % (cid, x, y))
+            return {"ok": True, "preset": preset, "error": ""}
+        if action == "restore" and len(args) >= 2:
+            state = read_json(STATE, {})
+            saved = state.get("saved") if isinstance(state.get("saved"), dict) else {}
+            address = args[1]
+            if address == "active":
+                window = active_summary()
+                address = window["address"] if window else ""
+            entry = saved.get(address)
+            if not isinstance(entry, dict):
+                return {"ok": False, "error": "nothing saved for that window"}
+            if not focus_address(address):
+                return {"ok": False, "error": "window is gone"}
+            window = active_summary()
+            if window is None:
+                return {"ok": False, "error": "window is gone"}
+            cid = address.split(":", 1)[1]
+            if bool(entry.get("floating")) != bool(window["floating"]):
+                sway_command("[con_id=%s] floating toggle" % cid)
+            if entry.get("floating"):
+                size = entry.get("size") or [0, 0]
+                at = entry.get("at") or [0, 0]
+                sway_command("[con_id=%s] resize set width %d px height %d px" % (cid, int(size[0]), int(size[1])))
+                sway_command("[con_id=%s] move position %d px %d px" % (cid, int(at[0]), int(at[1])))
+            saved.pop(address, None)
+            state["saved"] = saved
+            write_json(STATE, state)
+            return {"ok": True, "address": address}
 
     if action == "move" and len(args) >= 2 and args[1] in ("l", "r", "u", "d"):
         ok = lua_dispatch('hl.dsp.window.move({ direction = "%s" })' % args[1])
@@ -466,9 +730,19 @@ def layout(args):
     return {"ok": False, "error": "unknown layout action"}
 
 
-def quit_pid(pid):
+def quit_pid(pid, force=False):
     if pid <= 1 or pid in (os.getpid(), os.getppid()):
         return False, "refusing"
+    if force:
+        try:
+            os.kill(pid, signal.SIGKILL)
+            return True, ""
+        except ProcessLookupError:
+            return False, "no such process"
+        except PermissionError:
+            return False, "permission denied"
+        except OSError as error:
+            return False, str(error)
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
@@ -516,8 +790,25 @@ def main():
             pid = int(args[1])
         except ValueError:
             raise SystemExit("windows: pid must be a number")
-        ok, error = quit_pid(pid)
+        ok, error = quit_pid(pid, force="--force" in args[2:])
         print(json.dumps({"ok": ok, "error": error}))
+        return
+    if command == "quit-class" and len(args) >= 2:
+        klass = args[1]
+        force = "--force" in args[2:]
+        pids = []
+        for item in list_windows()["windows"]:
+            if str(item.get("class") or "") != klass:
+                continue
+            pid = int(item.get("pid") or 0)
+            if pid > 0 and pid not in pids:
+                pids.append(pid)
+        closed = 0
+        for pid in pids:
+            ok, _error = quit_pid(pid, force=force)
+            if ok:
+                closed += 1
+        print(json.dumps({"ok": True, "class": klass, "closed": closed}))
         return
     if command == "quit-all":
         except_pid = 0
@@ -528,6 +819,7 @@ def main():
                     except_pid = int(args[index + 1])
                 except ValueError:
                     except_pid = 0
+        force = "--force" in args
         pids = []
         for item in list_windows()["windows"]:
             pid = int(item.get("pid") or 0)
@@ -535,13 +827,14 @@ def main():
                 pids.append(pid)
         closed = 0
         for pid in pids:
-            ok, _error = quit_pid(pid)
+            ok, _error = quit_pid(pid, force=force)
             if ok:
                 closed += 1
         print(json.dumps({"ok": True, "closed": closed}))
         return
     raise SystemExit("usage: windows [list | active | focus <address> | maximize [address] | "
-                     "layout <action> | quit <pid> | quit-all [--except <pid>]]")
+                     "layout <action> | quit <pid> [--force] | quit-class <class> [--force] | "
+                     "quit-all [--except <pid>] [--force]]")
 
 
 if __name__ == "__main__":

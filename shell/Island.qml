@@ -306,6 +306,7 @@ Item {
   readonly property bool monitorAlert: MonitorAlerts.alerts.length > 0
   readonly property bool monitorReadout: MonitorAlerts.readoutText !== ""
   readonly property bool notifPing: Features.isInstalled("notchNotifications") && root.notifFlash
+    && !(root.notifier && root.notifier.dnd)
   readonly property var latestNotif: root.notifier && root.notifier.items && root.notifier.items.length > 0
     ? root.notifier.items[0] : null
   readonly property bool notifCard: root.notifPing && root.latestNotif !== null && !root.open && !root.titleMode

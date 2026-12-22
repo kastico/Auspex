@@ -3,9 +3,12 @@
 # Run: python3 tests/test_windows_input.py
 import json
 import os
+import socket
 import stat
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -155,6 +158,41 @@ class WindowsTest(unittest.TestCase):
         data = self.run_adapter("windows", "layout", "monitor", "next")
         self.assertTrue(data["ok"])
         self.assertIn('dispatch hl.dsp.window.move({ workspace = "5" })', self.calls())
+
+    def test_autoquit_watch_quits_selected_app_when_last_window_closes(self):
+        config = self.base / "config"
+        (config / "auspex").mkdir(parents=True)
+        (config / "auspex" / "autoquit.json").write_text(json.dumps({"classes": ["zen"]}), encoding="utf-8")
+        runtime = self.base / "runtime"
+        sock_dir = runtime / "hypr" / "test"
+        sock_dir.mkdir(parents=True)
+        path = sock_dir / ".socket2.sock"
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(str(path))
+        server.listen(1)
+        target = subprocess.Popen(["sleep", "20"])
+        try:
+            window = dict(ZEN_WINDOW, pid=target.pid)
+            self.clients.write_text(json.dumps([window]), encoding="utf-8")
+            env = dict(self.env, XDG_CONFIG_HOME=str(config), XDG_RUNTIME_DIR=str(runtime),
+                       HYPRLAND_INSTANCE_SIGNATURE="test")
+            watcher = subprocess.Popen([str(PLATFORM / "autoquit"), "watch"], env=env)
+            server.settimeout(4)
+            conn, _ = server.accept()
+            time.sleep(0.6)
+            self.clients.write_text("[]", encoding="utf-8")
+            conn.sendall(b"closewindow>>0x1\n")
+            deadline = time.time() + 4
+            while time.time() < deadline and target.poll() is None:
+                time.sleep(0.1)
+            self.assertIsNotNone(target.poll())
+            conn.close()
+            watcher.terminate()
+            watcher.wait(timeout=3)
+        finally:
+            if target.poll() is None:
+                target.kill()
+            server.close()
 
     def test_autoquit_lists_and_toggles_classes(self):
         self.clients.write_text(json.dumps([
