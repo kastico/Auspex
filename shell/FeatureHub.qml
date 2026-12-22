@@ -10,6 +10,7 @@ import Quickshell.Io
 Item {
   id: hub
 
+  property var ui
   property string groupId: Features.groups.length ? String(Features.groups[0].id) : ""
   property string tab: "features"
   property string query: ""
@@ -78,6 +79,7 @@ Item {
     var out = []
     for (var i = 0; i < Features.groups.length; i++) {
       var group = Features.groups[i]
+      if (q === "" && String(group.id) !== hub.groupId) continue
       var all = Features.featuresInGroup(group.id)
       var list = []
       for (var j = 0; j < all.length; j++) {
@@ -387,6 +389,19 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: hub.pickGroup(groupRow.modelData.id)
           }
+        }
+      }
+
+      Item { width: 1; height: 8 }
+
+      HubButton {
+        width: parent.width
+        implicitHeight: 32
+        label: "Island Layout"
+        selected: true
+        onClicked: {
+          if (hub.ui) hub.ui.settingsOpen = false
+          Config.ipc("auspex", "page", "settings")
         }
       }
     }
@@ -916,7 +931,7 @@ Item {
                       width: parent.width
                       visible: hub.missingFor(featureRow.modelData.id).length > 0
                       elide: Text.ElideRight
-                      text: "needs: " + hub.missingFor(featureRow.modelData.id).join(" · ")
+                      text: "Needs: " + hub.missingFor(featureRow.modelData.id).join(" · ")
                       color: Config.color("accent", "#f04a32")
                       font.family: Config.value(Config.font, "family", "monospace")
                       font.pixelSize: 9
@@ -979,7 +994,7 @@ Item {
           }
 
           HubButton {
-            label: "re-check"
+            label: "Re-check"
             onClicked: hub.refreshAccess()
           }
         }
@@ -1169,18 +1184,18 @@ Item {
           }
 
           HubButton {
-            label: hub.shortcutAutostart ? "autostart on" : "autostart off"
+            label: hub.shortcutAutostart ? "Autostart: On" : "Autostart: Off"
             selected: hub.shortcutAutostart
             onClicked: hub.toggleAutostart()
           }
 
           HubButton {
-            label: "apply"
+            label: "Apply"
             onClicked: hub.applyShortcuts()
           }
 
           HubButton {
-            label: "reset"
+            label: "Reset"
             onClicked: hub.resetShortcuts()
           }
         }

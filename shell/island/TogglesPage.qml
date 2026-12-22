@@ -74,29 +74,29 @@ Item {
   function run(id) {
     if (id === "clip") {
       Quickshell.clipboardText = ""
-      page.status = "clipboard cleared"
+      page.status = "Clipboard cleared"
       return
     }
     if (actionProc.running) return
     if (id === "dnd") {
-      page.status = "updating…"
+      page.status = "Updating…"
       actionProc.command = [Config.platformDir + "/toggles", "dnd"]
       actionProc.running = true
       return
     }
     if (id === "appearance") {
-      page.status = "switching appearance…"
+      page.status = "Switching appearance…"
       actionProc.command = [Config.platformDir + "/toggles", "appearance"]
       actionProc.running = true
       return
     }
     if (String(id).indexOf("eject:") === 0) {
-      page.status = "ejecting…"
+      page.status = "Ejecting…"
       actionProc.command = [Config.platformDir + "/toggles", "eject", String(id).slice(6)]
       actionProc.running = true
       return
     }
-    page.status = id === "lock" ? "locking…" : "emptying trash…"
+    page.status = id === "lock" ? "Locking…" : "Emptying trash…"
     actionProc.command = [Config.platformDir + "/toggles", id === "lock" ? "lock" : "empty-trash"]
     actionProc.running = true
   }
@@ -188,7 +188,7 @@ Item {
           anchors.right: parent.right
           anchors.rightMargin: 12
           anchors.verticalCenter: parent.verticalCenter
-          label: toggleRow.modelData.id === "dnd" ? (toggleRow.modelData.active ? "on" : "off") : "run"
+          label: toggleRow.modelData.id === "dnd" ? (toggleRow.modelData.active ? "On" : "Off") : "Run"
           selected: toggleRow.modelData.active === true
           onClicked: page.run(toggleRow.modelData.id)
         }

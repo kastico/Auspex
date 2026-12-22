@@ -82,7 +82,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "shelf · " + page.items.length
+          text: "SHELF · " + page.items.length
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -95,22 +95,22 @@ Item {
           spacing: 6
 
           HubButton {
-            label: "files"
+            label: "Files"
             onClicked: filePicker.open()
           }
 
           HubButton {
-            label: "folder"
+            label: "Folder"
             onClicked: folderPicker.open()
           }
 
           HubButton {
-            label: "park clipboard"
+            label: "Park Clipboard"
             onClicked: Shelf.parkClipboard()
           }
 
           HubButton {
-            label: "clear"
+            label: "Clear"
             enabled: page.items.length > 0
             onClicked: Shelf.clear()
           }
@@ -166,7 +166,7 @@ Item {
           id: addButton
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          label: "add"
+          label: "Add"
           onClicked: page.submit()
         }
       }

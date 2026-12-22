@@ -422,7 +422,7 @@ Item {
         visible: page.showApps && page.apps.length === 0
         width: parent.width
         elide: Text.ElideRight
-        text: "no apps playing · start audio to set its volume"
+        text: "No apps playing — start audio to set its volume"
         color: Config.color("muted", "#98989d")
         font.family: Config.value(Config.font, "family", "Noto Sans")
         font.pixelSize: 9
@@ -446,7 +446,7 @@ Item {
           spacing: 5
 
           Text {
-            text: "play on output"
+            text: "PLAY ON OUTPUT"
             color: Config.color("muted", "#98989d")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 8
@@ -494,7 +494,7 @@ Item {
           Text {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: Sound.micMuted ? "microphone muted" : "microphone"
+            text: Sound.micMuted ? "Microphone Muted" : "Microphone"
             color: Sound.micMuted ? Config.color("accent", "#4c8dff") : Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 10
@@ -503,14 +503,14 @@ Item {
 
           HubButton {
             implicitHeight: 24
-            label: "indicator " + (Sound.micIndicator ? "on" : "off")
+            label: "Indicator: " + (Sound.micIndicator ? "On" : "Off")
             selected: Sound.micIndicator
             onClicked: Sound.toggleMicIndicator()
           }
 
           HubButton {
             implicitHeight: 24
-            label: Sound.micMuted ? "unmute" : "mute"
+            label: Sound.micMuted ? "Unmute" : "Mute"
             selected: Sound.micMuted
             onClicked: Sound.toggleMicMute()
           }
@@ -529,7 +529,7 @@ Item {
           spacing: 4
 
           Text {
-            text: "outputs"
+            text: "OUTPUTS"
             color: Config.color("muted", "#98989d")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 8
@@ -607,14 +607,14 @@ Item {
                 HubButton {
                   visible: page.showPriority
                   implicitHeight: 22
-                  label: Sound.isPreferred(sinkRow.modelData.name) ? "preferred" : "prefer"
+                  label: Sound.isPreferred(sinkRow.modelData.name) ? "Preferred" : "Prefer"
                   selected: Sound.isPreferred(sinkRow.modelData.name)
                   onClicked: Sound.togglePrefer(sinkRow.modelData.name)
                 }
 
                 HubButton {
                   implicitHeight: 22
-                  label: sinkRow.modelData.muted ? "unmute" : "mute"
+                  label: sinkRow.modelData.muted ? "Unmute" : "Mute"
                   selected: sinkRow.modelData.muted
                   onClicked: Sound.toggleSinkMute(sinkRow.modelData)
                 }
@@ -629,7 +629,7 @@ Item {
           spacing: 4
 
           Text {
-            text: "inputs"
+            text: "INPUTS"
             color: Config.color("muted", "#98989d")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 8
@@ -688,14 +688,14 @@ Item {
 
                 HubButton {
                   implicitHeight: 22
-                  label: sourceRow.modelData.default ? "default" : "use"
+                  label: sourceRow.modelData.default ? "Default" : "Use"
                   selected: sourceRow.modelData.default
                   onClicked: Sound.setDefaultSource(sourceRow.modelData.index)
                 }
 
                 HubButton {
                   implicitHeight: 22
-                  label: sourceRow.modelData.muted ? "unmute" : "mute"
+                  label: sourceRow.modelData.muted ? "Unmute" : "Mute"
                   selected: sourceRow.modelData.muted
                   onClicked: Sound.toggleSourceMute(sourceRow.modelData)
                 }

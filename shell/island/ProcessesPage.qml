@@ -99,7 +99,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "processes · " + page.processes.length
+          text: "PROCESSES · " + page.processes.length
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -156,7 +156,7 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             visible: searchInput.text === ""
-            text: "search processes"
+            text: "Search processes"
             color: Config.color("muted", "#8b918f")
             opacity: 0.7
             font.family: Config.value(Config.font, "family", "monospace")

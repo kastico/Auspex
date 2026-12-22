@@ -88,7 +88,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "listening ports · " + page.ports.length
+          text: "LISTENING PORTS · " + page.ports.length
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8

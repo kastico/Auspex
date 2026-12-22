@@ -133,7 +133,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "open apps · " + page.windows.length
+          text: "OPEN APPS · " + page.windows.length
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -152,13 +152,13 @@ Item {
           }
 
           HubButton {
-            label: "others"
+            label: "Others"
             enabled: page.windows.length > 1 && page.activeWindow !== null
             onClicked: page.quitAll(page.activeWindow ? page.activeWindow.pid : 0)
           }
 
           HubButton {
-            label: "quit all"
+            label: "Quit All"
             enabled: page.windows.length > 0
             onClicked: page.quitAll(0)
           }
@@ -267,7 +267,7 @@ Item {
 
             HubButton {
               implicitHeight: 22
-              label: "force"
+              label: "Force"
               onClicked: {
                 if (winRow.modelData.group) page.quitClass(winRow.modelData.class, true)
                 else page.quit(winRow.modelData.pid, true)
@@ -276,7 +276,7 @@ Item {
 
             HubButton {
               implicitHeight: 22
-              label: "quit"
+              label: "Quit"
               onClicked: {
                 if (winRow.modelData.group) page.quitClass(winRow.modelData.class, false)
                 else page.quit(winRow.modelData.pid, false)

@@ -83,7 +83,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "updates · " + page.updates.length
+          text: "UPDATES · " + page.updates.length
             + (page.manager !== "" && page.manager !== "unknown" ? " · " + page.manager : "")
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
@@ -97,13 +97,13 @@ Item {
           spacing: 6
 
           HubButton {
-            label: page.checking ? "checking…" : "check"
+            label: page.checking ? "Checking…" : "Check"
             enabled: !page.checking
             onClicked: page.refresh()
           }
 
           HubButton {
-            label: "run updater"
+            label: "Run Updater"
             enabled: page.updates.length > 0
             onClicked: page.runUpdater()
           }
@@ -173,7 +173,7 @@ Item {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             implicitHeight: 22
-            label: "update"
+            label: "Update"
             onClicked: page.updatePackage(updateRow.modelData)
           }
 

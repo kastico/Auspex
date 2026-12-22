@@ -99,7 +99,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "history · " + page.entries.length
+          text: "CLIPBOARD · " + page.entries.length
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -114,14 +114,14 @@ Item {
           HubButton {
             visible: page.showPlain
             implicitHeight: 24
-            label: "plain text"
+            label: "Plain Text"
             onClicked: Clipboard.makePlain()
           }
 
           HubButton {
             visible: Clipboard.backup
             implicitHeight: 24
-            label: "restore rich"
+            label: "Restore Rich"
             selected: true
             onClicked: Clipboard.restoreRich()
           }
@@ -129,13 +129,13 @@ Item {
           HubButton {
             visible: page.showClean
             implicitHeight: 24
-            label: "clean link"
+            label: "Clean Link"
             onClicked: Clipboard.cleanNow()
           }
 
           HubButton {
             implicitHeight: 24
-            label: "clear"
+            label: "Clear"
             enabled: page.entries.length > 0
             onClicked: Clipboard.clear()
           }
@@ -241,7 +241,7 @@ Item {
                   anchors.left: parent.left
                   anchors.verticalCenter: parent.verticalCenter
                   visible: ignoredInput.text === ""
-                  text: "ignored apps (comma separated)"
+                  text: "Ignored apps (comma separated)"
                   color: Config.color("muted", "#8b918f")
                   opacity: 0.7
                   font.family: Config.value(Config.font, "family", "monospace")
@@ -253,7 +253,7 @@ Item {
             HubButton {
               id: saveApps
               implicitHeight: 22
-              label: "save apps"
+              label: "Save Apps"
               onClicked: Clipboard.setSetting("ignoredApps", page.ignoredText)
             }
           }
@@ -288,7 +288,7 @@ Item {
                   anchors.left: parent.left
                   anchors.verticalCenter: parent.verticalCenter
                   visible: trackingInput.text === ""
-                  text: "tracking params (comma separated)"
+                  text: "Tracking params (comma separated)"
                   color: Config.color("muted", "#8b918f")
                   opacity: 0.7
                   font.family: Config.value(Config.font, "family", "monospace")
@@ -300,7 +300,7 @@ Item {
             HubButton {
               id: saveTracking
               implicitHeight: 22
-              label: "save params"
+              label: "Save Params"
               onClicked: Clipboard.setSetting("trackingParams", page.trackingText)
             }
           }
@@ -354,7 +354,7 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             visible: searchInput.text === ""
-            text: "search clipboard history"
+            text: "Search clipboard history"
             color: Config.color("muted", "#8b918f")
             opacity: 0.7
             font.family: Config.value(Config.font, "family", "monospace")
@@ -391,7 +391,7 @@ Item {
           Text {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: page.query.trim() === "" ? "no clipboard history yet" : "no matches"
+            text: page.query.trim() === "" ? "No clipboard history yet" : "No matches"
             color: Config.color("foreground", "#e6dfd1")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 12

@@ -93,7 +93,7 @@ Item {
 
       Text {
         width: parent.width
-        text: "packages" + (page.helper !== "" ? " · " + page.helper : "")
+        text: "PACKAGES" + (page.helper !== "" ? " · " + page.helper : "")
         color: Config.color("muted", "#8b918f")
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 8
@@ -138,7 +138,7 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             visible: searchInput.text === ""
-            text: "search packages"
+            text: "Search packages"
             color: Config.color("muted", "#8b918f")
             opacity: 0.7
             font.family: Config.value(Config.font, "family", "monospace")
@@ -252,7 +252,7 @@ Item {
             Text {
               anchors.verticalCenter: parent.verticalCenter
               visible: pkgRow.modelData.installed
-              text: "installed"
+              text: "Installed"
               color: Config.color("accent", "#f04a32")
               font.family: Config.value(Config.font, "family", "monospace")
               font.pixelSize: 8

@@ -100,7 +100,7 @@ Item {
     if (Features.isInstalled("notchQueue")) shell.push({ id: "queue", title: "Up next", glyph: "󰐑", page: "queue" })
     if (Features.isInstalled("notchAccessories")) shell.push({ id: "accessories", title: "Accessories", glyph: "󰁹", page: "accessories" })
     shell.push({ id: "tools", title: "Tools", glyph: "▦", page: "tools" })
-    shell.push({ id: "settings", title: "Settings", glyph: "⚙", page: "settings" })
+    shell.push({ id: "settings", title: "Island Layout", glyph: "⚙", page: "settings" })
     var utilities = []
     if (Features.isInstalled("screenshot") || Features.isInstalled("colorPicker") || Features.isInstalled("screenOCR")
         || Features.isInstalled("cameraPreview") || Features.isInstalled("screenRecorder")) {
@@ -247,38 +247,38 @@ Item {
   readonly property string sectionTitle: {
     if (root.extension !== "") return Meta.titleFor(root.extension)
     switch (root.page) {
-    case "agents": return "AI agents"
-    case "music": return "Now playing"
+    case "agents": return "AI Agents"
+    case "music": return "Now Playing"
     case "timer": return "Timer"
     case "notifications": return "Notifications"
     case "downloads": return "Downloads"
     case "companion": return "Companion"
     case "calendar": return "Calendar"
-    case "queue": return "Up next"
+    case "queue": return "Up Next"
     case "accessories": return "Accessories"
     case "watch": return "Watch"
-    case "monitor": return "Monitor"
-    case "mixer": return "Volume mixer"
+    case "monitor": return "System Monitor"
+    case "mixer": return "Volume Mixer"
     case "clipboard": return "Clipboard"
     case "shelf": return "Shelf"
     case "tools": return "Tools"
     case "capture": return "Capture"
-    case "toggles": return "Toggles"
+    case "toggles": return "Quick Toggles"
     case "processes": return "Processes"
     case "ports": return "Ports"
     case "cleaner": return "Cleaner"
     case "updates": return "Updates"
     case "wallpaper": return "Wallpaper"
     case "packages": return "Packages"
-    case "apps": return "Open apps"
-    case "media": return "Media tools"
+    case "apps": return "Open Apps"
+    case "media": return "Media Tools"
     case "uninstaller": return "Uninstaller"
-    case "layout": return "Windows"
-    case "autoquit": return "Auto quit"
+    case "layout": return "Window Layout"
+    case "autoquit": return "Auto Quit"
     case "input": return "Input"
-    case "caffeine": return "Caffeine"
-    case "nightlight": return "Night light"
-    case "settings": return "Settings"
+    case "caffeine": return "Keep Awake"
+    case "nightlight": return "Night Light"
+    case "settings": return "Island Layout"
     }
     return "Auspex"
   }
@@ -848,32 +848,12 @@ Item {
 
     mask: Region {
       id: maskArea
-      Region { item: islandRoot }
-      Region {
-        x: leftTopBtn.x; y: leftTopBtn.y
-        width: leftTopBtn.visible ? leftTopBtn.width : 0
-        height: leftTopBtn.visible ? leftTopBtn.height : 0
-      }
-      Region {
-        x: leftBottomBtn.x; y: leftBottomBtn.y
-        width: leftBottomBtn.visible ? leftBottomBtn.width : 0
-        height: leftBottomBtn.visible ? leftBottomBtn.height : 0
-      }
-      Region {
-        x: rightTopBtn.x; y: rightTopBtn.y
-        width: rightTopBtn.visible ? rightTopBtn.width : 0
-        height: rightTopBtn.visible ? rightTopBtn.height : 0
-      }
-      Region {
-        x: rightBottomBtn.x; y: rightBottomBtn.y
-        width: rightBottomBtn.visible ? rightBottomBtn.width : 0
-        height: rightBottomBtn.visible ? rightBottomBtn.height : 0
-      }
-      Region {
-        x: bottomMusicBtn.x; y: bottomMusicBtn.y
-        width: bottomMusicBtn.visible ? bottomMusicBtn.width : 0
-        height: bottomMusicBtn.visible ? bottomMusicBtn.height : 0
-      }
+      readonly property bool expanded: root.reveal > 0.45
+      x: expanded ? Math.round((overlay.width - root.panelWidth) / 2) - 64 : Math.round(islandRoot.x)
+      y: expanded ? 4 : Math.round(islandRoot.y)
+      width: expanded ? root.panelWidth + 128 : Math.round(islandRoot.width)
+      height: expanded ? Math.round(root.panelHeight) + 64 : Math.round(islandRoot.height)
+      radius: expanded ? root.cornerRadius : root.pillRadius
     }
 
     component SideCircle: Rectangle {
@@ -962,7 +942,7 @@ Item {
       opacity: leftTopBtn.opacity
       glyph: "󰕾"
       onTriggered: {
-        if (Features.isInstalled("soundOutputSwitcher")) Sound.cycleSink()
+        if (root.page === "mixer" && Features.isInstalled("soundOutputSwitcher")) Sound.cycleSink()
         else root.openTab({ id: "mixer", page: "mixer" })
       }
     }

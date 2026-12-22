@@ -133,7 +133,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "media tools"
+          text: "MEDIA TOOLS"
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -144,7 +144,7 @@ Item {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           implicitHeight: 22
-          label: "batch images"
+          label: "Batch Images"
           enabled: !page.running
           onClicked: batchPicker.open()
         }
@@ -193,7 +193,7 @@ Item {
           anchors.rightMargin: 4
           anchors.verticalCenter: parent.verticalCenter
           implicitHeight: 22
-          label: "browse"
+          label: "Browse"
           onClicked: filePicker.open()
         }
       }
@@ -202,25 +202,25 @@ Item {
         spacing: 6
 
         HubButton {
-          label: "compress video"
+          label: "Compress Video"
           enabled: !page.running
           onClicked: page.run("video")
         }
 
         HubButton {
-          label: "compress image"
+          label: "Compress Image"
           enabled: !page.running
           onClicked: page.run("image")
         }
 
         HubButton {
-          label: "make gif"
+          label: "Make GIF"
           enabled: !page.running
           onClicked: page.run("gif")
         }
 
         HubButton {
-          label: "extract text"
+          label: "Extract Text"
           enabled: !page.running
           onClicked: page.run("extract")
         }
@@ -286,7 +286,7 @@ Item {
         }
 
         HubButton {
-          label: "trim"
+          label: "Trim"
           enabled: !page.running
           onClicked: page.run("trim")
         }
@@ -388,7 +388,7 @@ Item {
         }
 
         HubButton {
-          label: "watermark"
+          label: "Watermark"
           enabled: !page.running
           onClicked: page.run("watermark")
         }

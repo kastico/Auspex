@@ -59,12 +59,12 @@ Item {
         spacing: 6
 
         HubButton {
-          label: "say hello"
+          label: "Say Hello"
           onClicked: Companion.greet()
         }
 
         HubButton {
-          label: "greetings " + (Companion.greetingsEnabled ? "on" : "off")
+          label: "Greetings: " + (Companion.greetingsEnabled ? "On" : "Off")
           selected: Companion.greetingsEnabled
           onClicked: {
             Companion.greetingsEnabled = !Companion.greetingsEnabled

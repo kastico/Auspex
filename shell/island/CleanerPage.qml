@@ -168,7 +168,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "cache · " + page.totalMb + " MB"
+          text: "CACHE · " + page.totalMb + " MB"
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -182,18 +182,18 @@ Item {
 
           HubButton {
             implicitHeight: 22
-            label: "+ folder"
+            label: "+ Folder"
             onClicked: folderPicker.open()
           }
 
           HubButton {
             implicitHeight: 22
-            label: "auto: " + page.fmtSchedule(page.scheduleDays)
+            label: "Auto: " + page.fmtSchedule(page.scheduleDays)
             onClicked: page.cycleSchedule()
           }
 
           HubButton {
-            label: page.scanning ? "scanning…" : "scan"
+            label: page.scanning ? "Scanning…" : "Scan"
             enabled: !page.scanning
             onClicked: page.refresh()
           }
@@ -296,7 +296,7 @@ Item {
             }
 
             HubButton {
-              label: page.pendingClean === cacheRow.modelData.name ? "confirm?" : "clean"
+              label: page.pendingClean === cacheRow.modelData.name ? "Confirm?" : "Clean"
               selected: page.pendingClean === cacheRow.modelData.name
               onClicked: page.cleanConfirmed(cacheRow.modelData.name)
             }

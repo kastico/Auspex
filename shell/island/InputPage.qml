@@ -164,7 +164,7 @@ Item {
           spacing: 4
 
           Text {
-            text: "input helper"
+            text: "INPUT HELPER"
             color: Config.color("muted", "#8b918f")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 8
@@ -212,7 +212,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "scroll speed"
+          text: "Scroll Speed"
           color: Config.color("foreground", "#e6dfd1")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 10
@@ -302,7 +302,7 @@ Item {
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
               visible: excludedInput.text === ""
-              text: "excluded apps (comma separated)"
+              text: "Excluded apps (comma separated)"
               color: Config.color("muted", "#8b918f")
               opacity: 0.7
               font.family: Config.value(Config.font, "family", "monospace")
@@ -314,13 +314,13 @@ Item {
         HubButton {
           id: saveExcluded
           implicitHeight: 22
-          label: "save apps"
+          label: "Save Apps"
           onClicked: page.setConfig("excludedApps", page.excludedAppsText)
         }
       }
 
       Text {
-        text: "text snippets · trigger → replacement"
+        text: "TEXT SNIPPETS · TRIGGER → REPLACEMENT"
         color: Config.color("muted", "#8b918f")
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 8
@@ -381,7 +381,7 @@ Item {
         visible: page.snippets.length === 0
         width: parent.width
         elide: Text.ElideRight
-        text: "no snippets yet · add one below"
+        text: "No snippets yet — add one below"
         color: Config.color("muted", "#8b918f")
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 9
@@ -422,7 +422,7 @@ Item {
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             visible: triggerInput.text === ""
-            text: "trigger"
+            text: "Trigger"
             color: Config.color("muted", "#8b918f")
             opacity: 0.7
             font.family: Config.value(Config.font, "family", "monospace")
@@ -473,7 +473,7 @@ Item {
             anchors.top: parent.top
             anchors.topMargin: 6
             visible: replacementInput.text === ""
-            text: "replacement · Ctrl+Enter to add"
+            text: "Replacement · Ctrl+Enter to Add"
             color: Config.color("muted", "#8b918f")
             opacity: 0.7
             font.family: Config.value(Config.font, "family", "monospace")
@@ -485,7 +485,7 @@ Item {
           id: addBtn
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          label: "add"
+          label: "Add"
           onClicked: page.addSnippet()
         }
       }
@@ -505,7 +505,7 @@ Item {
 
         HubButton {
           anchors.left: parent.left
-          label: "re-check"
+          label: "Re-check"
           onClicked: page.refresh()
         }
       }

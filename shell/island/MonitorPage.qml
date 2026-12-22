@@ -331,7 +331,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "monitor"
+          text: "SYSTEM MONITOR"
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -342,7 +342,7 @@ Item {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           implicitHeight: 22
-          label: "⚙ alerts"
+          label: "Alerts"
           selected: page.settingsOpen
           onClicked: page.settingsOpen = !page.settingsOpen
         }
@@ -455,7 +455,7 @@ Item {
         visible: MonitorAlerts.alerts.length > 0
         width: parent.width
         elide: Text.ElideRight
-        text: "alert: " + MonitorAlerts.alerts.map(function(item) { return item.text }).join(" · ")
+        text: "Alert: " + MonitorAlerts.alerts.map(function(item) { return item.text }).join(" · ")
         color: Config.color("accent", "#f04a32")
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 9
@@ -501,7 +501,7 @@ Item {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 implicitHeight: 18
-                label: page.speedRunning ? "testing…" : "test speed"
+                label: page.speedRunning ? "Testing…" : "Test Speed"
                 enabled: !page.speedRunning
                 onClicked: page.runSpeedTest()
               }
@@ -590,7 +590,7 @@ Item {
           spacing: 5
 
           Text {
-            text: "fan control" + (page.fanNote !== "" ? " · " + page.fanNote : "")
+            text: "FAN CONTROL" + (page.fanNote !== "" ? " · " + page.fanNote : "")
             color: Config.color("muted", "#8b918f")
             font.family: Config.value(Config.font, "family", "monospace")
             font.pixelSize: 8

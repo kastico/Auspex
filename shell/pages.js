@@ -30,5 +30,5 @@ var list = [
   { id: "autoquit", title: "Auto quit", glyph: "◁", features: ["autoQuit"] },
   { id: "input", title: "Input", glyph: "◈", features: ["scrollInverter", "scrollHorizontal", "scrollZoom", "focusFollowsMouse", "smoothScroll", "linearScroll", "scrollSpeed", "mouseAcceleration", "mouseNavigation", "mouseButtonShortcuts", "middleClick", "mouseClickDebounce", "keyboardDebounce", "textSnippets", "superKey", "quitWindowProtection"] },
   { id: "capture", title: "Capture", glyph: "󰹑", features: ["screenshot", "colorPicker", "screenOCR", "cameraPreview", "screenRecorder"] },
-  { id: "settings", title: "Island settings", glyph: "⚙", features: ["island"] }
+  { id: "settings", title: "Island Layout", glyph: "⚙", features: ["island"] }
 ]

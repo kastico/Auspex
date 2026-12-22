@@ -118,6 +118,7 @@ PanelWindow {
       anchors.bottom: parent.bottom
 
       FeatureHub {
+        ui: window.ui
         anchors.fill: parent
         anchors.leftMargin: 1
         anchors.rightMargin: 1

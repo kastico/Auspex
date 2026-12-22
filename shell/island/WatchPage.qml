@@ -41,7 +41,7 @@ Item {
         spacing: 6
 
         Text {
-          text: "watched region"
+          text: "WATCHED REGION"
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -71,18 +71,18 @@ Item {
             spacing: 6
 
             HubButton {
-              label: Watch.geometry !== "" ? "region" : "pick region"
+              label: Watch.geometry !== "" ? "Region" : "Pick Region"
               onClicked: Watch.run(["pick"])
             }
 
             HubButton {
-              label: "window"
+              label: "Window"
               onClicked: Watch.run(["set-window"])
             }
 
             HubButton {
               visible: Watch.geometry !== ""
-              label: "clear"
+              label: "Clear"
               onClicked: Watch.run(["clear"])
             }
           }
@@ -106,7 +106,7 @@ Item {
         spacing: 5
 
         Text {
-          text: "alert when text appears"
+          text: "ALERT WHEN TEXT APPEARS"
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -168,7 +168,7 @@ Item {
       }
 
       HubButton {
-        label: "notify " + (Watch.notify ? "on" : "off")
+        label: "Notify: " + (Watch.notify ? "On" : "Off")
         selected: Watch.notify
         onClicked: Watch.run(["config", "set", "notify", Watch.notify ? "off" : "on"])
       }

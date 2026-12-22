@@ -110,7 +110,7 @@ Item {
         Text {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
-          text: "wallpapers · " + page.images.length
+          text: "WALLPAPERS · " + page.images.length
           color: Config.color("muted", "#8b918f")
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 8
@@ -131,13 +131,13 @@ Item {
 
           HubButton {
             implicitHeight: 22
-            label: "folder"
+            label: "Folder"
             onClicked: page.openFolder()
           }
 
           HubButton {
             implicitHeight: 22
-            label: "refresh"
+            label: "Refresh"
             onClicked: page.refresh()
           }
         }
@@ -245,7 +245,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
-            label: wallRow.active ? "current" : "set"
+            label: wallRow.active ? "Current" : "Set"
             selected: wallRow.active
             onClicked: if (!wallRow.active) page.choose(wallRow.modelData.path)
           }

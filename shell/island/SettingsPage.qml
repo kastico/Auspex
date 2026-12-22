@@ -53,7 +53,7 @@ Item {
     { id: "queue", title: "Up next", glyph: "󰐑" },
     { id: "accessories", title: "Accessories", glyph: "󰁹" },
     { id: "tools", title: "Tools", glyph: "▦" },
-    { id: "settings", title: "Settings", glyph: "⚙" },
+    { id: "settings", title: "Island Layout", glyph: "⚙" },
     { id: "capture", title: "Capture", glyph: "󰹑" },
     { id: "caffeine", title: "Caffeine", glyph: "☕" },
     { id: "nightlight", title: "Night light", glyph: "☾" },
@@ -185,7 +185,7 @@ Item {
     Column {
       id: content
       width: flick.width - 8
-      spacing: 12
+      spacing: 10
 
       // ----- Panel layout -----
       Column {
@@ -193,7 +193,7 @@ Item {
         spacing: 6
 
         Text {
-          text: "panel layout"
+          text: "PANEL LAYOUT"
           color: Config.color("muted", "#98989d")
           font.family: Config.value(Config.font, "family", "Noto Sans")
           font.pixelSize: 9
@@ -202,12 +202,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "width · " + page.panelWidth + "px"
+            text: "Width · " + page.panelWidth + "px"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -225,12 +225,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "max height · " + page.panelHeight + "px"
+            text: "Max Height · " + page.panelHeight + "px"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -248,12 +248,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "corner radius · " + page.cornerRadius + "px"
+            text: "Corner Radius · " + page.cornerRadius + "px"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -271,12 +271,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "home tiles per row"
+            text: "Home Tiles per Row"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -286,7 +286,7 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             implicitHeight: 24
-            label: page.tileColumns + " columns"
+            label: page.tileColumns + " Columns"
             onClicked: {
               var values = [3, 4, 5, 6]
               var idx = values.indexOf(page.tileColumns)
@@ -297,12 +297,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "home layout"
+            text: "Home Layout"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -315,14 +315,14 @@ Item {
 
             HubButton {
               implicitHeight: 24
-              label: "grid"
+              label: "Grid"
               selected: page.tileLayout === "grid"
               onClicked: page.setValue("tileLayout", "grid")
             }
 
             HubButton {
               implicitHeight: 24
-              label: "list"
+              label: "List"
               selected: page.tileLayout === "list"
               onClicked: page.setValue("tileLayout", "list")
             }
@@ -331,12 +331,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "floating side buttons"
+            text: "Floating Side Buttons"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -352,12 +352,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "music note button"
+            text: "Music Note Button"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -378,7 +378,7 @@ Item {
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "accent theme"
+            text: "Accent Theme"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -418,7 +418,7 @@ Item {
         spacing: 6
 
         Text {
-          text: "compact island"
+          text: "COMPACT ISLAND"
           color: Config.color("muted", "#98989d")
           font.family: Config.value(Config.font, "family", "Noto Sans")
           font.pixelSize: 9
@@ -427,12 +427,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "agent badges"
+            text: "Agent Badges"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -445,9 +445,9 @@ Item {
 
             Repeater {
               model: [
-                { id: "finished", label: "finish" },
-                { id: "running", label: "running" },
-                { id: "off", label: "off" }
+                { id: "finished", label: "Finish" },
+                { id: "running", label: "Running" },
+                { id: "off", label: "Off" }
               ]
 
               HubButton {
@@ -463,12 +463,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "music artwork + bars"
+            text: "Music Artwork + Bars"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -484,12 +484,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "music wing"
+            text: "Music Wing"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -502,8 +502,8 @@ Item {
 
             Repeater {
               model: [
-                { id: "art", label: "art cover" },
-                { id: "title", label: "song name" }
+                { id: "art", label: "Art Cover" },
+                { id: "title", label: "Song Name" }
               ]
 
               HubButton {
@@ -524,7 +524,7 @@ Item {
         spacing: 6
 
         Text {
-          text: "alert badges"
+          text: "ALERT BADGES"
           color: Config.color("muted", "#98989d")
           font.family: Config.value(Config.font, "family", "Noto Sans")
           font.pixelSize: 9
@@ -533,12 +533,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "when an agent finishes"
+            text: "When an Agent Finishes"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -554,12 +554,12 @@ Item {
 
         Item {
           width: parent.width
-          height: 28
+          height: 26
 
           Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "when an agent needs input"
+            text: "When an Agent Needs Input"
             color: Config.color("foreground", "#f5f5f7")
             font.family: Config.value(Config.font, "family", "Noto Sans")
             font.pixelSize: 11
@@ -580,7 +580,7 @@ Item {
         spacing: 5
 
         Text {
-          text: "home tiles · show, hide and reorder"
+          text: "HOME TILES · SHOW, HIDE AND REORDER"
           color: Config.color("muted", "#98989d")
           font.family: Config.value(Config.font, "family", "Noto Sans")
           font.pixelSize: 9
@@ -595,8 +595,8 @@ Item {
             required property var modelData
             required property int index
             width: parent.width
-            height: 32
-            radius: 9
+            height: 28
+            radius: 8
             color: Config.color("islandSurface", "#14ffffff")
             border.width: 1
             border.color: tileRow.modelData.hidden ? "transparent" : Config.color("border", "#3a3a3c")
@@ -652,7 +652,7 @@ Item {
 
               HubButton {
                 implicitHeight: 22
-                label: tileRow.modelData.hidden ? "show" : "hide"
+                label: tileRow.modelData.hidden ? "Show" : "Hide"
                 selected: !tileRow.modelData.hidden
                 onClicked: page.toggleTile(tileRow.modelData.id)
               }
