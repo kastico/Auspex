@@ -247,9 +247,8 @@ Item {
         EqBars {
           Layout.alignment: Qt.AlignVCenter
           visible: page.playing
-          moving: page.playing
           level: AudioLevel.level
-                levels: AudioLevel.levels
+          levels: AudioLevel.levels
           tint: Config.color("foreground", "#ffffff")
         }
       }

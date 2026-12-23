@@ -4,7 +4,8 @@
 #   island-config set <key> <value>
 # Keys: badges (finished|running|off), musicWings, musicStyle, notifyFinish,
 #       notifyAttention, badgeDuration (ms), width, maxHeight, cornerRadius,
-#       tileColumns, tileLayout (grid|list), compactShape (pill|notch|rect|tab),
+#       tileColumns, tileLayout (grid|list), compactShape (pill|notch|rect),
+#       musicVisual (bars|oscilloscope|border|outer),
 #       sideButtons, musicButton,
 #       translucent, showOutline, attachTop, openMode (hover|click),
 #       leftTopPage, leftBottomPage, hiddenTiles, tileOrder, favorites.
@@ -35,6 +36,7 @@ DEFAULTS = {
     "tileColumns": 5,
     "tileLayout": "grid",
     "compactShape": "pill",
+    "musicVisual": "bars",
     "sideButtons": True,
     "musicButton": True,
     "translucent": True,
@@ -52,7 +54,8 @@ BOOLS = ("musicWings", "notifyFinish", "notifyAttention", "sideButtons", "musicB
 BADGES = ("finished", "running", "off")
 MUSIC_STYLES = ("art", "title")
 TILE_LAYOUTS = ("grid", "list")
-COMPACT_SHAPES = ("pill", "notch", "rect", "tab")
+COMPACT_SHAPES = ("pill", "notch", "rect")
+MUSIC_VISUALS = ("bars", "oscilloscope", "border", "outer")
 OPEN_MODES = ("hover", "click")
 PAGE_TARGETS = ("home", "toggles", "caffeine", "mixer", "monitor", "calendar", "notifications",
                 "tools", "clipboard", "capture", "settings", "music", "agents", "timer",
@@ -186,6 +189,10 @@ def parse(key, raw):
     if key == "compactShape":
         if raw not in COMPACT_SHAPES:
             raise SystemExit("island-config: compactShape expects %s" % "/".join(COMPACT_SHAPES))
+        return raw
+    if key == "musicVisual":
+        if raw not in MUSIC_VISUALS:
+            raise SystemExit("island-config: musicVisual expects %s" % "/".join(MUSIC_VISUALS))
         return raw
     if key in ("hiddenTiles", "tileOrder", "favorites"):
         return parse_list(raw)

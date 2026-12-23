@@ -55,27 +55,31 @@ Item {
   readonly property int pillHeight: Math.max(18, root.barHeight - 4)
   readonly property int pillTop: Math.round((root.barHeight - root.pillHeight) / 2)
   readonly property int pillRadius: Math.round(root.pillHeight / 2)
-  // Compact shape: pill (default), notch (flush to the top edge, square top,
-  // round bottom), rect (small radius) or tab (flush, round top).
+  // Compact shape: pill (default), notch (flush to the top edge with concave
+  // shoulders) or rect (small radius).
   readonly property string compactShape: String(Config.value(root.cfg, "compactShape", "pill"))
-  readonly property bool flushCompact: root.compactShape === "notch" || root.compactShape === "tab"
+  readonly property bool flushCompact: root.compactShape === "notch"
   readonly property real compactHeight: root.flushCompact ? root.barHeight : root.pillHeight
   readonly property real compactY: root.flushCompact ? 0 : root.pillTop
   readonly property real compactTopCorner: {
     if (root.compactShape === "notch") return 0
-    if (root.compactShape === "tab") return Math.min(12, root.pillRadius)
     if (root.compactShape === "rect") return 8
     return root.pillRadius
   }
   readonly property real compactBottomCorner: {
     if (root.compactShape === "notch") return Math.min(12, root.pillRadius)
-    if (root.compactShape === "tab") return 0
     if (root.compactShape === "rect") return 8
     return root.pillRadius
   }
   // Concave shoulders that flare the notch into the top edge, macOS style.
   readonly property real compactShoulder: root.compactShape === "notch" ? Math.min(10, root.pillRadius) : 0
   readonly property real shoulderCorner: root.mix(root.compactShoulder, 0)
+  // Compact music visual: bars, wave, dots, orbit, pulse or border.
+  readonly property string musicVisual: String(Config.value(root.cfg, "musicVisual", "bars"))
+  readonly property color musicAccent: Config.color("accent", "#4c8dff")
+  readonly property bool musicBorderMode: root.musicVisual === "border" || root.musicVisual === "outer"
+  readonly property bool musicBorder: root.musicBorderMode && root.showMusic && root.reveal < 0.4
+  readonly property bool musicBorderOuter: root.musicVisual === "outer" && root.musicBorder
   readonly property int wing: Config.value(root.cfg, "wing", 46)
   readonly property int openDuration: Config.value(root.cfg, "openDuration", 300)
   readonly property int closeDuration: Config.value(root.cfg, "closeDuration", 220)
@@ -386,7 +390,7 @@ Item {
   readonly property real islandWidth: root.mix(root.compactWidth + 2 * root.shoulderCorner, root.panelWidth)
   readonly property real islandHeight: root.mix(root.compactHeight, root.panelHeight)
   readonly property real islandY: root.mix(root.compactY, root.attachTop ? 0 : 10)
-  // Compact shapes: pill, notch, rect or tab. Open it is attached to the top
+  // Compact shapes: pill, notch or rect. Open it is attached to the top
   // edge like a notch, or a floating rounded card when attachTop is off.
   readonly property real topCorner: root.mix(root.compactTopCorner, root.attachTop ? 0 : root.cornerRadius)
   readonly property real bottomCorner: root.mix(root.compactBottomCorner, root.cornerRadius)
@@ -939,7 +943,9 @@ Item {
       y: root.islandY
       width: root.islandWidth
       height: root.islandHeight
-      clip: true
+      // The outward spectrum lives outside the silhouette, so let it breathe
+      // while compact; the open panel keeps its own clipping.
+      clip: !root.musicBorderOuter
       focus: root.open && root.pinned
 
       Component.onCompleted: maskArea.changed()
@@ -1000,6 +1006,19 @@ Item {
         shoulderRadius: root.shoulderCorner
         stroke: root.shapeStroke
         Behavior on stroke { ColorAnimation { duration: 160 } }
+      }
+
+      NotchBorder {
+        anchors.fill: parent
+        visible: root.musicBorder
+        tint: root.musicAccent
+        levels: AudioLevel.levels
+        outer: root.musicVisual === "outer"
+        topRadius: root.compactTopCorner
+        bottomRadius: root.compactBottomCorner
+        shoulder: root.compactShoulder
+        flush: root.compactY === 0
+        headroom: root.islandY
       }
 
       MouseArea {
@@ -1207,9 +1226,9 @@ Item {
               }
 
               EqBars {
-                visible: root.showMusic
+                visible: root.showMusic && !root.musicBorderMode
                 anchors.verticalCenter: parent.verticalCenter
-                moving: root.showMusic && root.reveal < 0.4
+                style: root.musicVisual
                 level: AudioLevel.level
                 levels: AudioLevel.levels
               }
@@ -1382,8 +1401,9 @@ Item {
           }
 
           EqBars {
+            visible: root.showMusic && !root.musicBorderMode
             anchors.verticalCenter: parent.verticalCenter
-            moving: root.titleMode && root.reveal < 0.4
+            style: root.musicVisual
             level: AudioLevel.level
                 levels: AudioLevel.levels
           }

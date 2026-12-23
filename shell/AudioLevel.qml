@@ -12,6 +12,8 @@ QtObject {
 
   property real level: -1
   property var levels: []
+  // Per-band running peak, so quiet tracks still fill the visuals.
+  property var peaks: []
 
   readonly property bool wanted: {
     var tick = Features.revision
@@ -21,6 +23,23 @@ QtObject {
       if (list[i] && list[i].isPlaying) return true
     }
     return false
+  }
+
+
+  // Normalise all bands against one shared, slowly decaying peak. Per-band
+  // peaks flatten the spectrum (every band hits the top); a shared peak keeps
+  // the real balance between bass and treble visible.
+  function normalise(values) {
+    var previous = Number(root.peaks[0]) || 0
+    var top = 0
+    for (var i = 0; i < values.length; i++) top = Math.max(top, values[i])
+    var peak = Math.max(top, previous * 0.97, 0.15)
+    root.peaks = [peak]
+    var out = []
+    for (var j = 0; j < values.length; j++) {
+      out.push(Math.min(1, values[j] / peak))
+    }
+    return out
   }
 
   function sync() {
@@ -50,19 +69,21 @@ QtObject {
         var parts = String(data || "").trim().split(/\s+/)
         if (parts.length > 0 && parts[0] !== "") {
           var values = []
-          var sum = 0
           for (var i = 0; i < parts.length; i++) {
             var value = parseFloat(parts[i])
             if (isNaN(value)) continue
             value = Math.max(0, Math.min(1, value))
             values.push(value)
-            sum += value
           }
+          // Raw per-band values: the visuals do the attack and release per frame.
           if (values.length === 1) {
             root.level = values[0]
           } else if (values.length > 1) {
-            root.levels = values
-            root.level = sum / values.length
+            var normalised = root.normalise(values)
+            var total = 0
+            for (var t = 0; t < normalised.length; t++) total += normalised[t]
+            root.levels = normalised
+            root.level = total / normalised.length
           }
         }
       }
@@ -70,6 +91,7 @@ QtObject {
     onRunningChanged: if (!running) {
       root.level = -1
       root.levels = []
+      root.peaks = []
     }
   }
 }

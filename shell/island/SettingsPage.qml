@@ -31,6 +31,7 @@ Item {
   readonly property int cornerRadius: Config.value(page.cfg, "cornerRadius", 24)
   readonly property int tileColumns: Config.value(page.cfg, "tileColumns", 5)
   readonly property string compactShape: String(Config.value(page.cfg, "compactShape", "pill"))
+  readonly property string musicVisual: String(Config.value(page.cfg, "musicVisual", "bars"))
   readonly property string tileLayout: String(Config.value(page.cfg, "tileLayout", "grid"))
   readonly property bool sideButtons: Config.value(page.cfg, "sideButtons", true)
   readonly property bool musicButton: Config.value(page.cfg, "musicButton", true)
@@ -310,6 +311,12 @@ Item {
     var values = [3, 4, 5, 6]
     var idx = values.indexOf(page.tileColumns)
     page.setValue("tileColumns", values[(idx + 1) % values.length])
+  }
+
+  function cycleMusicVisual() {
+    var values = ["bars", "oscilloscope", "border", "outer"]
+    var idx = values.indexOf(page.musicVisual)
+    page.setValue("musicVisual", values[(idx + 1) % values.length])
   }
 
   function removeInstance(instanceId) {
@@ -1138,39 +1145,176 @@ Item {
 
             Item {
               width: parent.width
-              height: 38
+              height: 92
 
-              Text {
-                anchors.left: parent.left
-                anchors.leftMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Compact shape"
-                color: Config.color("foreground", "#f5f5f7")
-                font.family: Config.value(Config.font, "family", "Noto Sans")
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
+              Column {
+                x: 12
+                y: 8
+                width: parent.width - 24
+                spacing: 6
+
+                Text {
+                  text: "Compact shape"
+                  color: Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 10
+                  font.weight: Font.DemiBold
+                }
+
+                Row {
+                  spacing: 6
+
+                  Repeater {
+                    model: [
+                      { id: "pill", label: "Pill", top: 9, bottom: 9, shoulder: 0 },
+                      { id: "notch", label: "Notch", top: 0, bottom: 9, shoulder: 7 },
+                      { id: "rect", label: "Rect", top: 4, bottom: 4, shoulder: 0 }
+                    ]
+
+                    Rectangle {
+                      id: shapeTile
+                      required property var modelData
+                      readonly property bool picked: page.compactShape === shapeTile.modelData.id
+                      width: (panelCol.width - 24 - 12) / 3
+                      height: 56
+                      radius: 10
+                      color: picked
+                        ? Config.color("selectedFill", "#264c8dff")
+                        : (shapeMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
+                      border.width: 1
+                      border.color: picked
+                        ? Config.color("accent", "#4c8dff")
+                        : Config.color("border", "#3a3a3c")
+                      Behavior on color { ColorAnimation { duration: 100 } }
+
+                      NotchShape {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 9
+                        width: 54
+                        height: 18
+                        fill: Config.color("foreground", "#f5f5f7")
+                        topRadius: shapeTile.modelData.top
+                        bottomRadius: shapeTile.modelData.bottom
+                        shoulderRadius: shapeTile.modelData.shoulder
+                      }
+
+                      Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 7
+                        text: shapeTile.modelData.label
+                        color: shapeTile.picked
+                          ? Config.color("accent", "#4c8dff")
+                          : Config.color("muted", "#98989d")
+                        font.family: Config.value(Config.font, "family", "Noto Sans")
+                        font.pixelSize: 9
+                      }
+
+                      MouseArea {
+                        id: shapeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: page.setValue("compactShape", shapeTile.modelData.id)
+                      }
+                    }
+                  }
+                }
               }
+            }
 
-              Row {
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+            Item {
+              width: parent.width
+              height: 104
 
-                Repeater {
-                  model: [
-                    { id: "pill", label: "Pill" },
-                    { id: "notch", label: "Notch" },
-                    { id: "rect", label: "Rect" },
-                    { id: "tab", label: "Tab" }
-                  ]
+              Column {
+                x: 12
+                y: 8
+                width: parent.width - 24
+                spacing: 6
 
-                  HubButton {
-                    required property var modelData
-                    implicitHeight: 22
-                    label: modelData.label
-                    selected: page.compactShape === modelData.id
-                    onClicked: page.setValue("compactShape", modelData.id)
+                Text {
+                  text: "Music visual"
+                  color: Config.color("foreground", "#f5f5f7")
+                  font.family: Config.value(Config.font, "family", "Noto Sans")
+                  font.pixelSize: 10
+                  font.weight: Font.DemiBold
+                }
+
+                Row {
+                  spacing: 6
+
+                  Repeater {
+                    model: [
+                      { id: "bars", label: "Bars" },
+                      { id: "oscilloscope", label: "Scope" },
+                      { id: "border", label: "Inner" },
+                      { id: "outer", label: "Outer" }
+                    ]
+
+                    Rectangle {
+                      id: visualTile
+                      required property var modelData
+                      readonly property bool picked: page.musicVisual === visualTile.modelData.id
+                      width: (panelCol.width - 24 - 18) / 4
+                      height: 68
+                      radius: 10
+                      color: picked
+                        ? Config.color("selectedFill", "#264c8dff")
+                        : (visualMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
+                      border.width: 1
+                      border.color: picked
+                        ? Config.color("accent", "#4c8dff")
+                        : Config.color("border", "#3a3a3c")
+                      Behavior on color { ColorAnimation { duration: 100 } }
+
+                      Item {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 7
+                        width: 56
+                        height: 28
+
+                        EqBars {
+                          visible: visualTile.modelData.id === "bars" || visualTile.modelData.id === "oscilloscope"
+                          anchors.centerIn: parent
+                          style: visualTile.modelData.id
+                          level: 0.5
+                          levels: [0.45, 0.75, 0.55, 0.8, 0.4]
+                        }
+
+                        NotchBorder {
+                          visible: visualTile.modelData.id === "border" || visualTile.modelData.id === "outer"
+                          anchors.fill: parent
+                          tint: Config.color("accent", "#4c8dff")
+                          levels: [0.45, 0.75, 0.55, 0.8, 0.4]
+                          topRadius: 10
+                          bottomRadius: 10
+                          shoulder: 0
+                          flush: true
+                          outer: visualTile.modelData.id === "outer"
+                        }
+                      }
+
+                      Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 7
+                        text: visualTile.modelData.label
+                        color: visualTile.picked
+                          ? Config.color("accent", "#4c8dff")
+                          : Config.color("muted", "#98989d")
+                        font.family: Config.value(Config.font, "family", "Noto Sans")
+                        font.pixelSize: 9
+                      }
+
+                      MouseArea {
+                        id: visualMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: page.setValue("musicVisual", visualTile.modelData.id)
+                      }
+                    }
                   }
                 }
               }

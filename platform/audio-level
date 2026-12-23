@@ -103,7 +103,10 @@ def main():
     monitor = sink_monitor()
     if monitor == "":
         return
-    command = ["parec", "--raw", "--format=s16le", "--rate=%d" % RATE, "--channels=1", "-d", monitor]
+    # Low latency: without it parec buffers about a second of audio and every
+    # visualiser updates in one-second bursts.
+    command = ["parec", "--raw", "--format=s16le", "--rate=%d" % RATE, "--channels=1",
+               "-d", monitor, "--latency-msec=30", "--process-time-msec=10"]
     try:
         proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
