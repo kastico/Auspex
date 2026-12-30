@@ -513,7 +513,7 @@ PanelWindow {
       border.width: 1
       border.color: Config.color("border", "#2a3035")
 
-      Text {
+      Glyph {
         anchors.left: parent.left
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter

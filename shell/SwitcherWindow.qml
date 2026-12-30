@@ -168,7 +168,7 @@ PanelWindow {
       border.width: 1
       border.color: Config.color("border", "#2a3035")
 
-      Text {
+      Glyph {
         id: searchGlyph
         anchors.left: parent.left
         anchors.leftMargin: 12

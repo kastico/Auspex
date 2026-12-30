@@ -92,7 +92,7 @@ PanelWindow {
           ? Config.color("buttonHover", "#48484a")
           : Config.color("button", "#3a3a3c")
 
-        Text {
+        Glyph {
           anchors.centerIn: parent
           text: "✕"
           color: Config.color("foreground", "#f5f5f7")

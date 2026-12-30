@@ -56,7 +56,7 @@ PanelWindow {
       }
     }
 
-    Text {
+    Glyph {
       anchors.centerIn: parent
       text: "◌"
       color: Config.color("accent", "#f04a32")

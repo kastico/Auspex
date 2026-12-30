@@ -136,18 +136,22 @@ PopupCard {
         radius: Config.value(Config.bar, "chipRadius", 3)
         color: hover.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent"
 
-        Text {
+        Item {
           anchors.verticalCenter: parent.verticalCenter
           anchors.left: parent.left
           anchors.leftMargin: root.rowPadding
           width: root.iconSize
-          horizontalAlignment: Text.AlignHCenter
-          text: deviceRow.modelData && deviceRow.modelData.connected ? "󰂱" : "󰂯"
-          color: deviceRow.modelData && deviceRow.modelData.connected
-            ? Config.color("accent", "#f04a32")
-            : Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: Config.value(Config.font, "size", 12)
+          height: root.iconSize
+
+          Glyph {
+            anchors.centerIn: parent
+            text: deviceRow.modelData && deviceRow.modelData.connected ? "󰂱" : "󰂯"
+            color: deviceRow.modelData && deviceRow.modelData.connected
+              ? Config.color("accent", "#f04a32")
+              : Config.color("muted", "#9a9a9a")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: Config.value(Config.font, "size", 12)
+          }
         }
 
         Text {

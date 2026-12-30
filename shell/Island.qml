@@ -815,7 +815,7 @@ Item {
       border.color: sc.hovered ? Config.color("islandHairlineStrong", "#33ffffff") : Config.color("border", "#2c2c2e")
       Behavior on color { ColorAnimation { duration: 120 } }
 
-      Text {
+      Glyph {
         anchors.centerIn: parent
         text: sc.glyph
         color: sc.hovered ? Config.color("foreground", "#f5f5f7") : Config.color("muted", "#98989d")
@@ -1019,7 +1019,7 @@ Item {
                 NumberAnimation { from: 1.04; to: 1.0; duration: 1100; easing.type: Easing.InOutSine }
               }
 
-              Text {
+              Glyph {
                 anchors.centerIn: parent
                 visible: !compactArt.status || compactArt.status !== Image.Ready
                 text: "♪"
@@ -1095,7 +1095,7 @@ Item {
                 font.pixelSize: 10
               }
 
-              Text {
+              Glyph {
                 visible: root.watchAlert
                 anchors.verticalCenter: parent.verticalCenter
                 text: "◉"
@@ -1113,7 +1113,7 @@ Item {
                 font.pixelSize: 10
               }
 
-              Text {
+              Glyph {
                 visible: root.monitorAlert
                 anchors.verticalCenter: parent.verticalCenter
                 text: "▲"
@@ -1122,7 +1122,7 @@ Item {
                 font.pixelSize: 10
               }
 
-              Text {
+              Glyph {
                 visible: root.notifPing && !root.notifCard
                 anchors.verticalCenter: parent.verticalCenter
                 text: "󰂚"
@@ -1193,7 +1193,7 @@ Item {
             width: 10
             height: parent.height
 
-            Text {
+            Glyph {
               anchors.centerIn: parent
               text: "♪"
               color: Config.color("accent", "#f04a32")
@@ -1281,7 +1281,7 @@ Item {
             font.pixelSize: 10
           }
 
-          Text {
+          Glyph {
             visible: root.watchAlert
             anchors.verticalCenter: parent.verticalCenter
             text: "◉"
@@ -1299,7 +1299,7 @@ Item {
             font.pixelSize: 10
           }
 
-          Text {
+          Glyph {
             visible: root.monitorAlert
             anchors.verticalCenter: parent.verticalCenter
             text: "▲"
@@ -1308,7 +1308,7 @@ Item {
             font.pixelSize: 10
           }
 
-          Text {
+          Glyph {
             visible: root.notifPing
             anchors.verticalCenter: parent.verticalCenter
             text: "󰂚"
@@ -1400,7 +1400,7 @@ Item {
                 : Config.color("surface", "#1c1c1e")
               Behavior on color { ColorAnimation { duration: 120 } }
 
-              Text {
+              Glyph {
                 anchors.centerIn: parent
                 text: "‹"
                 color: Config.color("foreground", "#f5f5f7")
@@ -1430,9 +1430,9 @@ Item {
               border.width: root.searchOpen ? 1 : 0
               border.color: Config.color("border", "#3a3a3c")
               Behavior on color { ColorAnimation { duration: 140 } }
-              Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+              Behavior on Layout.preferredWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-              Text {
+              Glyph {
                 visible: !root.searchOpen
                 anchors.centerIn: parent
                 text: "󰍉"
@@ -1530,7 +1530,7 @@ Item {
                 : "transparent"
               Behavior on color { ColorAnimation { duration: 140 } }
 
-              Text {
+              Glyph {
                 anchors.centerIn: parent
                 text: "⋯"
                 color: root.moreOpen || moreMouse.containsMouse

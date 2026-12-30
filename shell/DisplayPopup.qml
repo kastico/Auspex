@@ -195,7 +195,7 @@ PopupCard {
       visible: root.brightnessAvailable
       spacing: 8
 
-      Text {
+      Glyph {
         text: "󰃞"
         color: Config.color("muted", "#9a9a9a")
         font.family: Config.value(Config.font, "family", "monospace")
@@ -332,7 +332,7 @@ PopupCard {
               ? Config.color("selectedFill", "#14ffffff")
               : Config.color("surface", "#242424")
 
-            Text {
+            Glyph {
               anchors.centerIn: parent
               text: moveButton.modelData.glyph
               color: Config.color("foreground", "#ffffff")

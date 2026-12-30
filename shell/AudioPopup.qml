@@ -137,16 +137,20 @@ PopupCard {
           radius: Config.value(Config.bar, "chipRadius", 3)
           color: hover.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent"
 
-          Text {
+          Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: root.rowPadding
             width: root.iconSize
-            horizontalAlignment: Text.AlignHCenter
-            text: sinkRow.current ? "󰄬" : ""
-            color: Config.color("accent", "#f04a32")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: Config.value(Config.font, "size", 11)
+            height: root.iconSize
+
+            Glyph {
+              anchors.centerIn: parent
+              text: sinkRow.current ? "󰄬" : ""
+              color: Config.color("accent", "#f04a32")
+              font.family: Config.value(Config.font, "family", "monospace")
+              font.pixelSize: Config.value(Config.font, "size", 11)
+            }
           }
 
           Text {
@@ -260,16 +264,20 @@ PopupCard {
           radius: Config.value(Config.bar, "chipRadius", 3)
           color: sourceHover.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent"
 
-          Text {
+          Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: root.rowPadding
             width: root.iconSize
-            horizontalAlignment: Text.AlignHCenter
-            text: sourceRow.current ? "󰄬" : ""
-            color: Config.color("accent", "#f04a32")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: Config.value(Config.font, "size", 11)
+            height: root.iconSize
+
+            Glyph {
+              anchors.centerIn: parent
+              text: sourceRow.current ? "󰄬" : ""
+              color: Config.color("accent", "#f04a32")
+              font.family: Config.value(Config.font, "family", "monospace")
+              font.pixelSize: Config.value(Config.font, "size", 11)
+            }
           }
 
           Text {

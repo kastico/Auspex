@@ -199,7 +199,7 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 2
 
-            Text {
+            Glyph {
               anchors.horizontalCenter: parent.horizontalCenter
               text: ringItem.modelData.glyph || "◆"
               color: Config.color("accent", "#f04a32")

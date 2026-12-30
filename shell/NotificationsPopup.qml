@@ -125,7 +125,7 @@ PopupCard {
               }
             }
 
-            Text {
+            Glyph {
               anchors.top: parent.top
               anchors.right: parent.right
               anchors.topMargin: root.rowPadding

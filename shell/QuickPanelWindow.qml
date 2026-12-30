@@ -204,7 +204,7 @@ PanelWindow {
               : Config.color("islandHairline", "#26f04a32")
             Behavior on color { ColorAnimation { duration: 110 } }
 
-            Text {
+            Glyph {
               anchors.top: parent.top
               anchors.topMargin: 10
               anchors.horizontalCenter: parent.horizontalCenter
@@ -228,7 +228,7 @@ PanelWindow {
               font.bold: true
             }
 
-            Text {
+            Glyph {
               anchors.top: parent.top
               anchors.topMargin: 7
               anchors.right: parent.right
@@ -247,7 +247,7 @@ PanelWindow {
               anchors.topMargin: 5
               spacing: 6
 
-              Text {
+              Glyph {
                 text: "↑"
                 color: Config.color("accent", "#f04a32")
                 font.family: Config.value(Config.font, "family", "monospace")
@@ -259,7 +259,7 @@ PanelWindow {
                 }
               }
 
-              Text {
+              Glyph {
                 text: "↓"
                 color: Config.color("accent", "#f04a32")
                 font.family: Config.value(Config.font, "family", "monospace")

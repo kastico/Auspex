@@ -410,7 +410,7 @@ Item {
       width: parent.width - 12
       spacing: 5
 
-      Text {
+      Glyph {
         visible: choice.glyph !== ""
         anchors.horizontalCenter: parent.horizontalCenter
         text: choice.glyph
@@ -586,7 +586,7 @@ Item {
                     font.weight: Font.Bold
                   }
 
-                  Text {
+                  Glyph {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: "⋯"
@@ -605,7 +605,7 @@ Item {
                   radius: 8
                   color: Config.color("surface", "#2c2c2e")
 
-                  Text {
+                  Glyph {
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
@@ -662,7 +662,7 @@ Item {
                       width: parent.width
                       height: 8
 
-                      Text {
+                      Glyph {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: "󰕾"
@@ -693,7 +693,7 @@ Item {
                       width: parent.width
                       height: 8
 
-                      Text {
+                      Glyph {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: "☀"
@@ -744,7 +744,7 @@ Item {
                         radius: 7
                         color: Config.color("surface", "#2c2c2e")
 
-                        Text {
+                        Glyph {
                           anchors.centerIn: parent
                           text: modelData.glyph
                           color: Config.color("accent", "#4c8dff")
@@ -1479,7 +1479,7 @@ Item {
                           ? Config.color("border", "#3a3a3c")
                           : Config.color("accent", "#4c8dff")
 
-                        Text {
+                        Glyph {
                           visible: !sectionRow.modelData.hidden
                           anchors.centerIn: parent
                           text: "✓"
@@ -1507,7 +1507,7 @@ Item {
                         color: sectionRow.modelData.color
                         opacity: sectionRow.modelData.hidden ? 0.4 : 1
 
-                        Text {
+                        Glyph {
                           anchors.centerIn: parent
                           text: sectionRow.modelData.glyph
                           color: "#ffffff"
@@ -1533,7 +1533,7 @@ Item {
                         font.weight: Font.DemiBold
                       }
 
-                      Text {
+                      Glyph {
                         id: sectionStar
                         anchors.right: sectionArrows.left
                         anchors.rightMargin: 4
@@ -1561,7 +1561,7 @@ Item {
                         spacing: 1
                         visible: sectionRow.selected
 
-                        Text {
+                        Glyph {
                           text: "↑"
                           color: Config.color("accent", "#4c8dff")
                           font.family: Config.value(Config.font, "family", "Noto Sans")
@@ -1575,7 +1575,7 @@ Item {
                           }
                         }
 
-                        Text {
+                        Glyph {
                           text: "↓"
                           color: Config.color("accent", "#4c8dff")
                           font.family: Config.value(Config.font, "family", "Noto Sans")
@@ -1635,7 +1635,7 @@ Item {
                     radius: 8
                     color: page.selectedEntry.color || Config.color("accent", "#4c8dff")
 
-                    Text {
+                    Glyph {
                       anchors.centerIn: parent
                       text: page.selectedEntry.glyph || "◆"
                       color: "#ffffff"
@@ -1692,7 +1692,7 @@ Item {
                     anchors.centerIn: parent
                     spacing: 4
 
-                    Text {
+                    Glyph {
                       anchors.horizontalCenter: parent.horizontalCenter
                       text: page.selectedEntry.glyph || "◆"
                       color: Config.color("accent", "#4c8dff")
@@ -1763,7 +1763,7 @@ Item {
                       : Config.color("islandHairline", "#1fffffff")
                     opacity: gridTile.modelData.hidden ? 0.45 : 1
 
-                    Text {
+                    Glyph {
                       anchors.centerIn: parent
                       anchors.verticalCenterOffset: -6
                       text: gridTile.modelData.glyph
@@ -1794,7 +1794,7 @@ Item {
                       radius: 6
                       color: Config.color("accent", "#4c8dff")
 
-                      Text {
+                      Glyph {
                         anchors.centerIn: parent
                         text: "✓"
                         color: "#ffffff"
@@ -1978,7 +1978,7 @@ Item {
                     ? Config.color("accent", "#4c8dff")
                     : Config.color("islandHairline", "#1fffffff")
 
-                  Text {
+                  Glyph {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: -5
                     text: indicatorTile.modelData.glyph
@@ -2010,7 +2010,7 @@ Item {
                     radius: 6
                     color: Config.color("accent", "#4c8dff")
 
-                    Text {
+                    Glyph {
                       anchors.centerIn: parent
                       text: "✓"
                       color: "#ffffff"

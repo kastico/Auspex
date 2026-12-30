@@ -146,7 +146,7 @@ Item {
           radius: 10
           color: Config.color("islandTile", "#0dffffff")
 
-          Text {
+          Glyph {
             anchors.centerIn: parent
             text: toggleRow.modelData.glyph
             color: Config.color("accent", "#f04a32")

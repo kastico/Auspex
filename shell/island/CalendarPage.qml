@@ -116,7 +116,7 @@ Item {
           radius: 8
           color: prevMouse.containsMouse ? Config.color("islandSurfaceHover", "#1fe6dfd1") : "transparent"
 
-          Text {
+          Glyph {
             anchors.centerIn: parent
             text: "‹"
             color: Config.color("foreground", "#e6dfd1")
@@ -149,7 +149,7 @@ Item {
           radius: 8
           color: nextMouse.containsMouse ? Config.color("islandSurfaceHover", "#1fe6dfd1") : "transparent"
 
-          Text {
+          Glyph {
             anchors.centerIn: parent
             text: "›"
             color: Config.color("foreground", "#e6dfd1")

@@ -126,7 +126,7 @@ Item {
       radius: 15
       color: Config.color("islandTile", "#0dffffff")
 
-      Text {
+      Glyph {
         anchors.centerIn: parent
         text: "♪"
         color: Config.color("accent", "#f04a32")
@@ -200,7 +200,7 @@ Item {
         border.color: Config.color("islandHairlineStrong", "#33ffffff")
         clip: true
 
-        Text {
+        Glyph {
           anchors.centerIn: parent
           visible: !art.status || art.status !== Image.Ready
           text: "♪"
@@ -406,7 +406,7 @@ Item {
             opacity: page.player && page.player.canGoPrevious ? 1 : 0.3
             Behavior on color { ColorAnimation { duration: 100 } }
 
-            Text {
+            Glyph {
               anchors.centerIn: parent
               text: "󰒮"
               color: Config.color("foreground", "#ffffff")
@@ -443,7 +443,7 @@ Item {
               visible: opacity > 0.01
             }
 
-            Text {
+            Glyph {
               anchors.centerIn: parent
               text: page.playing ? "󰏤" : "󰐊"
               color: Config.color("islandBackground", "#101010")
@@ -468,7 +468,7 @@ Item {
             opacity: page.player && page.player.canGoNext ? 1 : 0.3
             Behavior on color { ColorAnimation { duration: 100 } }
 
-            Text {
+            Glyph {
               anchors.centerIn: parent
               text: "󰒭"
               color: Config.color("foreground", "#ffffff")

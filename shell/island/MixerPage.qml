@@ -175,7 +175,7 @@ Item {
       font.weight: Font.DemiBold
     }
 
-    Text {
+    Glyph {
       id: chevron
       anchors.right: parent.right
       anchors.rightMargin: 7
@@ -230,7 +230,7 @@ Item {
             height: 32
             visible: page.outputs.length > 0
 
-            Text {
+            Glyph {
               anchors.left: parent.left
               anchors.leftMargin: 12
               anchors.verticalCenter: parent.verticalCenter
@@ -271,7 +271,7 @@ Item {
             height: 26
             visible: page.master !== null
 
-            Text {
+            Glyph {
               anchors.left: parent.left
               anchors.leftMargin: 12
               anchors.verticalCenter: parent.verticalCenter
@@ -314,7 +314,7 @@ Item {
             height: 30
             visible: page.outputs.length > 0
 
-            Text {
+            Glyph {
               anchors.left: parent.left
               anchors.leftMargin: 12
               anchors.verticalCenter: parent.verticalCenter
@@ -355,7 +355,7 @@ Item {
             height: 30
             visible: page.inputs.length > 0
 
-            Text {
+            Glyph {
               anchors.left: parent.left
               anchors.leftMargin: 12
               anchors.verticalCenter: parent.verticalCenter
@@ -402,7 +402,7 @@ Item {
             height: 26
             visible: page.defaultInput !== null
 
-            Text {
+            Glyph {
               anchors.left: parent.left
               anchors.leftMargin: 12
               anchors.verticalCenter: parent.verticalCenter
@@ -516,7 +516,7 @@ Item {
                 onClicked: Sound.cycleStreamSink(appRow.modelData)
               }
 
-              Text {
+              Glyph {
                 id: appMore
                 anchors.right: parent.right
                 anchors.rightMargin: 12
@@ -554,7 +554,7 @@ Item {
                   font.weight: appRow.boosted ? Font.DemiBold : Font.Normal
                 }
 
-                Text {
+                Glyph {
                   anchors.verticalCenter: parent.verticalCenter
                   visible: Math.round(appSlider.shown) !== 100
                   text: "↺"
@@ -570,7 +570,7 @@ Item {
                   }
                 }
 
-                Text {
+                Glyph {
                   anchors.verticalCenter: parent.verticalCenter
                   text: appRow.modelData.muted ? "󰖁" : "󰕾"
                   color: appRow.modelData.muted ? Config.color("accent", "#4c8dff") : Config.color("muted", "#98989d")

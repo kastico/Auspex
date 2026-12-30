@@ -121,18 +121,22 @@ PopupCard {
         Layout.fillWidth: true
         implicitHeight: root.rowHeight
 
-        Text {
+        Item {
           anchors.verticalCenter: parent.verticalCenter
           anchors.left: parent.left
           anchors.leftMargin: root.rowPadding
           width: root.iconSize
-          horizontalAlignment: Text.AlignHCenter
-          text: wiredRow.modelData && wiredRow.modelData.connected ? "󰈀" : "󰈂"
-          color: wiredRow.modelData && wiredRow.modelData.connected
-            ? Config.color("success", "#67b26f")
-            : Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: Config.value(Config.font, "size", 12)
+          height: root.iconSize
+
+          Glyph {
+            anchors.centerIn: parent
+            text: wiredRow.modelData && wiredRow.modelData.connected ? "󰈀" : "󰈂"
+            color: wiredRow.modelData && wiredRow.modelData.connected
+              ? Config.color("success", "#67b26f")
+              : Config.color("muted", "#9a9a9a")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: Config.value(Config.font, "size", 12)
+          }
         }
 
         Text {
@@ -233,16 +237,20 @@ PopupCard {
         radius: Config.value(Config.bar, "chipRadius", 3)
         color: hover.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent"
 
-        Text {
+        Item {
           anchors.verticalCenter: parent.verticalCenter
           anchors.left: parent.left
           anchors.leftMargin: root.rowPadding
           width: root.iconSize
-          horizontalAlignment: Text.AlignHCenter
-          text: netRow.modelData && netRow.modelData.security === WifiSecurityType.Open ? "󰌿" : "󰌾"
-          color: netRow.connected ? Config.color("accent", "#f04a32") : Config.color("muted", "#9a9a9a")
-          font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: Config.value(Config.font, "size", 10)
+          height: root.iconSize
+
+          Glyph {
+            anchors.centerIn: parent
+            text: netRow.modelData && netRow.modelData.security === WifiSecurityType.Open ? "󰌿" : "󰌾"
+            color: netRow.connected ? Config.color("accent", "#f04a32") : Config.color("muted", "#9a9a9a")
+            font.family: Config.value(Config.font, "family", "monospace")
+            font.pixelSize: Config.value(Config.font, "size", 10)
+          }
         }
 
         Text {

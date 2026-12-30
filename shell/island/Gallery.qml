@@ -195,7 +195,7 @@ Item {
                 width: parent.width - 12
                 spacing: 5
 
-                Text {
+                Glyph {
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: tile.entry.glyph || "◆"
                   color: tile.hovered || tile.current
@@ -243,7 +243,7 @@ Item {
           : Config.color("islandSurface", "#18ffffff")
         Behavior on color { ColorAnimation { duration: 120 } }
 
-        Text {
+        Glyph {
           anchors.centerIn: parent
           text: gallery.expanded ? "⌃" : "⌄"
           color: Config.color("muted", "#98989d")
@@ -316,16 +316,20 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 10
 
-            Text {
+            Item {
               anchors.verticalCenter: parent.verticalCenter
               width: 18
-              horizontalAlignment: Text.AlignHCenter
-              text: listRow.modelData.tile.glyph || "◆"
-              color: listRow.hovered || listRow.current
-                ? Config.color("accent", "#4c8dff")
-                : Config.color("foreground", "#f5f5f7")
-              font.family: Config.value(Config.font, "family", "Noto Sans")
-              font.pixelSize: 15
+              height: 18
+
+              Glyph {
+                anchors.centerIn: parent
+                text: listRow.modelData.tile.glyph || "◆"
+                color: listRow.hovered || listRow.current
+                  ? Config.color("accent", "#4c8dff")
+                  : Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 15
+              }
             }
 
             Text {

@@ -288,7 +288,7 @@ Item {
         border.width: 1
         border.color: Config.color("border", "#3a3a3c")
 
-        Text {
+        Glyph {
           id: searchGlyph
           anchors.left: parent.left
           anchors.leftMargin: 10
@@ -362,17 +362,21 @@ Item {
             : (specialMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
           Behavior on color { ColorAnimation { duration: 120 } }
 
-          Text {
+          Item {
             id: specialGlyph
             anchors.left: parent.left
             anchors.leftMargin: 9
             anchors.verticalCenter: parent.verticalCenter
             width: 20
-            horizontalAlignment: Text.AlignHCenter
-            text: specialRow.modelData.glyph
-            color: specialRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
-            font.family: Config.value(Config.font, "family", "Noto Sans")
-            font.pixelSize: 13
+            height: 20
+
+            Glyph {
+              anchors.centerIn: parent
+              text: specialRow.modelData.glyph
+              color: specialRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 13
+            }
           }
 
           Text {
@@ -429,17 +433,21 @@ Item {
             : (groupMouse.containsMouse ? Config.color("hoverFill", "#14ffffff") : "transparent")
           Behavior on color { ColorAnimation { duration: 120 } }
 
-          Text {
+          Item {
             id: groupGlyph
             anchors.left: parent.left
             anchors.leftMargin: 9
             anchors.verticalCenter: parent.verticalCenter
             width: 20
-            horizontalAlignment: Text.AlignHCenter
-            text: groupRow.modelData.glyph || "◆"
-            color: groupRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
-            font.family: Config.value(Config.font, "family", "Noto Sans")
-            font.pixelSize: 13
+            height: 20
+
+            Glyph {
+              anchors.centerIn: parent
+              text: groupRow.modelData.glyph || "◆"
+              color: groupRow.current ? "#ffffff" : Config.color("accent", "#4c8dff")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 13
+            }
           }
 
           Text {
@@ -769,7 +777,7 @@ Item {
                       radius: 8
                       color: Config.color("selectedFill", "#264c8dff")
 
-                      Text {
+                      Glyph {
                         anchors.centerIn: parent
                         text: presetCard.modelData.glyph || "◆"
                         color: Config.color("accent", "#4c8dff")
@@ -865,7 +873,7 @@ Item {
                     radius: 7
                     color: Config.color("selectedFill", "#26f04a32")
 
-                    Text {
+                    Glyph {
                       anchors.centerIn: parent
                       text: groupCard.modelData.glyph || "◆"
                       color: Config.color("accent", "#f04a32")
@@ -929,7 +937,7 @@ Item {
                     radius: 9
                     color: Config.color("background", "#1c1c1e")
 
-                    Text {
+                    Glyph {
                       anchors.centerIn: parent
                       text: featureRow.modelData.glyph || "◆"
                       color: Config.color("accent", "#4c8dff")
@@ -1097,7 +1105,8 @@ Item {
               Row {
                 spacing: 8
 
-                Text {
+                Glyph {
+                  anchors.verticalCenter: parent.verticalCenter
                   text: capCard.modelData.available ? "●" : "○"
                   color: capCard.modelData.available
                     ? Config.color("success", "#56b7a5")

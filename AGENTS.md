@@ -107,6 +107,9 @@ with a full record (catalog entry, Features, Island wiring) in
 - Restore one module per change, following `parked/README.md`.
 - Never park a shared helper (`EqBars.qml`, `IslandToggle.qml`,
   `widgetMeta.js`, ...) while a kept page uses it.
+- Dead-code cleanup: keep dormant support referenced by
+  `parked/manifest.json` restore snippets and backend adapters; delete only
+  code that neither the kept shell nor a restore snippet references.
 - `platform/` adapters stay until a module is parked for good; they are inert
   without their Feature.
 - Weather is not implemented yet; build it fresh when asked.
@@ -143,6 +146,9 @@ in tests. Never write secrets into the repo.
   when a single bounding rectangle works.
 - Keep `contentHeight` / implicitHeight consistent on pages; `Island` sizes
   the panel from page height.
+- Single icon glyphs use `Glyph` (`shell/Glyph.qml`) so the ink bounds are
+  centred; never centre symbol/Nerd-font glyphs with plain `Text` +
+  `anchors.centerIn` (ADR 0011).
 - Check QML startup for `ERROR|WARN scene|ReferenceError|TypeError|Unable`.
 
 ## Visual direction

@@ -26,7 +26,7 @@ Item {
       radius: 14
       color: Config.color("islandTile", "#0dffffff")
 
-      Text {
+      Glyph {
         anchors.centerIn: parent
         text: "󰂚"
         color: Config.color("accent", "#f04a32")
@@ -169,7 +169,7 @@ Item {
                 ? Config.color("islandSurfaceHover", "#1fe6dfd1")
                 : "transparent"
 
-              Text {
+              Glyph {
                 anchors.centerIn: parent
                 text: "×"
                 color: Config.color("muted", "#8b918f")

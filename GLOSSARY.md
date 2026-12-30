@@ -91,3 +91,8 @@ _Avoid_: profile (for views), layout preset
 **Extension**:
 A third-party or user module under `~/.config/auspex/extensions/<id>/` with a
 manifest and `Module.qml` (Island page) and/or `BarWidget.qml`.
+
+**Glyph**:
+A single icon character rendered by `shell/Glyph.qml`, which centres its ink
+bounds inside buttons, tiles and rows. Not a text label.
+_Avoid_: icon text, symbol span

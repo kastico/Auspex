@@ -31,7 +31,7 @@ Item {
       radius: 14
       color: Config.color("islandTile", "#0dffffff")
 
-      Text {
+      Glyph {
         anchors.centerIn: parent
         text: "✧"
         color: Config.color("accent", "#f04a32")

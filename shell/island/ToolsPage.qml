@@ -37,7 +37,7 @@ Item {
       radius: 14
       color: Config.color("islandTile", "#0dffffff")
 
-      Text {
+      Glyph {
         anchors.centerIn: parent
         text: "▦"
         color: Config.color("accent", "#f04a32")
@@ -124,7 +124,7 @@ Item {
           notifier: page.notifier
         }
 
-        Text {
+        Glyph {
           anchors.right: parent.right
           anchors.top: parent.top
           anchors.rightMargin: 10
