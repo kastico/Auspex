@@ -46,14 +46,6 @@ Item {
     }
     return n
   }
-  readonly property var installedFeatures: {
-    var tick = hub.stateTick
-    var out = []
-    for (var i = 0; i < Features.features.length; i++) {
-      if (Features.isInstalled(Features.features[i].id)) out.push(Features.features[i])
-    }
-    return out
-  }
   readonly property var filteredCaps: {
     var q = hub.query.trim().toLowerCase()
     if (q === "") return hub.caps

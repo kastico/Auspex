@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // Watches the Hyprland event socket for the Quit on close Feature.

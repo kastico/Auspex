@@ -1,6 +1,4 @@
 import QtQuick
-import Quickshell
-import ".."
 
 // Hosts a third-party or user island module from ~/.config/auspex/extensions.
 // The module QML receives `ui`, `notifier`, `moduleId`, `moduleConfig` and a
@@ -14,9 +12,9 @@ Item {
   property var notifier
   property var moduleConfig: ({})
   property real availableHeight: 320
-  readonly property var contentItem: loader.item
+  readonly property var contentItem: loader.status === Loader.Ready ? loader.item : null
   readonly property real contentHeight: Math.min(availableHeight,
-    Math.max(60, loader.item ? (loader.item.implicitHeight > 0 ? loader.item.implicitHeight : (loader.item.height > 0 ? loader.item.height : 120)) : 120) + 4)
+    Math.max(60, contentItem ? (contentItem.implicitHeight > 0 ? contentItem.implicitHeight : (contentItem.height > 0 ? contentItem.height : 120)) : 120) + 4)
 
   function close() {
     if (page.ui && page.ui.island) {
@@ -30,7 +28,7 @@ Item {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.top: parent.top
-    height: Math.max(60, item ? (item.implicitHeight > 0 ? item.implicitHeight : (item.height > 0 ? item.height : 120)) : 120)
+    height: Math.max(60, page.contentItem ? (page.contentItem.implicitHeight > 0 ? page.contentItem.implicitHeight : (page.contentItem.height > 0 ? page.contentItem.height : 120)) : 120)
     active: page.entry !== ""
     source: page.entry !== "" ? "file://" + page.entry : ""
 

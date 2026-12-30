@@ -34,8 +34,6 @@ PanelWindow {
   property string exportAction: ""
   property var recentFiles: []
   property var dragOrigin: null
-  property real dragX: 0
-  property real dragY: 0
 
   readonly property var cropRect: {
     if (win.crop && win.crop.w > 0 && win.crop.h > 0) return win.crop
@@ -519,11 +517,7 @@ PanelWindow {
           }
         }
 
-        Rectangle {
-          Layout.fillWidth: true
-          height: 1
-          color: "transparent"
-        }
+        Item { Layout.fillWidth: true }
 
         HubButton {
           label: "Backdrop: " + win.backdropName
@@ -700,6 +694,8 @@ PanelWindow {
               anchors.fill: parent
               anchors.margins: 3
               source: win.toUrl(thumb.modelData.path)
+              sourceSize.width: 102
+              sourceSize.height: 56
               fillMode: Image.PreserveAspectCrop
               asynchronous: true
               cache: false

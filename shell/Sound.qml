@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // One poller for the Sound Features: outputs, inputs and per-app streams from
@@ -55,10 +54,6 @@ QtObject {
     root.run(["stream", String(stream.index), "sink", "next"])
   }
 
-  function setStreamSink(index, sinkIndex) {
-    root.run(["stream", String(index), "sink", String(sinkIndex)])
-  }
-
   function setSinkVolume(index, percent) {
     root.run(["sink", String(index), "volume", String(Math.max(0, Math.min(150, Math.round(percent))))])
   }
@@ -67,16 +62,8 @@ QtObject {
     root.run(["sink", String(sink.index), "mute", sink.muted ? "off" : "on"])
   }
 
-  function setDefaultSink(sink) {
-    root.run(["default-sink", String(sink.index)])
-  }
-
   function cycleSink() {
     root.run(["cycle-sink"])
-  }
-
-  function togglePin(app) {
-    root.run(["pin", String(app)])
   }
 
   function togglePrefer(name) {
@@ -107,20 +94,8 @@ QtObject {
     root.run(["mic-indicator", root.micIndicator ? "off" : "on"])
   }
 
-  function movePin(app, direction) {
-    root.run(["pin-move", String(app), String(direction)])
-  }
-
-  function movePrefer(name, direction) {
-    root.run(["prefer-move", String(name), String(direction)])
-  }
-
   function isPreferred(name) {
     return root.priority.indexOf(String(name)) >= 0
-  }
-
-  function isPinned(app) {
-    return root.pinned.indexOf(String(app)) >= 0
   }
 
   function handleState(data) {

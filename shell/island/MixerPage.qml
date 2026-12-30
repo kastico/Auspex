@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import ".."
 
 // Volume mixer with horizontal sliders: output, system sounds
@@ -13,7 +12,6 @@ Item {
   readonly property bool showOutputs: Features.isInstalled("soundOutputSwitcher")
   readonly property bool showApps: Features.isInstalled("mixer")
   readonly property bool showInputs: Features.isInstalled("micMute")
-  readonly property bool showPriority: Features.isInstalled("audioPriority")
 
   readonly property var outputs: Sound.sinks
   readonly property var apps: Sound.streams

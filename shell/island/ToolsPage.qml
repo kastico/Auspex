@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import ".."
 import "widgetMeta.js" as Meta
 

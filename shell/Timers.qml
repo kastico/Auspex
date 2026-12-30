@@ -62,18 +62,6 @@ QtObject {
     root.save()
   }
 
-  function resetExtra(id) {
-    var list = root.extraTimers.slice()
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id !== id) continue
-      list[i].left = list[i].total
-      list[i].running = false
-      list[i].finished = false
-    }
-    root.extraTimers = list
-    root.save()
-  }
-
   function removeExtra(id) {
     root.extraTimers = root.extraTimers.filter(function(item) { return item.id !== id })
     root.save()

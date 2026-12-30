@@ -44,6 +44,8 @@ PanelWindow {
       anchors.top: parent.top
       anchors.bottom: bar.top
       source: pin.path !== "" ? "file://" + pin.path.split("/").map(function(p) { return encodeURIComponent(p) }).join("/") : ""
+      sourceSize.width: pin.cardWidth
+      sourceSize.height: Math.round(pin.cardWidth * 9 / 16)
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       cache: false

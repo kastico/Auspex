@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
-import Quickshell
 import Quickshell.Io
 import ".."
 
@@ -93,7 +91,6 @@ Item {
   ]
 
   readonly property int featureTick: Features.revision
-  readonly property int moduleTick: Modules.revision
   readonly property var catalogState: {
     var tick = Modules.revision
     var ft = Features.revision
@@ -185,48 +182,7 @@ Item {
   function tileDesc(id) {
     var m = Modules.module(String(id || ""))
     if (m && String(m.summary || "") !== "") return String(m.summary)
-    var map = {
-      agents: "Follow AI sessions and running tasks.",
-      music: "Your music and playback controls appear here.",
-      timer: "Timers, stopwatch and focus sessions.",
-      notifications: "New system notifications in the island.",
-      downloads: "Files arriving in your download folder.",
-      companion: "A little friend who reacts to what happens.",
-      calendar: "Browse the month and upcoming appointments.",
-      queue: "See the actual upcoming songs from your player.",
-      accessories: "Connected accessories and low battery alerts.",
-      tools: "Hosted tools and widgets.",
-      settings: "Panel layout, tiles and compact island behavior.",
-      capture: "Screenshot, recording and color tools.",
-      caffeine: "Keep the island and session awake.",
-      nightlight: "Warm the display at night.",
-      monitors: "Brightness and display controls.",
-      watch: "Turn part of a window into a live activity.",
-      monitor: "Processor, graphics, memory and network.",
-      mixer: "Playback, volume, brightness and your shortcuts.",
-      clipboard: "Clipboard history and quick restore.",
-      shelf: "Park files, links and text.",
-      toggles: "One-click actions like dark mode and Trash.",
-      processes: "Search and stop running processes.",
-      ports: "Listening ports and their owners.",
-      cleaner: "Clear caches and junk files.",
-      updates: "Available package updates.",
-      wallpaper: "Pick a still wallpaper.",
-      packages: "Search and install packages.",
-      command: "Find and run everything Auspex does.",
-      scratchpad: "Floating pads for short-lived notes.",
-      apps: "Open windows and quit apps.",
-      media: "Compress, trim and convert media.",
-      quick: "Your favourite tools in a floating panel.",
-      radial: "A wheel of favourite actions around the pointer.",
-      cleaning: "Lock input and screen for cleaning.",
-      uninstaller: "Remove apps and their leftovers.",
-      switcher: "Switch apps and windows with previews.",
-      layout: "Arrange windows with presets and snapping.",
-      autoquit: "Quit apps when their last window closes.",
-      input: "Scroll, snippets and input tweaks."
-    }
-    return map[String(id || "")] || "A home tile in the Dynamic Island panel."
+    return "A home tile in the Dynamic Island panel."
   }
 
   function moduleKindLabel(id) {
@@ -311,12 +267,6 @@ Item {
     var values = [3, 4, 5, 6]
     var idx = values.indexOf(page.tileColumns)
     page.setValue("tileColumns", values[(idx + 1) % values.length])
-  }
-
-  function cycleMusicVisual() {
-    var values = ["bars", "oscilloscope", "border", "outer"]
-    var idx = values.indexOf(page.musicVisual)
-    page.setValue("musicVisual", values[(idx + 1) % values.length])
   }
 
   function removeInstance(instanceId) {

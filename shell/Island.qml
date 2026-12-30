@@ -157,11 +157,6 @@ Item {
     }
     return out.length > 0 ? out : [{ label: "", tiles: [] }]
   }
-  readonly property var galleryTiles: {
-    var out = []
-    for (var i = 0; i < root.gallerySections.length; i++) out = out.concat(root.gallerySections[i].tiles)
-    return out
-  }
   readonly property var activeModuleData: {
     var inst = Modules.instance(root.activeModule)
     if (inst) return Modules.module(inst.module)
@@ -170,55 +165,6 @@ Item {
   readonly property var activeModuleConfig: {
     var inst = Modules.instance(root.activeModule)
     return inst && inst.config ? inst.config : ({})
-  }
-  readonly property var monitorFeatureIds: ["monitorCPU", "monitorGPU", "monitorMemory", "monitorNetwork", "monitorDisk", "monitorPower", "connectedDevices", "fanControl"]
-  readonly property var soundFeatureIds: ["mixer", "soundOutputSwitcher", "audioPriority", "micMute"]
-  readonly property var captureFeatureIds: ["screenshot", "colorPicker", "screenOCR", "cameraPreview", "screenRecorder"]
-  readonly property var inputFeatureIds: ["scrollInverter", "scrollHorizontal", "scrollZoom", "focusFollowsMouse",
-    "smoothScroll", "linearScroll", "scrollSpeed", "mouseAcceleration", "mouseNavigation",
-    "mouseButtonShortcuts", "middleClick", "mouseClickDebounce", "keyboardDebounce", "textSnippets",
-    "superKey", "quitWindowProtection"]
-  function anyInstalled(ids) {
-    for (var i = 0; i < ids.length; i++) if (Features.isInstalled(ids[i])) return true
-    return false
-  }
-  readonly property var tabs: {
-    var rev = Features.revision
-    var out = [{ id: "home", title: "Home", glyph: "▦", page: "home" }]
-    if (Features.isInstalled("notchAgents")) out.push({ id: "agents", title: "Agents", glyph: "✦", page: "agents" })
-    out.push({ id: "music", title: "Music", glyph: "♪", page: "music" })
-    if (root.anyInstalled(root.monitorFeatureIds)) out.push({ id: "monitor", title: "System", glyph: "󰍛", page: "monitor" })
-    if (root.anyInstalled(root.soundFeatureIds)) out.push({ id: "mixer", title: "Sound", glyph: "󰕾", page: "mixer" })
-    if (Config.hyprland && (Features.isInstalled("windowLayout") || Features.isInstalled("windowMaximizer"))) {
-      out.push({ id: "windows", title: "Windows", glyph: "▤", page: "layout" })
-    } else if (Config.hyprland && Features.isInstalled("quitApps")) {
-      out.push({ id: "windows", title: "Windows", glyph: "▤", page: "apps" })
-    }
-    if (root.anyInstalled(root.captureFeatureIds)) out.push({ id: "capture", title: "Capture", glyph: "󰹑", page: "capture" })
-    if (Features.isInstalled("clipboardHistory")) out.push({ id: "clipboard", title: "Clipboard", glyph: "▣", page: "clipboard" })
-    if (root.anyInstalled(root.inputFeatureIds)) out.push({ id: "input", title: "Input", glyph: "◈", page: "input" })
-    return out
-  }
-  function tabActive(tab) {
-    if (tab.id === "home") return root.page === "home" && root.extension === ""
-    return root.extension === "" && root.page === tab.page
-  }
-  function openTab(tab) {
-    root.moreOpen = false
-    root.searchOpen = false
-    root.searchText = ""
-    root.activeModule = ""
-    if (tab.window) {
-      if (root.ui) root.ui[tab.window] = true
-      root.close()
-      return
-    }
-    if (tab.ext) root.extension = tab.ext
-    else {
-      root.extension = ""
-      root.page = tab.page
-    }
-    islandRoot.forceActiveFocus()
   }
   readonly property string sectionTitle: {
     if (root.extension !== "") return Meta.titleFor(root.extension)
@@ -243,7 +189,6 @@ Item {
     return a && (a.status === "working" || a.status === "running" || a.status === "attention")
   })
   readonly property bool hasLive: root.liveAgents.length > 0
-  readonly property bool hasAttention: root.agents.some(function(a) { return a && a.status === "attention" })
   readonly property var badgeAgents: root.collectBadges()
   readonly property var shownBadges: root.badgeAgents.slice(0, 3)
   readonly property int extraBadges: Math.max(0, root.badgeAgents.length - 3)

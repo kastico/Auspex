@@ -1,5 +1,4 @@
 import QtQuick
-import ".."
 import "agents.js" as Agents
 
 // Solid provider badge, no glyph or text: one color per agent. Breathes while

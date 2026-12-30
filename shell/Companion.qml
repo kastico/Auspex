@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // The companion's state: its mood and a short line now and then. It reacts

@@ -225,8 +225,6 @@ PanelWindow {
     }
   }
 
-  function runSearch(raw) { window.triggerSearch(raw) }
-
   property FileView snippetsFile: FileView {
     path: Config.userDir + "/snippets.json"
     watchChanges: true

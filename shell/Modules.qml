@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // Three-layer module model:
@@ -14,7 +13,6 @@ Item {
   property var state: ({ "catalog": [], "views": [], "activeView": "", "active": ({ "modules": [], "buttons": {} }) })
   property int revision: 0
   property var queue: []
-  property bool busy: false
 
   readonly property var modules: root.state.catalog || []
   readonly property var views: root.state.views || []
@@ -72,10 +70,6 @@ Item {
     return root.instanceForModule(moduleId) !== null
   }
 
-  function isEnabled(moduleId) {
-    return root.isActiveModule(moduleId)
-  }
-
   function isAvailable(item) {
     if (!item) return false
     if (item.compositor === "hyprland" && !Config.hyprland) return false
@@ -130,11 +124,7 @@ Item {
   }
 
   function next() {
-    if (!root.queue.length) {
-      root.busy = false
-      return
-    }
-    root.busy = true
+    if (!root.queue.length) return
     writeProc.command = [Config.platformDir + "/modules"].concat(root.queue.shift())
     writeProc.running = true
   }
@@ -148,14 +138,6 @@ Item {
   function selectView(id) { root.run(["view", "select", String(id)]) }
   function applyPreset(id) { root.selectView(id) }
   function createView(id, name) { root.run(["view", "create", String(id), String(name)]) }
-  function renameView(id, name) { root.run(["view", "rename", String(id), String(name)]) }
-  function deleteView(id) { root.run(["view", "delete", String(id)]) }
-  function resetView(id) { root.run(["view", "reset", String(id)]) }
-
-  function instanceIdForButton(target) {
-    var inst = root.instanceForModule(String(target || ""))
-    return inst ? String(inst.id) : String(target || "")
-  }
 
   Component.onCompleted: root.refresh()
 

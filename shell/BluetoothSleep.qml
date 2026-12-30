@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // Watches logind sleep/resume for the Bluetooth on sleep Feature through one

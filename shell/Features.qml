@@ -63,13 +63,6 @@ Item {
     return out
   }
 
-  function groupTitle(groupId) {
-    for (var i = 0; i < root.groups.length; i++) {
-      if (root.groups[i].id === groupId) return root.groups[i].title
-    }
-    return String(groupId || "")
-  }
-
   function setInstalled(id, value) {
     root.run(["set", String(id), value ? "on" : "off"])
   }

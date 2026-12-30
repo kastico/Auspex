@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // Publishes Auspex as a StatusNotifierItem tray icon when the session has a

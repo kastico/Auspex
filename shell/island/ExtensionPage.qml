@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import ".."
 import "widgetMeta.js" as Meta
 
@@ -48,6 +47,7 @@ Item {
     case "System": return "SystemPopup.qml"
     case "AiUsage": return "AiUsagePopup.qml"
     case "Notifications": return "NotificationsPopup.qml"
+    case "Sandboxes": return "SandboxesPopup.qml"
     default: return ""
     }
   }
@@ -102,7 +102,7 @@ Item {
     Rectangle {
       id: surface
       width: flick.width - 8
-      height: loader.item ? loader.item.height : 88
+      height: loader.status === Loader.Ready && loader.item ? loader.item.height : 88
       radius: 16
       color: Config.color("islandSurface", "#12ffffff")
       border.width: 1

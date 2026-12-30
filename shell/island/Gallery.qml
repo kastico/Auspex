@@ -24,7 +24,6 @@ Item {
   property int collapsedRows: 2
   signal open(string id)
 
-  readonly property int sectionGap: 8
   readonly property int arrowHeight: 22
   readonly property bool searching: String(gallery.query || "").trim() !== ""
 
