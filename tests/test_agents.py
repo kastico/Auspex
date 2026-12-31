@@ -71,6 +71,7 @@ class AgentsTest(unittest.TestCase):
         self.assertEqual(detail["status"], "working")
         self.assertEqual(detail["session"], str(path))
         self.assertIn("Read AGENTS.md", detail["activity"])
+        self.assertIn("/tmp/proj/AGENTS.md", detail["files"])
 
         self.write_jsonl(path, [
             {"type": "user", "message": {"role": "user", "content": "Please fix the build"}},
@@ -84,6 +85,7 @@ class AgentsTest(unittest.TestCase):
         detail = self.mod.claude_session(self.cwd, self.now - 120, self.now)
         self.assertEqual(detail["status"], "done")
         self.assertEqual(detail["action"], "Fixed the failing test.")
+        self.assertEqual(detail["summary"], "Fixed the failing test.")
 
         self.write_jsonl(path, [
             {"type": "user", "message": {"role": "user", "content": "Pick one"}},
@@ -228,6 +230,14 @@ class AgentsTest(unittest.TestCase):
             self.mod.main(["reply", "not-a-pid", "hello"])
         self.assertFalse(json.loads(out.getvalue())["ok"])
         self.assertEqual(self.mod.reply(1234, ""), {"ok": False, "error": "empty reply"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["interrupt", "not-a-pid"])
+        self.assertFalse(json.loads(out.getvalue())["ok"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["interrupt"])
+        self.assertFalse(json.loads(out.getvalue())["ok"])
 
 
 if __name__ == "__main__":

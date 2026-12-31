@@ -119,6 +119,31 @@ class ModulesTest(unittest.TestCase):
         self.assertTrue(entry["calendar"].endswith("Calendar.qml"))
         self.assertNotIn("module", entry)
 
+    def test_discovers_agents_only_extension(self):
+        ext = self.config / "extensions" / "providers"
+        ext.mkdir(parents=True)
+        (ext / "manifest.json").write_text(json.dumps({
+            "name": "My Provider",
+            "entryPoints": {"agents": "Agents.qml"},
+        }), encoding="utf-8")
+        (ext / "Agents.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+        data = self.run_mod("list")
+        entry = next(m for m in data["catalog"] if m["id"] == "ext:providers")
+        self.assertEqual(entry["title"], "My Provider")
+        self.assertTrue(entry["agents"].endswith("Agents.qml"))
+        self.assertNotIn("module", entry)
+
+    def test_rejects_agents_entry_outside_extension(self):
+        ext = self.config / "extensions" / "escape-agents"
+        ext.mkdir(parents=True)
+        (self.config / "outside.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+        (ext / "manifest.json").write_text(json.dumps({
+            "name": "Escape Agents",
+            "entryPoints": {"agents": "../outside.qml"},
+        }), encoding="utf-8")
+        data = self.run_mod("list")
+        self.assertNotIn("ext:escape-agents", [m["id"] for m in data["catalog"]])
+
     def test_rejects_calendar_entry_outside_extension(self):
         ext = self.config / "extensions" / "escape"
         ext.mkdir(parents=True)

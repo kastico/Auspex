@@ -3,9 +3,9 @@ import QtQuick.Layouts
 import Quickshell.Io
 import ".."
 
-// AI agent sessions as cards: project, action, model, status and elapsed time.
-// The model keeps delegate identity stable while polling updates arrive, so a
-// reply field never loses focus; layouts: list, grid (2 columns) and compact.
+// AI agent sessions. The list keeps delegate identity stable while polling, so
+// a reply field never loses focus; clicking a card opens a full-width detail
+// view with Work/Activity tabs, colour, quick replies and the reply composer.
 Item {
   id: page
 
@@ -15,23 +15,52 @@ Item {
   property int cardGap: 8
   property int emptyHeight: 108
   property string expandedKey: ""
+  property string filter: "all"
+  property int visibleCount: 0
   property var colorEdits: ({})
   property var colorQueue: []
   property int agentsRevision: 0
   signal activated(var agent)
   signal replyRequested(var agent, string text)
+  signal interruptRequested(var agent)
   signal pinRequested()
 
   readonly property string layout: String(Config.value(Config.tokens.island || ({}), "agentsLayout", "list"))
   readonly property int gridColumns: page.layout === "grid" ? 2 : 1
   readonly property bool compact: page.layout === "compact"
 
-  ListModel { id: agentModel }
+  readonly property var activeAgent: {
+    var rev = page.agentsRevision
+    if (page.expandedKey === "") return null
+    var found = page.agentByKey(page.expandedKey)
+    return found && found.id ? found : null
+  }
 
   readonly property int contentHeight: page.agents.length === 0
     ? page.emptyHeight
-    : agentGrid.implicitHeight
+    : (page.activeAgent ? detailBody.implicitHeight : listBody.implicitHeight)
   implicitHeight: page.contentHeight
+
+  readonly property var filterOptions: [
+    { id: "all", label: "All " + (page.agents || []).length },
+    { id: "working", label: "Working " + page.statusCount("working") },
+    { id: "waiting", label: "Waiting " + page.statusCount("waiting") },
+    { id: "idle", label: "Idle " + page.statusCount("idle") }
+  ]
+
+  ListModel { id: agentModel }
+
+  function statusCount(kind) {
+    var list = page.agents || []
+    var n = 0
+    for (var i = 0; i < list.length; i++) {
+      var status = String(list[i] && list[i].status || "")
+      if (kind === "working" && (status === "working" || status === "running")) n++
+      else if (kind === "waiting" && status === "attention") n++
+      else if (kind === "idle" && (status === "idle" || status === "done")) n++
+    }
+    return n
+  }
 
   function keyOf(agent) {
     if (!agent) return ""
@@ -67,6 +96,23 @@ Item {
     page.expandedKey = page.expandedKey === key ? "" : key
   }
 
+  function matchesFilter(agent) {
+    var status = String(agent && agent.status || "")
+    if (page.filter === "working") return status === "working" || status === "running"
+    if (page.filter === "waiting") return status === "attention"
+    if (page.filter === "idle") return status === "idle" || status === "done"
+    return true
+  }
+
+  function listAgents() {
+    var out = []
+    var list = page.agents || []
+    for (var i = 0; i < list.length; i++) {
+      if (page.matchesFilter(list[i])) out.push(list[i])
+    }
+    return out
+  }
+
   function pickColor(agent, color) {
     var key = page.keyOf(agent)
     var value = (color === "" || color === null) ? null : String(color)
@@ -88,7 +134,8 @@ Item {
   }
 
   function syncModel() {
-    var list = page.agents || []
+    var list = page.listAgents()
+    page.visibleCount = list.length
     var keys = []
     var present = {}
     for (var i = 0; i < list.length; i++) {
@@ -96,6 +143,12 @@ Item {
       if (!key || present[key]) continue
       present[key] = true
       keys.push(key)
+    }
+    var allPresent = {}
+    var all = page.agents || []
+    for (var a = 0; a < all.length; a++) {
+      var allKey = page.keyOf(all[a])
+      if (allKey) allPresent[allKey] = true
     }
     for (var row = agentModel.count - 1; row >= 0; row--) {
       if (!present[agentModel.get(row).agentKey]) agentModel.remove(row)
@@ -105,7 +158,7 @@ Item {
     for (var j = 0; j < keys.length; j++) {
       if (!known[keys[j]]) agentModel.append({ agentKey: keys[j] })
     }
-    if (page.expandedKey !== "" && !present[page.expandedKey]) page.expandedKey = ""
+    if (page.expandedKey !== "" && !allPresent[page.expandedKey]) page.expandedKey = ""
     if (page.expandedKey === "" && agentModel.count === keys.length) {
       for (var target = 0; target < keys.length; target++) {
         if (agentModel.get(target).agentKey !== keys[target]) {
@@ -122,6 +175,7 @@ Item {
   }
 
   onAgentsChanged: page.syncModel()
+  onFilterChanged: page.syncModel()
   Component.onCompleted: page.syncModel()
 
   Process {
@@ -129,12 +183,13 @@ Item {
     command: []
     onRunningChanged: {
       if (!running) {
-        Services.refreshAgents()
+        AgentSources.refresh()
         page.runColor()
       }
     }
   }
 
+  // ----- Empty state -----
   RowLayout {
     visible: page.agents.length === 0
     anchors.left: parent.left
@@ -164,7 +219,7 @@ Item {
 
       Text {
         Layout.fillWidth: true
-        text: "no agents working"
+        text: "No agents working"
         color: Config.color("foreground", "#ffffff")
         elide: Text.ElideRight
         font.family: Config.value(Config.font, "family", "monospace")
@@ -173,7 +228,7 @@ Item {
 
       Text {
         Layout.fillWidth: true
-        text: "running pi, opencode, claude and codex sessions show up here"
+        text: "Running pi, opencode, claude and codex sessions show up here"
         color: Config.color("muted", "#9a9a9a")
         elide: Text.ElideRight
         font.family: Config.value(Config.font, "family", "monospace")
@@ -182,68 +237,167 @@ Item {
     }
   }
 
+  // ----- List view -----
   Flickable {
-    id: agentFlick
-    visible: page.agents.length > 0
+    id: listFlick
+    visible: page.agents.length > 0 && page.activeAgent === null
     anchors.fill: parent
     clip: true
     contentWidth: width
-    contentHeight: agentGrid.implicitHeight
+    contentHeight: listBody.implicitHeight
     boundsBehavior: Flickable.StopAtBounds
     flickableDirection: Flickable.VerticalFlick
     interactive: contentHeight > height
 
-    Grid {
-      id: agentGrid
-      width: agentFlick.width - 8
-      columns: page.gridColumns
-      columnSpacing: page.cardGap
-      rowSpacing: page.cardGap
+    Column {
+      id: listBody
+      width: listFlick.width - 8
+      spacing: 10
 
-      Repeater {
-        model: agentModel
+      IslandSegmented {
+        width: parent.width
+        height: 30
+        options: page.filterOptions
+        current: page.filter
+        onPicked: function(id) { page.filter = id }
+      }
 
-        AgentCard {
-          id: cardItem
-          required property string agentKey
-          width: page.gridColumns > 1
-            ? Math.max(120, (agentGrid.width - page.cardGap * (page.gridColumns - 1)) / page.gridColumns)
-            : agentGrid.width
-          height: cardItem.implicitHeight
-          agent: {
-            var rev = page.agentsRevision
-            return page.agentByKey(cardItem.agentKey)
+      Text {
+        visible: page.visibleCount === 0
+        width: parent.width
+        height: 36
+        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Text.AlignHCenter
+        text: "No agents in this view"
+        color: Config.color("muted", "#9a9a9a")
+        font.family: Config.value(Config.font, "family", "monospace")
+        font.pixelSize: 10
+      }
+
+      Grid {
+        id: agentGrid
+        width: parent.width
+        columns: page.gridColumns
+        columnSpacing: page.cardGap
+        rowSpacing: page.cardGap
+
+        Repeater {
+          model: agentModel
+
+          AgentCard {
+            id: cardItem
+            required property string agentKey
+            width: page.gridColumns > 1
+              ? Math.max(120, (agentGrid.width - page.cardGap * (page.gridColumns - 1)) / page.gridColumns)
+              : agentGrid.width
+            height: cardItem.implicitHeight
+            agent: {
+              var rev = page.agentsRevision
+              return page.agentByKey(cardItem.agentKey)
+            }
+            nowMs: page.nowMs
+            compact: page.compact
+            collapsedHeight: page.compact ? 60 : page.cardHeight
+            expanded: false
+            tintHex: {
+              var edits = page.colorEdits
+              return page.colorOf(cardItem.agent)
+            }
+            tintAuto: {
+              var edits = page.colorEdits
+              return page.isAuto(cardItem.agent)
+            }
+            onActivated: page.activated(cardItem.agent)
+            onReplyRequested: function(text) { page.replyRequested(cardItem.agent, text) }
+            onInterruptRequested: page.interruptRequested(cardItem.agent)
+            onColorPicked: function(color) { page.pickColor(cardItem.agent, color) }
+            onPinRequested: page.pinRequested()
+            onToggled: page.toggleExpanded(cardItem.agent)
           }
-          nowMs: page.nowMs
-          compact: page.compact
-          collapsedHeight: page.compact ? 60 : page.cardHeight
-          expanded: page.expandedKey !== "" && page.expandedKey === cardItem.agentKey
-          tintHex: {
-            var edits = page.colorEdits
-            return page.colorOf(cardItem.agent)
-          }
-          tintAuto: {
-            var edits = page.colorEdits
-            return page.isAuto(cardItem.agent)
-          }
-          onActivated: page.activated(cardItem.agent)
-          onReplyRequested: function(text) { page.replyRequested(cardItem.agent, text) }
-          onColorPicked: function(color) { page.pickColor(cardItem.agent, color) }
-          onPinRequested: page.pinRequested()
-          onToggled: page.toggleExpanded(cardItem.agent)
         }
       }
     }
 
     Rectangle {
-      visible: agentFlick.contentHeight > agentFlick.height
+      visible: listFlick.contentHeight > listFlick.height
       width: 3
-      height: Math.max(18, agentFlick.height * agentFlick.height / agentFlick.contentHeight)
+      height: Math.max(18, listFlick.height * listFlick.height / listFlick.contentHeight)
       radius: 1.5
       color: Config.color("islandScroll", "#33ffffff")
-      x: agentFlick.width - 3
-      y: agentFlick.contentHeight > agentFlick.height
-        ? agentFlick.contentY / (agentFlick.contentHeight - agentFlick.height) * (agentFlick.height - height)
+      x: listFlick.width - 3
+      y: listFlick.contentHeight > listFlick.height
+        ? listFlick.contentY / (listFlick.contentHeight - listFlick.height) * (listFlick.height - height)
+        : 0
+    }
+  }
+
+  // ----- Detail view -----
+  Flickable {
+    id: detailFlick
+    visible: page.activeAgent !== null
+    anchors.fill: parent
+    clip: true
+    contentWidth: width
+    contentHeight: detailBody.implicitHeight
+    boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
+    interactive: contentHeight > height
+
+    Column {
+      id: detailBody
+      width: detailFlick.width - 8
+      spacing: 10
+
+      RowLayout {
+        width: parent.width
+        height: 28
+
+        HubButton {
+          implicitHeight: 28
+          label: "‹ All Agents"
+          onClicked: page.expandedKey = ""
+        }
+
+        Item { Layout.fillWidth: true }
+      }
+
+      AgentCard {
+        id: detailCard
+        width: parent.width
+        height: implicitHeight
+        agent: {
+          var rev = page.agentsRevision
+          return page.activeAgent || ({})
+        }
+        nowMs: page.nowMs
+        expanded: true
+        compact: false
+        tintHex: {
+          var edits = page.colorEdits
+          return page.colorOf(page.activeAgent)
+        }
+        tintAuto: {
+          var edits = page.colorEdits
+          return page.isAuto(page.activeAgent)
+        }
+        onActivated: page.activated(detailCard.agent)
+        onReplyRequested: function(text) { page.replyRequested(detailCard.agent, text) }
+        onInterruptRequested: page.interruptRequested(detailCard.agent)
+        onColorPicked: function(color) { page.pickColor(detailCard.agent, color) }
+        onPinRequested: page.pinRequested()
+        onToggled: page.expandedKey = ""
+      }
+    }
+
+    Rectangle {
+      visible: detailFlick.contentHeight > detailFlick.height
+      width: 3
+      height: Math.max(18, detailFlick.height * detailFlick.height / detailFlick.contentHeight)
+      radius: 1.5
+      color: Config.color("islandScroll", "#33ffffff")
+      x: detailFlick.width - 3
+      y: detailFlick.contentHeight > detailFlick.height
+        ? detailFlick.contentY / (detailFlick.contentHeight - detailFlick.height) * (detailFlick.height - height)
         : 0
     }
   }

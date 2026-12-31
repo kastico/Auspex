@@ -101,3 +101,8 @@ _Avoid_: icon text, symbol span
 A calendar extension (`entryPoints.calendar`) that supplies events to the
 Calendar page through `Calendar.qml`; app integrations such as Proton or
 Tutanota Calendar live here, never in the Calendar core.
+
+**Agent source**:
+An agent extension (`entryPoints.agents`) that supplies AI agent sessions to
+the AI Agents page through `AgentSources` and may handle reply/interrupt for
+those agents; built-in sessions come from `platform/agents`.

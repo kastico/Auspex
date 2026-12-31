@@ -23,7 +23,7 @@ Item {
   // The screen this island is drawn on. Standalone there is no bar window to
   // inherit it from; shell.qml assigns it from Quickshell.screens.
   property var screen
-  readonly property var agents: Services.agents
+  readonly property var agents: AgentSources.agents
   property var lastAgents: null
   property bool open: false
   property bool hovered: false
@@ -644,8 +644,14 @@ Item {
 
   function replyAgent(agent, text) {
     var body = String(text || "").trim()
-    if (!agent || !agent.pid || !agent.windowPid || body === "") return
-    Quickshell.execDetached([Config.platformDir + "/agents", "reply", String(agent.pid), body])
+    if (!agent || body === "") return
+    if (!AgentSources.reply(agent, body)) return
+    root.close()
+  }
+
+  function interruptAgent(agent) {
+    if (!agent) return
+    if (!AgentSources.interrupt(agent)) return
     root.close()
   }
 
@@ -693,7 +699,7 @@ Item {
       root.searchOpen = false
       root.searchText = ""
     } else {
-      Services.refreshAgents()
+      AgentSources.refresh()
       if (root.page === "nightlight" && !nightLightRead.running) nightLightRead.running = true
     }
   }
@@ -837,10 +843,10 @@ Item {
   }
 
   Connections {
-    target: Services
+    target: AgentSources
     function onAgentsChanged() {
-      root.detectEvents(root.lastAgents, Services.agents)
-      root.lastAgents = Services.agents
+      root.detectEvents(root.lastAgents, AgentSources.agents)
+      root.lastAgents = AgentSources.agents
       root.nowMs = Date.now()
     }
   }
@@ -1781,6 +1787,7 @@ Item {
               emptyHeight: root.emptyHeight
               onActivated: function(agent) { root.focusAgent(agent) }
               onReplyRequested: function(agent, text) { root.replyAgent(agent, text) }
+              onInterruptRequested: function(agent) { root.interruptAgent(agent) }
               onPinRequested: {
                 if (root.ui) root.ui.islandPinned = true
                 else root.open = true

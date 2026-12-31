@@ -156,7 +156,8 @@ def extension_entries():
             if entry:
                 break
         calendar_entry = valid_entry(folder, points.get("calendar"))
-        if not entry and not calendar_entry:
+        agents_entry = valid_entry(folder, points.get("agents"))
+        if not entry and not calendar_entry and not agents_entry:
             continue
         item = {
             "id": "ext:" + name,
@@ -175,6 +176,8 @@ def extension_entries():
             item["module"] = entry
         if calendar_entry:
             item["calendar"] = calendar_entry
+        if agents_entry:
+            item["agents"] = agents_entry
         out.append(item)
     return out
 

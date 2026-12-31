@@ -1,5 +1,6 @@
 singleton Config 1.0 Config.qml
 singleton Calendar 1.0 Calendar.qml
+singleton AgentSources 1.0 AgentSources.qml
 singleton CoverPalette 1.0 CoverPalette.qml
 singleton Services 1.0 Services.qml
 singleton Features 1.0 Features.qml

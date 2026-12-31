@@ -1,0 +1,12 @@
+{
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "1.0.0",
+  "description": "Agent source for the Auspex AI Agents page.",
+  "author": "",
+  "glyph": "✦",
+  "color": "#bf5af2",
+  "entryPoints": {
+    "agents": "Agents.qml"
+  }
+}

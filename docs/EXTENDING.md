@@ -137,3 +137,36 @@ the user's calendar dirs.
 
 They appear in the catalog as `widget:<Name>` and can be added to any view
 like any other module.
+
+### Agent source extensions
+
+Coding-agent providers plug into the AI Agents page the same way calendar apps
+plug into Calendar. Add `"agents": "Agents.qml"` to `entryPoints`; an
+extension with only an agents entry is discovered without appearing as an
+Island module:
+
+```json
+{
+  "name": "My Provider",
+  "entryPoints": { "agents": "Agents.qml" }
+}
+```
+
+`Agents.qml` is trusted local QML and exposes:
+
+- `property var agents` — array of
+  `{ key, id, name, status, project, prompt, action, model, color, activity,
+  summary, files, started, elapsed, cwd, sandbox }`; assign a new array
+  whenever it changes. `key` must be stable across refreshes; `status` is one
+  of `working`, `running`, `attention`, `idle`, `done`.
+- optional `function refresh()` — called when the source loads or refreshes.
+- optional `function reply(key, text)` — deliver a reply from the Island.
+- optional `function interrupt(key)` — stop/cancel the agent.
+- optional `property string moduleId`, `extensionDir`, `platformDir` — filled
+  by the shell before `refresh()`.
+
+The `AgentSources` singleton merges base sessions from `platform/agents` with
+every agent source, sorts by status, normalizes fields and routes `reply` /
+`interrupt` back to the source that owns the agent (base sessions fall back to
+`platform/agents reply|interrupt`). Sources load only while `notchAgents` is
+installed. `templates/agents-extension` is a copyable starting point.

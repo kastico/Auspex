@@ -3,6 +3,7 @@
 #   agents                      -> the live sessions list
 #   agents color <key> <#hex|auto>  persist a per-instance color
 #   agents reply <pid> <text>   focus the agent window and type a reply
+#   agents interrupt <pid>      focus the agent window and send Escape
 # {"agents":[{"id":"pi","name":"Pi","pid":123,"state":"running","status":"working",
 #   "elapsed":42,"started":1700000000,"project":"Auspex","cwd":"/...",
 #   "title":"...","prompt":"...","action":"Read AGENTS.md","model":"...",
@@ -222,6 +223,19 @@ def add_step(steps, text, limit=6):
     del steps[limit:]
 
 
+def add_file(files, args, limit=8):
+    if not isinstance(args, dict):
+        return
+    path = args.get("path") or args.get("filePath") or args.get("file_path") or args.get("file") or ""
+    if not path:
+        return
+    label = shorten(str(path), 52)
+    if label in files:
+        files.remove(label)
+    files.insert(0, label)
+    del files[limit:]
+
+
 def first_line(text, limit=64):
     for line in str(text or "").splitlines():
         line = line.strip()
@@ -346,6 +360,8 @@ def pi_session(cwd, started, now):
     last_role = ""
     last_stop = ""
     activity = []
+    files = []
+    summary = ""
     for raw in tail_lines(path):
         try:
             entry = json.loads(raw)
@@ -380,10 +396,12 @@ def pi_session(cwd, started, now):
             if tools:
                 for name, args in tools:
                     add_step(activity, format_tool(name, args))
+                    add_file(files, args)
                 action = format_tool(tools[-1][0], tools[-1][1])
             if text:
                 cleaned = re.sub(r"[#*`>_]+", " ", text)
                 text_fallback = shorten(cleaned, 64)
+                summary = shorten(cleaned, 260)
                 add_step(activity, text_fallback)
                 if not tools:
                     action = text_fallback
@@ -428,6 +446,8 @@ def pi_session(cwd, started, now):
         "mtime": mtime,
         "session": path,
         "activity": activity,
+        "summary": summary,
+        "files": files,
     }
 
 
@@ -507,6 +527,8 @@ def opencode_session(cwd, now):
         action = ""
         latest_part = None
         activity = []
+        files = []
+        summary = ""
         if "session_part" in tables:
             part_rows = conn.execute(
                 "SELECT data FROM session_part WHERE session_id = ? AND type IN ('tool', 'text', 'reasoning')"
@@ -519,10 +541,14 @@ def opencode_session(cwd, now):
                     if part.get("type") == "tool":
                         state = part.get("state") or {}
                         add_step(activity, format_tool(part.get("name"), state.get("input") or {}))
+                        add_file(files, state.get("input") or {})
                     elif part.get("type") == "reasoning":
                         add_step(activity, "Thinking…")
                     else:
-                        add_step(activity, shorten(part.get("text", ""), 64))
+                        text = part.get("text", "")
+                        add_step(activity, shorten(text, 64))
+                        if not summary:
+                            summary = shorten(re.sub(r"[#*`>_]+", " ", str(text)), 260)
                 except Exception:
                     continue
             tool_row = conn.execute(
@@ -572,6 +598,8 @@ def opencode_session(cwd, now):
             "cost": float(row["cost"] or 0),
             "session": str(sid),
             "activity": activity,
+            "summary": summary,
+            "files": files,
         }
     except Exception:
         return None
@@ -632,6 +660,8 @@ def claude_session(cwd, started, now):
     last_role = last_stop = last_tool = ""
     tokens_out = 0
     activity = []
+    files = []
+    summary = ""
     for raw in tail_lines(path):
         try:
             entry = json.loads(raw)
@@ -683,11 +713,13 @@ def claude_session(cwd, started, now):
             if tools:
                 for name, args in tools:
                     add_step(activity, format_tool(name, args))
+                    add_file(files, args)
                 last_tool = str(tools[-1][0] or "")
                 action = format_tool(tools[-1][0], tools[-1][1])
             elif texts:
                 cleaned = re.sub(r"[#*`>_]+", " ", " ".join(texts))
                 text_fallback = shorten(cleaned, 64)
+                summary = shorten(cleaned, 260)
                 action = text_fallback
                 add_step(activity, text_fallback)
                 last_tool = ""
@@ -713,6 +745,8 @@ def claude_session(cwd, started, now):
         "tokens_out": tokens_out,
         "session": path,
         "activity": activity,
+        "summary": summary,
+        "files": files,
     }
 
 
@@ -755,6 +789,8 @@ def codex_session(cwd, started, now):
     completed = False
     attention = False
     activity = []
+    files = []
+    summary = ""
     for line in read_text(path, 131072).splitlines()[:60]:
         try:
             entry = json.loads(line)
@@ -798,6 +834,7 @@ def codex_session(cwd, started, now):
                         pass
             elif ptype == "agent_message" and payload.get("message"):
                 text_fallback = shorten(payload.get("message"), 64)
+                summary = shorten(re.sub(r"[#*`>_]+", " ", str(payload.get("message"))), 260)
                 action = text_fallback
                 add_step(activity, text_fallback)
         elif kind == "response_item":
@@ -817,6 +854,7 @@ def codex_session(cwd, started, now):
                     last_tool = ""
                 elif role == "assistant" and joined.strip():
                     text_fallback = shorten(re.sub(r"[#*`>_]+", " ", joined), 64)
+                    summary = shorten(re.sub(r"[#*`>_]+", " ", joined), 260)
                     action = text_fallback
                     add_step(activity, text_fallback)
                     last_role = "assistant"
@@ -832,6 +870,7 @@ def codex_session(cwd, started, now):
                 last_tool = name
                 action = format_tool(name, raw_args if isinstance(raw_args, dict) else {})
                 add_step(activity, action)
+                add_file(files, raw_args)
                 last_role = "assistant"
             elif ptype == "local_shell_call":
                 act = payload.get("action") or {}
@@ -864,6 +903,8 @@ def codex_session(cwd, started, now):
         "tokens_out": tokens_out,
         "session": path,
         "activity": activity,
+        "summary": summary,
+        "files": files,
     }
 
 
@@ -899,6 +940,8 @@ def generic_jsonl_session(roots, cwd, started, now):
     last_role = ""
     tokens_out = 0
     activity = []
+    files = []
+    summary = ""
     recent = (now - mtime) <= ACTIVE_WINDOW
     for raw in tail_lines(path):
         try:
@@ -929,6 +972,7 @@ def generic_jsonl_session(roots, cwd, started, now):
                                 args = {"command": args}
                         action = format_tool(name, args if isinstance(args, dict) else {})
                         add_step(activity, action)
+                        add_file(files, args)
                         last_role = "assistant"
         tools = entry.get("tool_calls") if isinstance(entry.get("tool_calls"), list) else []
         if tools:
@@ -942,6 +986,7 @@ def generic_jsonl_session(roots, cwd, started, now):
                     args = {"command": args}
             action = format_tool(fn.get("name"), args if isinstance(args, dict) else {})
             add_step(activity, action)
+            add_file(files, args)
             last_role = "assistant"
         if role == "user" and texts:
             joined = " ".join(t for t in texts if t.strip())
@@ -953,6 +998,7 @@ def generic_jsonl_session(roots, cwd, started, now):
         elif role == "assistant" and texts:
             cleaned = re.sub(r"[#*`>_]+", " ", " ".join(texts))
             text_fallback = shorten(cleaned, 64)
+            summary = shorten(cleaned, 260)
             add_step(activity, text_fallback)
             if not action:
                 action = text_fallback
@@ -979,6 +1025,8 @@ def generic_jsonl_session(roots, cwd, started, now):
         "tokens_out": tokens_out,
         "session": path,
         "activity": activity,
+        "summary": summary,
+        "files": files,
     }
 
 
@@ -1075,6 +1123,16 @@ def type_reply(text):
     return False, "wtype not installed"
 
 
+def send_key(key):
+    if shutil.which("wtype"):
+        result = subprocess.run(["wtype", "-k", key], capture_output=True, timeout=5)
+        return result.returncode == 0, "" if result.returncode == 0 else "wtype failed"
+    if os.environ.get("XDG_SESSION_TYPE") == "x11" and shutil.which("xdotool"):
+        result = subprocess.run(["xdotool", "key", key], capture_output=True, timeout=5)
+        return result.returncode == 0, "" if result.returncode == 0 else "xdotool failed"
+    return False, "wtype not installed"
+
+
 def reply(pid, text):
     body = " ".join(str(text or "").split())
     if not body:
@@ -1083,6 +1141,14 @@ def reply(pid, text):
         return {"ok": False, "error": "no window for agent"}
     time.sleep(0.25)
     ok, error = type_reply(body)
+    return {"ok": ok, "error": error}
+
+
+def interrupt(pid):
+    if not focus_agent_window(pid):
+        return {"ok": False, "error": "no window for agent"}
+    time.sleep(0.2)
+    ok, error = send_key("Escape")
     return {"ok": ok, "error": error}
 
 
@@ -1118,6 +1184,17 @@ def main(argv=None):
             print(json.dumps({"ok": False, "error": "pid must be an integer"}))
             return
         print(json.dumps(reply(pid, " ".join(args[2:])), separators=(",", ":")))
+        return
+    if args and args[0] == "interrupt":
+        if len(args) < 2:
+            print(json.dumps({"ok": False, "error": "usage: agents interrupt <pid>"}))
+            return
+        try:
+            pid = int(args[1])
+        except ValueError:
+            print(json.dumps({"ok": False, "error": "pid must be an integer"}))
+            return
+        print(json.dumps(interrupt(pid), separators=(",", ":")))
         return
 
     now = time.time()
@@ -1223,6 +1300,10 @@ def main(argv=None):
         entry["key"] = key
         if detail.get("activity"):
             entry["activity"] = detail["activity"]
+        if detail.get("summary"):
+            entry["summary"] = detail["summary"]
+        if detail.get("files"):
+            entry["files"] = detail["files"]
         if detail.get("tokens_out"):
             entry["tokensOut"] = detail["tokens_out"]
         if detail.get("cost"):
