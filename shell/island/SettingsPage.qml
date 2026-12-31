@@ -20,6 +20,8 @@ Item {
   readonly property var cfg: Config.tokens.island || ({})
   readonly property var favorites: Array.isArray(page.cfg.favorites) ? page.cfg.favorites : []
   readonly property string badgeMode: Config.value(page.cfg, "badges", "finished")
+  readonly property string badgeStyle: String(Config.value(page.cfg, "badgeStyle", "multi"))
+  readonly property string agentsLayout: String(Config.value(page.cfg, "agentsLayout", "list"))
   readonly property bool musicWings: Config.value(page.cfg, "musicWings", true)
   readonly property string musicStyle: Config.value(page.cfg, "musicStyle", "art")
   readonly property bool notifyFinish: Config.value(page.cfg, "notifyFinish", true)
@@ -1198,6 +1200,7 @@ Item {
                     model: [
                       { id: "bars", label: "Bars" },
                       { id: "oscilloscope", label: "Scope" },
+                      { id: "round-scope", label: "Round" },
                       { id: "border", label: "Inner" },
                       { id: "outer", label: "Outer" }
                     ]
@@ -1206,7 +1209,7 @@ Item {
                       id: visualTile
                       required property var modelData
                       readonly property bool picked: page.musicVisual === visualTile.modelData.id
-                      width: (panelCol.width - 24 - 18) / 4
+                      width: (panelCol.width - 24 - 24) / 5
                       height: 68
                       radius: 10
                       color: picked
@@ -1225,11 +1228,12 @@ Item {
                         height: 28
 
                         EqBars {
-                          visible: visualTile.modelData.id === "bars" || visualTile.modelData.id === "oscilloscope"
+                          visible: visualTile.modelData.id === "bars" || visualTile.modelData.id === "oscilloscope" || visualTile.modelData.id === "round-scope"
                           anchors.centerIn: parent
                           style: visualTile.modelData.id
                           level: 0.5
                           levels: [0.45, 0.75, 0.55, 0.8, 0.4]
+                          wave: [0, 0.4, 0.8, 0.2, -0.5, -0.9, -0.3, 0.3, 0.7, 0.1, -0.6, -0.2, 0.5, 0.9, 0.2, -0.4, -0.8, -0.1, 0.4, 0.6, -0.2, -0.7, 0.1, 0.5, 0.3, -0.5, -0.3, 0.2, 0.6, 0]
                         }
 
                         NotchBorder {
@@ -1917,6 +1921,117 @@ Item {
               desc: "Show a compact badge when a session is waiting for you."
               checked: page.notifyAttention
               onToggled: page.setValue("notifyAttention", page.notifyAttention ? "off" : "on")
+            }
+          }
+        }
+
+        Rectangle {
+          width: parent.width
+          height: agentOptsCol.implicitHeight + 16
+          radius: 14
+          color: Config.color("surface", "#2c2c2e")
+          border.width: 1
+          border.color: Config.color("islandHairline", "#1fffffff")
+
+          Column {
+            id: agentOptsCol
+            x: 12
+            y: 10
+            width: parent.width - 24
+            spacing: 8
+
+            Text {
+              text: "AI agents"
+              color: Config.color("foreground", "#f5f5f7")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 11
+              font.weight: Font.DemiBold
+            }
+
+            Text {
+              width: parent.width
+              wrapMode: Text.WordWrap
+              text: "Choose how working agents look in the compact island and on the AI Agents page."
+              color: Config.color("muted", "#98989d")
+              font.family: Config.value(Config.font, "family", "Noto Sans")
+              font.pixelSize: 8
+            }
+
+            Item {
+              width: parent.width
+              height: 28
+
+              Text {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Compact badge"
+                color: Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+              }
+
+              Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                HubButton {
+                  implicitHeight: 22
+                  label: "Multiple"
+                  selected: page.badgeStyle === "multi"
+                  onClicked: page.setValue("badgeStyle", "multi")
+                }
+
+                HubButton {
+                  implicitHeight: 22
+                  label: "Gradient"
+                  selected: page.badgeStyle === "gradient"
+                  onClicked: page.setValue("badgeStyle", "gradient")
+                }
+              }
+            }
+
+            Item {
+              width: parent.width
+              height: 28
+
+              Text {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Agents page"
+                color: Config.color("foreground", "#f5f5f7")
+                font.family: Config.value(Config.font, "family", "Noto Sans")
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+              }
+
+              Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                HubButton {
+                  implicitHeight: 22
+                  label: "List"
+                  selected: page.agentsLayout === "list"
+                  onClicked: page.setValue("agentsLayout", "list")
+                }
+
+                HubButton {
+                  implicitHeight: 22
+                  label: "Grid"
+                  selected: page.agentsLayout === "grid"
+                  onClicked: page.setValue("agentsLayout", "grid")
+                }
+
+                HubButton {
+                  implicitHeight: 22
+                  label: "Compact"
+                  selected: page.agentsLayout === "compact"
+                  onClicked: page.setValue("agentsLayout", "compact")
+                }
+              }
             }
           }
         }

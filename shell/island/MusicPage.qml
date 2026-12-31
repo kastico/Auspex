@@ -1,5 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
+import QtQuick.Effects
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
 import ".."
@@ -18,8 +21,12 @@ Item {
   readonly property real length: page.hasPlayer && page.active.length > 0 ? page.active.length : 1
   readonly property real progress: Math.max(0, Math.min(1, page.position / page.length))
   readonly property bool canSeek: page.hasPlayer && page.active.canSeek && page.active.positionSupported
-  readonly property color tint: Config.color("accent", "#f04a32")
-  property real pulse: 0
+  readonly property color tint: CoverPalette.primary
+  readonly property color tint2: CoverPalette.secondary
+  readonly property string artUrl: page.player && page.player.trackArtUrl ? String(page.player.trackArtUrl) : ""
+  property real smoothEnergy: 0
+  property real auraAngle: 0
+  property real coverAngle: 0
   property bool lyricsEnabled: Features.isInstalled("notchLyrics")
   property string trackKey: (page.player && page.player.trackTitle ? page.player.trackTitle : "") + "|" + (page.player && page.player.trackArtist ? page.player.trackArtist : "")
   property var lyricLines: []
@@ -61,8 +68,12 @@ Item {
   }
 
   onTrackKeyChanged: page.fetchLyrics()
+  onArtUrlChanged: CoverPalette.use(page.artUrl)
   onLyricsEnabledChanged: page.fetchLyrics()
-  Component.onCompleted: page.fetchLyrics()
+  Component.onCompleted: {
+    page.fetchLyrics()
+    CoverPalette.use(page.artUrl)
+  }
 
   Process {
     id: lyricsProc
@@ -84,11 +95,19 @@ Item {
     }
   }
 
-  SequentialAnimation on pulse {
-    running: page.playing
-    loops: Animation.Infinite
-    NumberAnimation { from: 0; to: 1; duration: 1400; easing.type: Easing.InOutSine }
-    NumberAnimation { from: 1; to: 0; duration: 1400; easing.type: Easing.InOutSine }
+  Timer {
+    interval: 16
+    repeat: true
+    running: page.visible
+    onTriggered: {
+      var target = page.playing && AudioLevel.level >= 0
+        ? Math.max(0, Math.min(1, AudioLevel.level)) : 0
+      page.smoothEnergy += (target - page.smoothEnergy) * (target > page.smoothEnergy ? 0.24 : 0.08)
+      if (page.playing) {
+        page.auraAngle += 0.55 + page.smoothEnergy * 2.4
+        page.coverAngle = (page.coverAngle + 0.10 + page.smoothEnergy * 0.45) % 360
+      }
+    }
   }
 
   onPlayerChanged: page.position = page.player ? page.player.position : 0
@@ -114,6 +133,54 @@ Item {
     page.position = target
   }
 
+  // Full-card background layer: covers the entire Island panel (header + page)
+  // and is clipped to the panel's rounded corners.
+  Item {
+    id: vizClip
+    anchors.fill: parent
+    anchors.leftMargin: -16
+    anchors.rightMargin: -16
+    anchors.topMargin: -66
+    anchors.bottomMargin: -14
+    visible: page.hasPlayer
+
+    readonly property int cornerRad: Config.value(Config.tokens.island || ({}), "cornerRadius", 24)
+    readonly property int topRad: Config.value(Config.tokens.island || ({}), "attachTop", true) ? 0 : cornerRad
+
+    MusicVisualizer {
+      id: visualizer
+      anchors.fill: parent
+      visible: false
+      live: page.visible
+      primary: page.tint
+      secondary: page.tint2
+      levels: AudioLevel.levels
+      level: AudioLevel.level
+      active: page.playing
+    }
+
+    Rectangle {
+      id: visMask
+      anchors.fill: parent
+      visible: false
+      color: "#ffffff"
+      antialiasing: true
+      topLeftRadius: vizClip.topRad
+      topRightRadius: vizClip.topRad
+      bottomLeftRadius: vizClip.cornerRad
+      bottomRightRadius: vizClip.cornerRad
+      layer.enabled: true
+      layer.smooth: true
+      layer.samples: 4
+    }
+
+    OpacityMask {
+      anchors.fill: parent
+      source: visualizer
+      maskSource: visMask
+    }
+  }
+
   // ----- Empty ---------------------------------------------------------------
   RowLayout {
     visible: !page.hasPlayer
@@ -129,7 +196,7 @@ Item {
       Glyph {
         anchors.centerIn: parent
         text: "♪"
-        color: Config.color("accent", "#f04a32")
+        color: page.tint
         font.family: Config.value(Config.font, "family", "monospace")
         font.pixelSize: 20
       }
@@ -168,57 +235,111 @@ Item {
     spacing: 14
 
     Item {
-      Layout.preferredWidth: 88
-      Layout.preferredHeight: 88
+      Layout.preferredWidth: 124
+      Layout.preferredHeight: 124
       Layout.alignment: Qt.AlignTop
 
-      scale: page.playing ? 1.0 + page.pulse * 0.022 : 0.94
-      Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+      scale: page.playing ? 1.0 + page.smoothEnergy * 0.018 : 0.96
+      Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-      // Breathing glow behind the artwork while the track plays.
-      Rectangle {
+      AlbumAura {
         anchors.centerIn: parent
-        width: 112 + page.pulse * 8
-        height: width
-        radius: width / 2
-        color: Qt.rgba(page.tint.r, page.tint.g, page.tint.b, page.playing ? 0.04 + page.pulse * 0.04 : 0.025)
+        width: 124
+        height: 124
+        primary: page.tint
+        secondary: page.tint2
+        energy: page.smoothEnergy
+        angle: page.auraAngle
+        active: page.playing
       }
 
       Rectangle {
         anchors.centerIn: parent
-        width: 98 + page.pulse * 3
-        height: width
-        radius: 28
-        color: Qt.rgba(page.tint.r, page.tint.g, page.tint.b, page.playing ? 0.10 + page.pulse * 0.06 : 0.06)
-      }
-
-      Rectangle {
-        anchors.fill: parent
-        radius: 20
+        width: 100
+        height: 100
+        radius: 50
+        antialiasing: true
         color: Config.color("islandTile", "#0dffffff")
-        border.width: 1
-        border.color: Config.color("islandHairlineStrong", "#33ffffff")
-        clip: true
 
         Glyph {
           anchors.centerIn: parent
-          visible: !art.status || art.status !== Image.Ready
+          visible: artImage.status !== Image.Ready
           text: "♪"
-          color: Config.color("accent", "#f04a32")
+          color: page.tint
           font.family: Config.value(Config.font, "family", "monospace")
-          font.pixelSize: 26
+          font.pixelSize: 30
         }
+      }
+
+      // Circular artwork: fixed circular mask, artwork rotates inside it so
+      // the mask edge stays static and smooth.
+      Item {
+        id: art
+        anchors.centerIn: parent
+        width: 100
+        height: 100
+        visible: false
 
         Image {
-          id: art
-          anchors.fill: parent
-          source: page.player && page.player.trackArtUrl ? page.player.trackArtUrl : ""
+          id: artImage
+          anchors.centerIn: parent
+          width: 100
+          height: 100
+          source: page.artUrl
           fillMode: Image.PreserveAspectCrop
           asynchronous: true
           cache: true
-          sourceSize.width: 176
-          sourceSize.height: 176
+          smooth: true
+          rotation: page.coverAngle
+          sourceSize.width: 400
+          sourceSize.height: 400
         }
+      }
+
+      Rectangle {
+        id: artMask
+        anchors.centerIn: parent
+        visible: false
+        width: 100
+        height: 100
+        radius: 50
+        color: "#ffffff"
+        antialiasing: true
+        layer.enabled: true
+        layer.smooth: true
+        layer.samples: 4
+      }
+
+      OpacityMask {
+        anchors.centerIn: parent
+        width: 100
+        height: 100
+        source: art
+        maskSource: artMask
+      }
+
+      // Soft inner rim blends the cover edge into the aura.
+      Rectangle {
+        anchors.centerIn: parent
+        width: 100
+        height: 100
+        radius: 50
+        color: "transparent"
+        border.width: 6
+        border.color: Qt.rgba(page.tint.r, page.tint.g, page.tint.b, 0.14)
+      }
+
+      // Clean, antialiased rim hugging the cover edge.
+      Rectangle {
+        anchors.centerIn: parent
+        width: 100
+        height: 100
+        radius: 50
+        antialiasing: true
+        color: "transparent"
+        border.width: 3
+        border.color: page.tint
+        opacity: 1
       }
     }
 
@@ -243,13 +364,6 @@ Item {
           font.bold: true
         }
 
-        EqBars {
-          Layout.alignment: Qt.AlignVCenter
-          visible: page.playing
-          level: AudioLevel.level
-          levels: AudioLevel.levels
-          tint: Config.color("foreground", "#ffffff")
-        }
       }
 
       Text {
@@ -286,7 +400,7 @@ Item {
           text: page.lyricLine
           color: page.lyricStatus !== "" && page.lyricLine === page.lyricStatus
             ? Config.color("muted", "#9a9a9a")
-            : Config.color("accent", "#f04a32")
+            : page.tint2
           font.family: Config.value(Config.font, "family", "monospace")
           font.pixelSize: 10
         }
@@ -345,8 +459,22 @@ Item {
             width: Math.max(4, Math.min(track.width, track.width * page.progress))
             height: parent.height
             radius: 2
-            color: page.tint
+            gradient: Gradient {
+              orientation: Gradient.Horizontal
+              GradientStop { position: 0; color: page.tint }
+              GradientStop { position: 1; color: page.tint2 }
+            }
             Behavior on width { NumberAnimation { duration: 1000; easing.type: Easing.Linear } }
+          }
+
+          Rectangle {
+            width: 16
+            height: 16
+            radius: 8
+            x: Math.max(0, Math.min(track.width - width, progressFill.width - width / 2))
+            y: (track.height - height) / 2
+            color: page.tint
+            opacity: page.playing ? 0.16 + page.smoothEnergy * 0.22 : 0.08
           }
 
           Rectangle {
@@ -355,8 +483,8 @@ Item {
             radius: 4
             x: Math.max(0, Math.min(track.width - width, progressFill.width - width / 2))
             y: (track.height - height) / 2
-            color: page.tint
-            opacity: page.playing ? 0.85 + page.pulse * 0.15 : 0.65
+            color: page.tint2
+            opacity: page.playing ? 0.85 + page.smoothEnergy * 0.15 : 0.65
           }
         }
 
@@ -395,16 +523,22 @@ Item {
         Row {
           anchors.horizontalCenter: parent.horizontalCenter
           anchors.verticalCenter: parent.verticalCenter
-          spacing: 12
+          spacing: 16
 
           Rectangle {
-            width: 28
-            height: 28
-            radius: 8
-            visible: prevMouse.containsMouse
-            color: Config.color("islandSurfaceHover", "#1affffff")
+            width: 30
+            height: 30
+            radius: 15
+            color: prevMouse.containsMouse
+              ? Config.color("islandSurfaceHover", "#1fffffff")
+              : Config.color("islandSurface", "#12e6dfd1")
+            border.width: 1
+            border.color: prevMouse.containsMouse
+              ? page.tint
+              : Qt.rgba(page.tint.r, page.tint.g, page.tint.b, 0.35)
             opacity: page.player && page.player.canGoPrevious ? 1 : 0.3
             Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on border.color { ColorAnimation { duration: 100 } }
 
             Glyph {
               anchors.centerIn: parent
@@ -431,16 +565,17 @@ Item {
             color: Config.color("foreground", "#ffffff")
             opacity: page.player && page.player.canTogglePlaying ? 1 : 0.35
 
-            Rectangle {
+            ColorRing {
               anchors.centerIn: parent
-              width: 34 + 8 + page.pulse * 6
-              height: width
-              radius: width / 2
-              color: "transparent"
-              border.width: 1
-              border.color: page.tint
-              opacity: page.playing ? 0.4 * (1 - page.pulse * 0.55) : 0
+              width: 42
+              height: 42
+              primary: page.tint
+              secondary: page.tint2
+              angle: page.auraAngle * 1.4
+              thickness: 2
+              opacity: page.playing ? 0.58 + page.smoothEnergy * 0.34 : 0
               visible: opacity > 0.01
+              Behavior on opacity { NumberAnimation { duration: 180 } }
             }
 
             Glyph {
@@ -460,13 +595,19 @@ Item {
           }
 
           Rectangle {
-            width: 28
-            height: 28
-            radius: 8
-            visible: nextMouse.containsMouse
-            color: Config.color("islandSurfaceHover", "#1affffff")
+            width: 30
+            height: 30
+            radius: 15
+            color: nextMouse.containsMouse
+              ? Config.color("islandSurfaceHover", "#1fffffff")
+              : Config.color("islandSurface", "#12e6dfd1")
+            border.width: 1
+            border.color: nextMouse.containsMouse
+              ? page.tint
+              : Qt.rgba(page.tint.r, page.tint.g, page.tint.b, 0.35)
             opacity: page.player && page.player.canGoNext ? 1 : 0.3
             Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on border.color { ColorAnimation { duration: 100 } }
 
             Glyph {
               anchors.centerIn: parent

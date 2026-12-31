@@ -72,6 +72,20 @@ def band_levels(samples, rate=RATE):
     return out
 
 
+def wave_points(samples, count=32):
+    # Peak-preserving downsample of the raw PCM into a signed -1..1 trace.
+    n = len(samples)
+    if n == 0:
+        return [0.0] * count
+    out = []
+    for b in range(count):
+        lo = b * n // count
+        hi = max(lo + 1, (b + 1) * n // count)
+        value = max(samples[lo:hi], key=abs)
+        out.append(max(-1.0, min(1.0, value / 32768.0 * 2.0)))
+    return out
+
+
 def selftest():
     sine = [int(20000 * math.sin(2 * math.pi * 440 * i / RATE)) for i in range(FFT_SIZE)]
     bands = band_levels(sine)
@@ -81,6 +95,11 @@ def selftest():
     silent = band_levels([0] * FFT_SIZE)
     if max(silent) > 0.01:
         raise SystemExit("audio-level selftest: silence is not quiet")
+    wave = wave_points(sine)
+    if len(wave) != 32 or max(abs(v) for v in wave) < 0.5:
+        raise SystemExit("audio-level selftest: wave trace is flat for a sine")
+    if max(abs(v) for v in wave_points([0] * FFT_SIZE)) > 0.0001:
+        raise SystemExit("audio-level selftest: silence has a wave")
     print("selftest ok")
 
 
@@ -126,6 +145,7 @@ def main():
                 shown[index] = shown[index] * 0.45 + raw[index] * 0.55
             try:
                 print(" ".join("%.2f" % value for value in shown), flush=True)
+                print("w " + " ".join("%.3f" % value for value in wave_points(samples)), flush=True)
             except BrokenPipeError:
                 os._exit(0)
     except (KeyboardInterrupt, BrokenPipeError):

@@ -7,6 +7,10 @@ pid=${1:-}
 case "$pid" in ''|*[!0-9]*) exit 2 ;; esac
 
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
+  # Hyprland 0.57+ Lua config: hyprctl dispatch parses its argument as Lua.
+  if hyprctl eval "hl.dispatch(hl.dsp.focus({window=\"pid:$pid\"}))" 2>/dev/null | grep -q '^ok$'; then
+    exit 0
+  fi
   exec hyprctl dispatch focuswindow "pid:$pid" >/dev/null
 fi
 

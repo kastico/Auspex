@@ -98,6 +98,38 @@ This creates the folder, writes `manifest.json`, `Module.qml` and
 `BarWidget.qml`, and appends the extension to the active view. Remove it with
 `platform/modules remove ext:my-module`.
 
+### Calendar source extensions
+
+Calendar app integrations (Proton Calendar, Tutanota Calendar, any ICS feed)
+are extensions, not built-in code. Add `"calendar": "Calendar.qml"` to
+`entryPoints`; an extension with only a calendar entry is discovered without
+appearing as an Island module:
+
+```json
+{
+  "name": "Proton Calendar",
+  "entryPoints": { "calendar": "Calendar.qml" }
+}
+```
+
+`Calendar.qml` is trusted local QML and exposes:
+
+- `property var events` — array of `{ id, summary, start, end, allday,
+  description, location, reminder }`; assign a new array whenever it changes.
+- optional `function refresh()` — called when the source loads or reloads.
+- optional `property string moduleId`, `extensionDir`, `platformDir` — filled
+  by the shell before `refresh()`; use `extensionDir` for the extension's own
+  config/cache files.
+
+The core `Calendar` singleton merges base events from `platform/calendar`
+(local events + `*.ics` directories) with every extension's events, sorts
+them and feeds the Calendar page. Calendar sources are loaded only while the
+`notchCalendar` Feature is installed. `templates/calendar-extension` is a
+working ICS feed template using `config.json` with `{"url": "..."}`; copy it
+to `~/.config/auspex/extensions/<id>/`. Use
+`platform/calendar parse <dir>` to parse fetched ICS files without touching
+the user's calendar dirs.
+
 ## Widgets
 
 - Built-in bar widgets: `shell/widgets/*.qml`

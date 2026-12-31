@@ -2,10 +2,11 @@
 # Read/write Island settings in ~/.config/auspex/tokens.json (island.<key>).
 #   island-config get
 #   island-config set <key> <value>
-# Keys: badges (finished|running|off), musicWings, musicStyle, notifyFinish,
+# Keys: badges (finished|running|off), badgeStyle (multi|gradient),
+#       agentsLayout (list|grid|compact), musicWings, musicStyle, notifyFinish,
 #       notifyAttention, badgeDuration (ms), width, maxHeight, cornerRadius,
 #       tileColumns, tileLayout (grid|list), compactShape (pill|notch|rect),
-#       musicVisual (bars|oscilloscope|border|outer),
+#       musicVisual (bars|oscilloscope|round-scope|border|outer),
 #       sideButtons, musicButton,
 #       translucent, showOutline, attachTop, openMode (hover|click),
 #       leftTopPage, leftBottomPage, hiddenTiles, tileOrder, favorites.
@@ -25,6 +26,8 @@ SHELL_DIR = os.path.join(REPO_DIR, "shell")
 
 DEFAULTS = {
     "badges": "finished",
+    "badgeStyle": "multi",
+    "agentsLayout": "list",
     "musicWings": True,
     "musicStyle": "art",
     "notifyFinish": True,
@@ -52,10 +55,12 @@ DEFAULTS = {
 BOOLS = ("musicWings", "notifyFinish", "notifyAttention", "sideButtons", "musicButton",
          "translucent", "showOutline", "attachTop")
 BADGES = ("finished", "running", "off")
+BADGE_STYLES = ("multi", "gradient")
+AGENTS_LAYOUTS = ("list", "grid", "compact")
 MUSIC_STYLES = ("art", "title")
 TILE_LAYOUTS = ("grid", "list")
 COMPACT_SHAPES = ("pill", "notch", "rect")
-MUSIC_VISUALS = ("bars", "oscilloscope", "border", "outer")
+MUSIC_VISUALS = ("bars", "oscilloscope", "round-scope", "border", "outer")
 OPEN_MODES = ("hover", "click")
 PAGE_TARGETS = ("home", "toggles", "caffeine", "mixer", "monitor", "calendar", "notifications",
                 "tools", "clipboard", "capture", "settings", "music", "agents", "timer",
@@ -155,6 +160,14 @@ def parse(key, raw):
     if key == "badges":
         if raw not in BADGES:
             raise SystemExit("island-config: badges expects %s" % "/".join(BADGES))
+        return raw
+    if key == "badgeStyle":
+        if raw not in BADGE_STYLES:
+            raise SystemExit("island-config: badgeStyle expects %s" % "/".join(BADGE_STYLES))
+        return raw
+    if key == "agentsLayout":
+        if raw not in AGENTS_LAYOUTS:
+            raise SystemExit("island-config: agentsLayout expects %s" % "/".join(AGENTS_LAYOUTS))
         return raw
     if key == "musicStyle":
         if raw not in MUSIC_STYLES:

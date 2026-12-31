@@ -45,7 +45,9 @@ Item {
   property int nightLightTemperature: 4000
   property bool nightLightAvailable: true
   property string captureAction: ""
-  property bool notifFlash: false
+  property bool notifMode: false
+  property bool notifReady: false
+  property var notifData: null
   property int lastNotifCount: 0
 
   readonly property bool home: root.page === "home" && root.extension === ""
@@ -76,7 +78,8 @@ Item {
   readonly property real shoulderCorner: root.mix(root.compactShoulder, 0)
   // Compact music visual: bars, wave, dots, orbit, pulse or border.
   readonly property string musicVisual: String(Config.value(root.cfg, "musicVisual", "bars"))
-  readonly property color musicAccent: Config.color("accent", "#4c8dff")
+  readonly property color musicAccent: CoverPalette.primary
+  readonly property color musicAccent2: CoverPalette.secondary
   readonly property bool musicBorderMode: root.musicVisual === "border" || root.musicVisual === "outer"
   readonly property bool musicBorder: root.musicBorderMode && root.showMusic && root.reveal < 0.4
   readonly property bool musicBorderOuter: root.musicVisual === "outer" && root.musicBorder
@@ -86,6 +89,7 @@ Item {
   readonly property int pageAnimDuration: 220
   readonly property int badgeDuration: Config.value(root.cfg, "badgeDuration", 12000)
   readonly property string badgeMode: Config.value(root.cfg, "badges", "finished")
+  readonly property string badgeStyle: String(Config.value(root.cfg, "badgeStyle", "multi"))
   readonly property bool musicWings: Config.value(root.cfg, "musicWings", true)
   readonly property bool notifyFinish: Config.value(root.cfg, "notifyFinish", true)
   readonly property bool notifyAttention: Config.value(root.cfg, "notifyAttention", true)
@@ -95,6 +99,7 @@ Item {
   readonly property int pageTop: 66
   readonly property int bottomPad: 14
   readonly property int chromeHeight: root.pageTop + root.bottomPad
+  readonly property int notifPanelHeight: 88
   readonly property int cardHeight: Config.value(root.cfg, "cardHeight", 78)
   readonly property int cardGap: 8
   readonly property int emptyHeight: 108
@@ -190,9 +195,35 @@ Item {
   })
   readonly property bool hasLive: root.liveAgents.length > 0
   readonly property var badgeAgents: root.collectBadges()
-  readonly property var shownBadges: root.badgeAgents.slice(0, 3)
-  readonly property int extraBadges: Math.max(0, root.badgeAgents.length - 3)
+  readonly property int badgeSlots: 5
+  readonly property var shownBadges: root.badgeAgents.slice(0, root.badgeSlots)
+  readonly property int extraBadges: Math.max(0, root.badgeAgents.length - root.badgeSlots)
   readonly property bool hasBadges: root.badgeAgents.length > 0
+  readonly property var badgeColors: {
+    var out = []
+    var seen = {}
+    for (var i = 0; i < root.badgeAgents.length; i++) {
+      var value = String(root.badgeAgents[i].color || "").toLowerCase()
+      if (value === "" || seen[value]) continue
+      seen[value] = true
+      out.push(value)
+    }
+    if (out.length === 0) out.push(String(Config.color("accent", "#f04a32")))
+    return out
+  }
+  readonly property bool badgeBreathing: {
+    for (var i = 0; i < root.badgeAgents.length; i++) {
+      var s = root.badgeAgents[i].status
+      if (s === "working" || s === "running") return true
+    }
+    return false
+  }
+  readonly property bool badgeAttention: {
+    for (var j = 0; j < root.badgeAgents.length; j++) {
+      if (root.badgeAgents[j].status === "attention") return true
+    }
+    return false
+  }
 
   // ----- Music ----------------------------------------------------------------
   readonly property var mprisPlayers: Mpris.players && Mpris.players.values ? Mpris.players.values : []
@@ -200,6 +231,7 @@ Item {
   readonly property bool nowPlaying: root.activePlayer !== null && root.activePlayer.isPlaying
   readonly property bool showMusic: root.musicWings && root.nowPlaying
   readonly property string nowArt: root.activePlayer && root.activePlayer.trackArtUrl ? root.activePlayer.trackArtUrl : ""
+  onNowArtChanged: CoverPalette.use(root.nowArt)
   readonly property string trackTitle: root.activePlayer && root.activePlayer.trackTitle ? root.activePlayer.trackTitle : "now playing"
   readonly property string musicStyle: Config.value(root.cfg, "musicStyle", "art")
 
@@ -207,7 +239,7 @@ Item {
   readonly property int agentsHeight: root.agents.length === 0
     ? root.emptyHeight
     : root.agents.length * root.cardHeight + (root.agents.length - 1) * root.cardGap
-  readonly property int musicHeight: root.activePlayer ? 128 : 96
+  readonly property int musicHeight: root.activePlayer ? 160 : 96
   readonly property int pageTarget: root.extension !== ""
     ? extensionPage.contentHeight
     : root.contentHeightFor(root.page)
@@ -224,6 +256,7 @@ Item {
     case "mixer": return mixerLoader.item ? mixerLoader.item.contentHeight : 0
     case "module": return moduleLoader.item ? moduleLoader.item.contentHeight : 0
     case "toggles": return togglesLoader.item ? togglesLoader.item.contentHeight : 0
+    case "agents": return agentsLoader.item ? agentsLoader.item.contentHeight : root.agentsHeight
     }
     return root.agentsHeight
   }
@@ -231,25 +264,29 @@ Item {
 
   // Smooth height for page switches and when sessions appear/disappear. The
   // extra room keeps the header menu from being clipped on short pages.
-  property real panelTarget: root.chromeHeight + root.pageHeight
+  property real panelTarget: root.notifMode ? root.notifPanelHeight : root.chromeHeight + root.pageHeight
   property real panelHeight: root.panelTarget
   Behavior on panelHeight {
     NumberAnimation { duration: root.pageAnimDuration; easing.type: Easing.OutCubic }
   }
 
   // ----- Morph ----------------------------------------------------------------
-  property real reveal: root.open ? 1 : 0
+  property real reveal: root.open || root.notifMode ? 1 : 0
   Behavior on reveal {
     NumberAnimation {
-      duration: root.open ? root.openDuration : root.closeDuration
-      easing.type: root.open ? Easing.OutQuint : Easing.InOutCubic
+      duration: root.open || root.notifMode ? root.openDuration : root.closeDuration
+      easing.type: root.open || root.notifMode ? Easing.OutQuint : Easing.InOutCubic
     }
   }
 
   readonly property real clockZone: Math.ceil(clockText.implicitWidth) + 24
-  readonly property real badgesWidth: root.shownBadges.length * 10
-    + Math.max(0, root.shownBadges.length - 1) * 2
-    + (root.extraBadges > 0 ? (root.shownBadges.length > 0 ? 2 : 0) + 12 : 0)
+  readonly property real badgesWidth: {
+    if (!root.hasBadges) return 0
+    if (root.badgeStyle === "gradient") return 12
+    return root.shownBadges.length * 10
+      + Math.max(0, root.shownBadges.length - 1) * 2
+      + (root.extraBadges > 0 ? (root.shownBadges.length > 0 ? 2 : 0) + 12 : 0)
+  }
   readonly property bool showTimer: Features.isInstalled("notchTimer") && Timers.running
   readonly property string timerText: Timers.display
   readonly property real timerWidth: root.showTimer ? Math.ceil(timerMetrics.advanceWidth) + 2 : 0
@@ -260,16 +297,6 @@ Item {
   readonly property real micWidth: root.micMuted ? Math.ceil(micMetrics.advanceWidth) + 2 : 0
   readonly property bool monitorAlert: MonitorAlerts.alerts.length > 0
   readonly property bool monitorReadout: MonitorAlerts.readoutText !== ""
-  readonly property bool notifPing: Features.isInstalled("notchNotifications") && root.notifFlash
-    && !(root.notifier && root.notifier.dnd)
-  readonly property var latestNotif: root.notifier && root.notifier.items && root.notifier.items.length > 0
-    ? root.notifier.items[0] : null
-  readonly property bool notifCard: root.notifPing && root.latestNotif !== null && !root.open && !root.titleMode
-  readonly property string notifLine: root.latestNotif
-    ? String(root.latestNotif.appName || "Notification") + " · " + String(root.latestNotif.summary || "")
-    : ""
-  readonly property real notifCardWidth: root.notifCard
-    ? Math.min(190, Math.max(84, Math.ceil(notifMetrics.advanceWidth) + 8)) : 0
   readonly property real iconChipWidth: 10
   readonly property real rightContentWidth: {
     var content = 0
@@ -280,13 +307,11 @@ Item {
     if (root.micMuted) content += (content > 0 ? 5 : 0) + root.micWidth
     if (root.monitorAlert) content += (content > 0 ? 5 : 0) + root.iconChipWidth
     if (root.monitorReadout) content += (content > 0 ? 5 : 0) + Math.ceil(readoutMetrics.advanceWidth) + 2
-    if (root.notifCard) content += (content > 0 ? 5 : 0) + root.notifCardWidth
-    else if (root.notifPing) content += (content > 0 ? 5 : 0) + root.iconChipWidth
     return content
   }
   readonly property bool titleMode: root.showMusic && root.musicStyle === "title"
   readonly property real leftWingWidth: (root.showMusic || root.showMascot) && !root.titleMode ? 34 : 0
-  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted || root.monitorAlert || root.monitorReadout || root.notifPing) ? 9 + root.rightContentWidth + 3 : 0
+  readonly property real rightWingWidth: !root.titleMode && (root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted || root.monitorAlert || root.monitorReadout) ? 9 + root.rightContentWidth + 3 : 0
   readonly property real titleMaxWidth: Config.value(root.cfg, "titleWidth", 180)
   readonly property real titleTextWidth: Math.max(24, Math.min(Math.ceil(titleMetrics.advanceWidth), root.titleMaxWidth))
   readonly property real titleClockWidth: Math.max(28, Math.ceil(titleClock.implicitWidth))
@@ -295,8 +320,7 @@ Item {
     + (root.showTimer ? 5 + root.timerWidth : 0)
     + (root.watchAlert ? 5 + root.watchWidth : 0)
     + (root.micMuted ? 5 + root.micWidth : 0)
-    + (root.monitorAlert ? 5 + root.iconChipWidth : 0)
-    + (root.notifPing ? 5 + root.iconChipWidth : 0) + 5 + 10
+    + (root.monitorAlert ? 5 + root.iconChipWidth : 0) + 5 + 10
   readonly property real compactTarget: root.titleMode
     ? 28 + root.titleContentWidth
     : root.leftWingWidth + root.clockZone + root.rightWingWidth
@@ -357,7 +381,12 @@ Item {
   onPanelHeightChanged: if (maskArea) maskArea.changed()
   onPanelWidthChanged: if (maskArea) maskArea.changed()
 
-  Component.onCompleted: if (root.ui) root.ui.island = root
+  Component.onCompleted: {
+    if (root.ui) root.ui.island = root
+    CoverPalette.use(root.nowArt)
+    root.lastNotifCount = root.notifCount
+    notifReadyTimer.restart()
+  }
   // WidgetHost assigns `ui` after the item is created, so Component.onCompleted
   // may run before it exists: keep the IPC handler's island pointer in sync.
   onUiChanged: if (root.ui) root.ui.island = root
@@ -367,9 +396,11 @@ Item {
     var seen = ({})
     function push(agent, status) {
       var id = String(agent.id || "")
-      if (seen[id]) return
-      seen[id] = true
-      out.push({ id: id, name: agent.name || "", status: status })
+      var key = String(agent.key || root.agentKey(agent))
+      if (seen[key]) return
+      seen[key] = true
+      out.push({ id: id, name: agent.name || "", status: status,
+                 color: String(agent.color || ""), key: key })
     }
     if (root.badgeMode === "off") return out
     if (root.badgeMode === "running") {
@@ -388,7 +419,8 @@ Item {
     }
     if (root.notifyFinish) {
       for (var j = 0; j < root.finishedBadges.length; j++) {
-        push({ id: root.finishedBadges[j].id, name: root.finishedBadges[j].name }, "finished")
+        var badge = root.finishedBadges[j]
+        push({ id: badge.id, name: badge.name, color: badge.color, key: badge.key }, "finished")
       }
     }
     return out
@@ -416,12 +448,13 @@ Item {
   function addFinishedBadge(agent) {
     Companion.react("happy", "an agent finished")
     if (!root.notifyFinish || root.badgeMode === "off") return
-    var id = String(agent.id || "")
+    var key = root.agentKey(agent)
     var kept = []
     for (var i = 0; i < root.finishedBadges.length; i++) {
-      if (root.finishedBadges[i].id !== id) kept.push(root.finishedBadges[i])
+      if (root.finishedBadges[i].key !== key) kept.push(root.finishedBadges[i])
     }
-    kept.push({ id: id, name: agent.name || "", at: Date.now() })
+    kept.push({ id: String(agent.id || ""), name: agent.name || "",
+                color: String(agent.color || ""), key: key, at: Date.now() })
     root.finishedBadges = kept
   }
 
@@ -560,6 +593,9 @@ Item {
   function close() {
     openTimer.stop()
     closeTimer.stop()
+    notifPopupTimer.stop()
+    root.notifMode = false
+    root.notifData = null
     root.open = false
     root.extension = ""
     root.activeModule = ""
@@ -570,9 +606,46 @@ Item {
     if (root.ui) root.ui.islandPinned = false
   }
 
+  function showNotif(item) {
+    if (!item || !Features.isInstalled("notchNotifications")) return
+    root.notifData = {
+      appName: String(item.appName || "Notification"),
+      summary: String(item.summary || ""),
+      body: String(item.body || "")
+    }
+    root.moreOpen = false
+    openTimer.stop()
+    closeTimer.stop()
+    root.open = true
+    root.notifMode = true
+    notifPopupTimer.restart()
+  }
+
+  function hideNotifPopup(keepOpen) {
+    if (!root.notifMode) return
+    notifPopupTimer.stop()
+    root.notifMode = false
+    root.notifData = null
+    if (!keepOpen && !root.pinned && !root.hovered && !root.sideHovered) root.open = false
+  }
+
+  function openNotificationsFromToast() {
+    root.hideNotifPopup(true)
+    root.page = "notifications"
+    root.open = true
+    root.dismissed = false
+  }
+
   function focusAgent(agent) {
     if (!agent || !agent.windowPid || agent.windowPid <= 0) return
     Quickshell.execDetached([Config.platformDir + "/focus-window", String(agent.windowPid)])
+    root.close()
+  }
+
+  function replyAgent(agent, text) {
+    var body = String(text || "").trim()
+    if (!agent || !agent.pid || !agent.windowPid || body === "") return
+    Quickshell.execDetached([Config.platformDir + "/agents", "reply", String(agent.pid), body])
     root.close()
   }
 
@@ -585,7 +658,7 @@ Item {
     } else {
       openTimer.stop()
       root.dismissed = false
-      if (root.openMode === "hover" && root.open && !root.pinned && !root.sideHovered && root.extension === "") closeTimer.restart()
+      if (root.openMode === "hover" && root.open && !root.pinned && !root.sideHovered && root.extension === "" && !root.notifMode) closeTimer.restart()
     }
   }
 
@@ -594,7 +667,7 @@ Item {
       closeTimer.stop()
       openTimer.stop()
       root.dismissed = false
-    } else if (root.openMode === "hover" && root.open && !root.pinned && !root.hovered && root.extension === "") {
+    } else if (root.openMode === "hover" && root.open && !root.pinned && !root.hovered && root.extension === "" && !root.notifMode) {
       closeTimer.restart()
     }
   }
@@ -606,7 +679,7 @@ Item {
       closeTimer.stop()
       root.open = true
       root.nowMs = Date.now()
-    } else if (root.openMode === "hover" && !root.hovered && !root.sideHovered && root.extension === "") {
+    } else if (root.openMode === "hover" && !root.hovered && !root.sideHovered && root.extension === "" && !root.notifMode) {
       root.open = false
     }
   }
@@ -650,7 +723,13 @@ Item {
   Timer {
     id: closeTimer
     interval: Config.value(root.cfg, "closeDelay", 180)
-    onTriggered: if (!root.pinned && !root.hovered && !root.sideHovered && root.extension === "") root.open = false
+    onTriggered: if (!root.pinned && !root.hovered && !root.sideHovered && root.extension === "" && !root.notifMode) root.open = false
+  }
+
+  Timer {
+    id: notifPopupTimer
+    interval: Config.value(root.cfg, "notifyPopupDuration", 5000)
+    onTriggered: root.hideNotifPopup(false)
   }
 
   // Caffeine: inhibit idle on the always-alive Island surface, so it keeps
@@ -705,19 +784,23 @@ Item {
     }
   }
 
-  Timer {
-    id: notifFlashTimer
-    interval: 5000
-    onTriggered: root.notifFlash = false
-  }
-
   readonly property int notifCount: root.notifier ? (root.notifier.count || 0) : 0
   onNotifCountChanged: {
-    if (root.notifCount > root.lastNotifCount && !root.open && Features.isInstalled("notchNotifications")) {
-      root.notifFlash = true
-      notifFlashTimer.restart()
-    }
+    var incoming = root.notifCount > root.lastNotifCount
     root.lastNotifCount = root.notifCount
+    if (!root.notifReady || !incoming || !Features.isInstalled("notchNotifications")) return
+    if (root.notifier && root.notifier.dnd) return
+    var items = root.notifier && root.notifier.items ? root.notifier.items : []
+    if (items.length > 0) root.showNotif(items[0])
+  }
+
+  Timer {
+    id: notifReadyTimer
+    interval: 700
+    onTriggered: {
+      root.lastNotifCount = root.notifCount
+      root.notifReady = true
+    }
   }
 
   TextMetrics {
@@ -739,13 +822,6 @@ Item {
     font.family: Config.value(Config.font, "family", "monospace")
     font.pixelSize: 10
     text: MonitorAlerts.readoutText
-  }
-
-  TextMetrics {
-    id: notifMetrics
-    font.family: Config.value(Config.font, "family", "monospace")
-    font.pixelSize: 10
-    text: root.notifLine
   }
 
   TextMetrics {
@@ -836,7 +912,7 @@ Item {
       id: leftTopBtn
       x: Math.round((overlay.width - root.panelWidth) / 2 - width - 12)
       y: (root.attachTop ? 6 : 10) + Math.max(10, Math.round(root.panelHeight * 0.22))
-      visible: root.reveal > 0.55 && root.open && root.sideButtons
+      visible: root.reveal > 0.55 && root.open && root.sideButtons && !root.notifMode
       opacity: Math.max(0, Math.min(1, (root.reveal - 0.55) / 0.35))
       glyph: root.targetGlyph(root.leftTopTarget)
       onTriggered: root.openTarget(root.leftTopTarget)
@@ -1071,7 +1147,7 @@ Item {
 
             Row {
               visible: root.hasBadges || root.showMusic || root.showTimer || root.watchAlert || root.micMuted
-                || root.monitorAlert || root.monitorReadout || root.notifPing
+                || root.monitorAlert || root.monitorReadout
               anchors.right: parent.right
               anchors.rightMargin: 9
               anchors.verticalCenter: parent.verticalCenter
@@ -1122,46 +1198,38 @@ Item {
                 font.pixelSize: 10
               }
 
-              Glyph {
-                visible: root.notifPing && !root.notifCard
-                anchors.verticalCenter: parent.verticalCenter
-                text: "󰂚"
-                color: Config.color("accent", "#f04a32")
-                font.family: Config.value(Config.font, "family", "monospace")
-                font.pixelSize: 10
-              }
-
-              Text {
-                visible: root.notifCard
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(10, root.notifCardWidth)
-                elide: Text.ElideRight
-                text: root.notifCard ? root.notifLine : ""
-                color: Config.color("foreground", "#ffffff")
-                font.family: Config.value(Config.font, "family", "monospace")
-                font.pixelSize: 10
-              }
-
               Row {
                 visible: root.hasBadges
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
+                AgentGradientBadge {
+                  visible: root.badgeStyle === "gradient"
+                  colors: root.badgeColors
+                  size: 12
+                  breathing: root.badgeBreathing
+                  attention: root.badgeAttention
+                }
+
                 Repeater {
-                  model: root.shownBadges
+                  model: root.badgeStyle === "multi" ? root.shownBadges : []
 
                   AgentBadge {
                     required property var modelData
+                    required property int index
                     agentId: modelData.id
                     agentName: modelData.name
+                    colorHex: modelData.color || ""
                     size: 10
                     breathing: modelData.status === "working" || modelData.status === "running"
                     attention: modelData.status === "attention"
+                    juggling: root.badgeStyle === "multi" && root.badgeAgents.length > 1
+                    juggleIndex: index
                   }
                 }
 
                 Text {
-                  visible: root.extraBadges > 0
+                  visible: root.badgeStyle === "multi" && root.extraBadges > 0
                   anchors.verticalCenter: parent.verticalCenter
                   text: "+" + root.extraBadges
                   color: Config.color("muted", "#9a9a9a")
@@ -1176,6 +1244,9 @@ Item {
                 style: root.musicVisual
                 level: AudioLevel.level
                 levels: AudioLevel.levels
+                wave: AudioLevel.wave
+                tint: root.musicAccent
+                tint2: root.musicAccent2
               }
             }
           }
@@ -1242,7 +1313,7 @@ Item {
                 width: titleBox.width
                 text: root.trackTitle
                 elide: Text.ElideRight
-                color: Config.color("accent", "#f04a32")
+                color: root.musicAccent
                 font.family: Config.value(Config.font, "family", "monospace")
                 font.pixelSize: 10
               }
@@ -1308,35 +1379,38 @@ Item {
             font.pixelSize: 10
           }
 
-          Glyph {
-            visible: root.notifPing
-            anchors.verticalCenter: parent.verticalCenter
-            text: "󰂚"
-            color: Config.color("accent", "#f04a32")
-            font.family: Config.value(Config.font, "family", "monospace")
-            font.pixelSize: 10
-          }
-
           Row {
             visible: root.hasBadges
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
 
+            AgentGradientBadge {
+              visible: root.badgeStyle === "gradient"
+              colors: root.badgeColors
+              size: 12
+              breathing: root.badgeBreathing
+              attention: root.badgeAttention
+            }
+
             Repeater {
-              model: root.shownBadges
+              model: root.badgeStyle === "multi" ? root.shownBadges : []
 
               AgentBadge {
                 required property var modelData
+                required property int index
                 agentId: modelData.id
                 agentName: modelData.name
+                colorHex: modelData.color || ""
                 size: 10
                 breathing: modelData.status === "working" || modelData.status === "running"
                 attention: modelData.status === "attention"
+                juggling: root.badgeStyle === "multi" && root.badgeAgents.length > 1
+                juggleIndex: index
               }
             }
 
             Text {
-              visible: root.extraBadges > 0
+              visible: root.badgeStyle === "multi" && root.extraBadges > 0
               anchors.verticalCenter: parent.verticalCenter
               text: "+" + root.extraBadges
               color: Config.color("muted", "#9a9a9a")
@@ -1350,7 +1424,10 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             style: root.musicVisual
             level: AudioLevel.level
-                levels: AudioLevel.levels
+            levels: AudioLevel.levels
+            wave: AudioLevel.wave
+            tint: root.musicAccent
+            tint2: root.musicAccent2
           }
         }
       }
@@ -1363,10 +1440,11 @@ Item {
         width: root.panelWidth
         height: root.islandHeight
         opacity: root.expandedOpacity
-        visible: opacity > 0.01
+        visible: opacity > 0.01 && !root.notifMode
 
         Item {
           id: header
+          z: 1
           x: root.pagePad
           y: root.headerTop
           width: root.panelWidth - root.pagePad * 2
@@ -1702,6 +1780,11 @@ Item {
               cardGap: root.cardGap
               emptyHeight: root.emptyHeight
               onActivated: function(agent) { root.focusAgent(agent) }
+              onReplyRequested: function(agent, text) { root.replyAgent(agent, text) }
+              onPinRequested: {
+                if (root.ui) root.ui.islandPinned = true
+                else root.open = true
+              }
             }
           }
 
@@ -1742,6 +1825,18 @@ Item {
           }
 
         }
+      }
+
+      NotificationToast {
+        z: 5
+        visible: root.notifMode
+        x: (parent.width - root.panelWidth) / 2
+        y: 0
+        width: root.panelWidth
+        height: root.notifPanelHeight
+        notification: root.notifData || ({})
+        onOpened: root.openNotificationsFromToast()
+        onDismissed: root.hideNotifPopup(false)
       }
 
       // Header menu: pin, settings and close without crowding the header.

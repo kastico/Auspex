@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # Print local coding agent sessions as JSON.
+#   agents                      -> the live sessions list
+#   agents color <key> <#hex|auto>  persist a per-instance color
+#   agents reply <pid> <text>   focus the agent window and type a reply
 # {"agents":[{"id":"pi","name":"Pi","pid":123,"state":"running","status":"working",
 #   "elapsed":42,"started":1700000000,"project":"Auspex","cwd":"/...",
 #   "title":"...","prompt":"...","action":"Read AGENTS.md","model":"...",
@@ -10,11 +13,15 @@
 # local SQLite database. Agents without a known session source still appear
 # with process information only.
 
+import colorsys
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
+import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -38,6 +45,79 @@ AGENTS = {
 AGENT_ALIASES = {"cursor-agent": "cursor", "cursor_cli": "cursor"}
 
 STATUS_RANK = {"attention": 0, "working": 1, "running": 2, "waiting": 3, "idle": 4, "done": 5}
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+PALETTE = ("#4c8dff", "#bf5af2", "#30d158", "#ff9f0a",
+           "#ff375f", "#64d2ff", "#ff453a", "#5e5ce6")
+
+
+def config_dir():
+    return os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+
+
+def colors_path():
+    return os.path.join(config_dir(), "auspex", "agents.json")
+
+
+def valid_colors(raw):
+    if not isinstance(raw, dict):
+        return {}
+    return {str(key): str(value) for key, value in raw.items()
+            if isinstance(value, str) and HEX_RE.match(value)}
+
+
+def load_state():
+    try:
+        with open(colors_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}, {}
+    if not isinstance(data, dict):
+        return {}, {}
+    return valid_colors(data.get("colors")), valid_colors(data.get("assigned"))
+
+
+def load_colors():
+    return load_state()[0]
+
+
+def load_assigned():
+    return load_state()[1]
+
+
+def save_state(colors, assigned):
+    path = colors_path()
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".agents-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"colors": colors, "assigned": assigned}, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def save_colors(colors):
+    _, assigned = load_state()
+    save_state(colors, assigned)
+
+
+def pick_unique_color(used):
+    for color in PALETTE:
+        if color.lower() not in used:
+            return color
+    for index in range(1, 360):
+        hue = (index * 0.618033988749895) % 1.0
+        red, green, blue = colorsys.hsv_to_rgb(hue, 0.62, 0.95)
+        color = "#%02x%02x%02x" % (int(red * 255), int(green * 255), int(blue * 255))
+        if color.lower() not in used:
+            return color
+    return "#9a9a9a"
 
 
 def read_text(path, limit=None):
@@ -130,6 +210,16 @@ def hypr_window_pids():
 def shorten(text, limit=64):
     text = " ".join(str(text or "").split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def add_step(steps, text, limit=6):
+    label = shorten(text, 78)
+    if not label:
+        return
+    if steps and steps[0] == label:
+        return
+    steps.insert(0, label)
+    del steps[limit:]
 
 
 def first_line(text, limit=64):
@@ -255,6 +345,7 @@ def pi_session(cwd, started, now):
     role = ""
     last_role = ""
     last_stop = ""
+    activity = []
     for raw in tail_lines(path):
         try:
             entry = json.loads(raw)
@@ -277,21 +368,25 @@ def pi_session(cwd, started, now):
         elif role == "assistant":
             last_role = "assistant"
             last_stop = str(message.get("stopReason") or "")
-            tool = None
+            tools = []
             text = ""
             for part in content:
                 if not isinstance(part, dict):
                     continue
                 if part.get("type") == "toolCall":
-                    tool = (part.get("name"), part.get("arguments"))
+                    tools.append((part.get("name"), part.get("arguments")))
                 elif part.get("type") == "text" and str(part.get("text", "")).strip():
                     text = part.get("text")
-            if tool is not None:
-                action = format_tool(tool[0], tool[1])
-            elif text:
+            if tools:
+                for name, args in tools:
+                    add_step(activity, format_tool(name, args))
+                action = format_tool(tools[-1][0], tools[-1][1])
+            if text:
                 cleaned = re.sub(r"[#*`>_]+", " ", text)
                 text_fallback = shorten(cleaned, 64)
-                action = text_fallback
+                add_step(activity, text_fallback)
+                if not tools:
+                    action = text_fallback
 
     model = ""
     first_prompt = ""
@@ -331,6 +426,8 @@ def pi_session(cwd, started, now):
         "started": created,
         "status": status,
         "mtime": mtime,
+        "session": path,
+        "activity": activity,
     }
 
 
@@ -409,7 +506,25 @@ def opencode_session(cwd, now):
 
         action = ""
         latest_part = None
+        activity = []
         if "session_part" in tables:
+            part_rows = conn.execute(
+                "SELECT data FROM session_part WHERE session_id = ? AND type IN ('tool', 'text', 'reasoning')"
+                " ORDER BY time_updated DESC, ordinal DESC LIMIT 8",
+                (sid,),
+            ).fetchall()
+            for part_row in part_rows:
+                try:
+                    part = json.loads(part_row["data"])
+                    if part.get("type") == "tool":
+                        state = part.get("state") or {}
+                        add_step(activity, format_tool(part.get("name"), state.get("input") or {}))
+                    elif part.get("type") == "reasoning":
+                        add_step(activity, "Thinking…")
+                    else:
+                        add_step(activity, shorten(part.get("text", ""), 64))
+                except Exception:
+                    continue
             tool_row = conn.execute(
                 "SELECT data FROM session_part WHERE session_id = ? AND type = 'tool'"
                 " ORDER BY time_updated DESC, ordinal DESC LIMIT 1",
@@ -455,6 +570,8 @@ def opencode_session(cwd, now):
             "status": status,
             "tokens_out": int(row["tokens_output"] or 0),
             "cost": float(row["cost"] or 0),
+            "session": str(sid),
+            "activity": activity,
         }
     except Exception:
         return None
@@ -514,6 +631,7 @@ def claude_session(cwd, started, now):
     action = text_fallback = model = ""
     last_role = last_stop = last_tool = ""
     tokens_out = 0
+    activity = []
     for raw in tail_lines(path):
         try:
             entry = json.loads(raw)
@@ -563,12 +681,15 @@ def claude_session(cwd, started, now):
                 except (TypeError, ValueError):
                     pass
             if tools:
+                for name, args in tools:
+                    add_step(activity, format_tool(name, args))
                 last_tool = str(tools[-1][0] or "")
                 action = format_tool(tools[-1][0], tools[-1][1])
             elif texts:
                 cleaned = re.sub(r"[#*`>_]+", " ", " ".join(texts))
                 text_fallback = shorten(cleaned, 64)
                 action = text_fallback
+                add_step(activity, text_fallback)
                 last_tool = ""
     if not prompt:
         prompt = first_prompt
@@ -590,6 +711,8 @@ def claude_session(cwd, started, now):
         "status": status,
         "mtime": mtime,
         "tokens_out": tokens_out,
+        "session": path,
+        "activity": activity,
     }
 
 
@@ -631,6 +754,7 @@ def codex_session(cwd, started, now):
     tokens_out = 0
     completed = False
     attention = False
+    activity = []
     for line in read_text(path, 131072).splitlines()[:60]:
         try:
             entry = json.loads(line)
@@ -675,6 +799,7 @@ def codex_session(cwd, started, now):
             elif ptype == "agent_message" and payload.get("message"):
                 text_fallback = shorten(payload.get("message"), 64)
                 action = text_fallback
+                add_step(activity, text_fallback)
         elif kind == "response_item":
             if ptype == "message":
                 role = str(payload.get("role") or "")
@@ -693,6 +818,7 @@ def codex_session(cwd, started, now):
                 elif role == "assistant" and joined.strip():
                     text_fallback = shorten(re.sub(r"[#*`>_]+", " ", joined), 64)
                     action = text_fallback
+                    add_step(activity, text_fallback)
                     last_role = "assistant"
                     last_tool = ""
             elif ptype in ("function_call", "custom_tool_call"):
@@ -705,6 +831,7 @@ def codex_session(cwd, started, now):
                         raw_args = {"command": raw_args}
                 last_tool = name
                 action = format_tool(name, raw_args if isinstance(raw_args, dict) else {})
+                add_step(activity, action)
                 last_role = "assistant"
             elif ptype == "local_shell_call":
                 act = payload.get("action") or {}
@@ -713,6 +840,7 @@ def codex_session(cwd, started, now):
                     cmd = " ".join(str(part) for part in cmd)
                 last_tool = "shell"
                 action = format_tool("shell", {"command": str(cmd or "")})
+                add_step(activity, action)
                 last_role = "assistant"
     if not prompt:
         prompt = first_prompt
@@ -734,6 +862,8 @@ def codex_session(cwd, started, now):
         "status": status,
         "mtime": mtime,
         "tokens_out": tokens_out,
+        "session": path,
+        "activity": activity,
     }
 
 
@@ -768,6 +898,7 @@ def generic_jsonl_session(roots, cwd, started, now):
     prompt = first_prompt = action = text_fallback = model = ""
     last_role = ""
     tokens_out = 0
+    activity = []
     recent = (now - mtime) <= ACTIVE_WINDOW
     for raw in tail_lines(path):
         try:
@@ -797,6 +928,7 @@ def generic_jsonl_session(roots, cwd, started, now):
                             except Exception:
                                 args = {"command": args}
                         action = format_tool(name, args if isinstance(args, dict) else {})
+                        add_step(activity, action)
                         last_role = "assistant"
         tools = entry.get("tool_calls") if isinstance(entry.get("tool_calls"), list) else []
         if tools:
@@ -809,6 +941,7 @@ def generic_jsonl_session(roots, cwd, started, now):
                 except Exception:
                     args = {"command": args}
             action = format_tool(fn.get("name"), args if isinstance(args, dict) else {})
+            add_step(activity, action)
             last_role = "assistant"
         if role == "user" and texts:
             joined = " ".join(t for t in texts if t.strip())
@@ -820,6 +953,7 @@ def generic_jsonl_session(roots, cwd, started, now):
         elif role == "assistant" and texts:
             cleaned = re.sub(r"[#*`>_]+", " ", " ".join(texts))
             text_fallback = shorten(cleaned, 64)
+            add_step(activity, text_fallback)
             if not action:
                 action = text_fallback
             last_role = "assistant"
@@ -843,6 +977,8 @@ def generic_jsonl_session(roots, cwd, started, now):
         "status": status,
         "mtime": mtime,
         "tokens_out": tokens_out,
+        "session": path,
+        "activity": activity,
     }
 
 
@@ -863,7 +999,127 @@ def cursor_session(cwd, started, now):
 # ----- main -------------------------------------------------------------------
 
 
-def main():
+def hypr_focus(target):
+    code = 'hl.dispatch(hl.dsp.focus({window="%s"}))' % target
+    try:
+        result = subprocess.run(["hyprctl", "eval", code], capture_output=True, text=True, timeout=2)
+        if result.returncode == 0 and result.stdout.strip().lower() == "ok":
+            return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        result = subprocess.run(["hyprctl", "dispatch", "focuswindow", target],
+                                capture_output=True, text=True, timeout=2)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def focus_agent_window(pid):
+    procs = proc_table()
+    chain = set(ancestors(pid, procs)) | {pid}
+    cwd = ""
+    try:
+        cwd = os.readlink("/proc/%d/cwd" % pid)
+    except OSError:
+        pass
+    project = basename(cwd)
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
+        try:
+            raw = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=1).stdout
+            clients = json.loads(raw)
+        except Exception:
+            clients = []
+        matches = [c for c in clients if isinstance(c, dict) and int(c.get("pid") or 0) in chain]
+        preferred = [c for c in matches
+                     if project and project.lower() in str(c.get("title") or "").lower()]
+        chosen = preferred or matches
+        if chosen:
+            address = str(chosen[0].get("address") or "")
+            if address and hypr_focus("address:" + address):
+                return True
+        for candidate in chain:
+            if any(int(c.get("pid") or 0) == candidate for c in clients):
+                if hypr_focus("pid:%d" % candidate):
+                    return True
+        return False
+    if os.environ.get("SWAYSOCK") and shutil.which("swaymsg"):
+        for candidate in chain:
+            result = subprocess.run(["swaymsg", "[pid=%d]" % candidate, "focus"], capture_output=True, timeout=2)
+            if result.returncode == 0:
+                return True
+        return False
+    if os.environ.get("XDG_SESSION_TYPE") == "x11" and shutil.which("xdotool"):
+        for candidate in chain:
+            found = subprocess.run(["xdotool", "search", "--pid", str(candidate)],
+                                   capture_output=True, text=True, timeout=2).stdout.split()
+            if found:
+                subprocess.run(["xdotool", "windowactivate", found[0]], capture_output=True, timeout=2)
+                return True
+        return False
+    return False
+
+
+def type_reply(text):
+    if shutil.which("wtype"):
+        result = subprocess.run(["wtype", "-"], input=text.encode("utf-8"),
+                                capture_output=True, timeout=10)
+        if result.returncode != 0:
+            return False, "wtype failed"
+        subprocess.run(["wtype", "-k", "Return"], capture_output=True, timeout=5)
+        return True, ""
+    if os.environ.get("XDG_SESSION_TYPE") == "x11" and shutil.which("xdotool"):
+        subprocess.run(["xdotool", "type", "--delay", "5", "--", text], capture_output=True, timeout=20)
+        subprocess.run(["xdotool", "key", "Return"], capture_output=True, timeout=5)
+        return True, ""
+    return False, "wtype not installed"
+
+
+def reply(pid, text):
+    body = " ".join(str(text or "").split())
+    if not body:
+        return {"ok": False, "error": "empty reply"}
+    if not focus_agent_window(pid):
+        return {"ok": False, "error": "no window for agent"}
+    time.sleep(0.25)
+    ok, error = type_reply(body)
+    return {"ok": ok, "error": error}
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "color":
+        if len(args) < 3 or not args[1]:
+            print(json.dumps({"ok": False, "error": "usage: agents color <key> <#rrggbb|auto>"}))
+            return
+        key = args[1]
+        value = args[2].strip()
+        if value.lower() in ("", "auto", "default", "none"):
+            value = ""
+        elif not HEX_RE.match(value):
+            print(json.dumps({"ok": False, "error": "color expects #rrggbb"}))
+            return
+        colors = load_colors()
+        assigned = load_assigned()
+        if value:
+            colors[key] = value
+        else:
+            colors.pop(key, None)
+        save_state(colors, assigned)
+        print(json.dumps({"ok": True, "key": key, "color": value}))
+        return
+    if args and args[0] == "reply":
+        if len(args) < 3:
+            print(json.dumps({"ok": False, "error": "usage: agents reply <pid> <text>"}))
+            return
+        try:
+            pid = int(args[1])
+        except ValueError:
+            print(json.dumps({"ok": False, "error": "pid must be an integer"}))
+            return
+        print(json.dumps(reply(pid, " ".join(args[2:])), separators=(",", ":")))
+        return
+
     now = time.time()
     boot = boot_time()
     procs = proc_table()
@@ -894,6 +1150,8 @@ def main():
         candidates.append((pid, p, key))
 
     windows = hypr_window_pids() if candidates else set()
+    colors = load_colors()
+    assigned = load_assigned()
     agents = []
     for pid, p, key in candidates:
         agent_id, name = AGENTS[key]
@@ -960,11 +1218,42 @@ def main():
             "model": detail.get("model", ""),
             "windowPid": window_pid,
         }
+        session = str(detail.get("session") or "")
+        key = "%s:%s" % (agent_id, session or pid)
+        entry["key"] = key
+        if detail.get("activity"):
+            entry["activity"] = detail["activity"]
         if detail.get("tokens_out"):
             entry["tokensOut"] = detail["tokens_out"]
         if detail.get("cost"):
             entry["cost"] = round(detail["cost"], 4)
         agents.append(entry)
+
+    assigned_changed = False
+    used = set()
+    for entry in agents:
+        key = entry["key"]
+        if key in colors:
+            entry["color"] = colors[key]
+            entry["colorOverride"] = True
+            used.add(colors[key].lower())
+    for entry in agents:
+        if "color" in entry:
+            continue
+        current = assigned.get(entry["key"])
+        if current and current.lower() not in used:
+            entry["color"] = current
+            used.add(current.lower())
+    for entry in agents:
+        if "color" in entry:
+            continue
+        chosen = pick_unique_color(used)
+        entry["color"] = chosen
+        assigned[entry["key"]] = chosen
+        used.add(chosen.lower())
+        assigned_changed = True
+    if assigned_changed:
+        save_state(colors, assigned)
 
     agents.sort(key=lambda a: (STATUS_RANK.get(a["status"], 9), a["started"]))
     print(json.dumps({"agents": agents}, separators=(",", ":")))

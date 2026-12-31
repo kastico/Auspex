@@ -96,3 +96,8 @@ manifest and `Module.qml` (Island page) and/or `BarWidget.qml`.
 A single icon character rendered by `shell/Glyph.qml`, which centres its ink
 bounds inside buttons, tiles and rows. Not a text label.
 _Avoid_: icon text, symbol span
+
+**Calendar source**:
+A calendar extension (`entryPoints.calendar`) that supplies events to the
+Calendar page through `Calendar.qml`; app integrations such as Proton or
+Tutanota Calendar live here, never in the Calendar core.

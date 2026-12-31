@@ -100,8 +100,8 @@
       "title": "Calendar",
       "group": "island",
       "glyph": "󰃭",
-      "chip": "iCalendar files",
-      "summary": "Browse the month and upcoming appointments in the Island.",
+      "chip": "Agenda and reminders",
+      "summary": "Browse months and the agenda, add local events and get reminders.",
       "default": false
     },
     {

@@ -8,17 +8,37 @@ Rectangle {
 
   property string agentId: ""
   property string agentName: ""
+  property string colorHex: ""
   property int size: 12
   property bool breathing: false
   property bool attention: false
+  property bool juggling: false
+  property int juggleIndex: 0
+  property real jugglePhase: 0
 
   readonly property var provider: Agents.info(agentId, agentName)
-  readonly property color tint: root.provider.tint
+  readonly property color tint: root.colorHex !== "" ? root.colorHex : root.provider.tint
+  readonly property real juggleOffset: {
+    if (!root.juggling) return 0
+    var phase = root.jugglePhase * Math.PI * 2 + (root.juggleIndex % 2) * Math.PI
+    return Math.max(0, Math.sin(phase)) * 4.0
+  }
 
   width: root.size
   height: root.size
   radius: width / 2
+  antialiasing: true
   color: root.tint
+  transform: Translate { y: -root.juggleOffset }
+
+  NumberAnimation on jugglePhase {
+    running: root.juggling && root.visible
+    loops: Animation.Infinite
+    from: 0
+    to: 1
+    duration: 1200
+    easing.type: Easing.Linear
+  }
 
   Rectangle {
     id: ring

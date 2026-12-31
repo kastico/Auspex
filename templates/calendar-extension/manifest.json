@@ -1,0 +1,12 @@
+{
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "1.0.0",
+  "description": "Calendar feed source for Auspex.",
+  "author": "",
+  "glyph": "󰃭",
+  "color": "#4c8dff",
+  "entryPoints": {
+    "calendar": "Calendar.qml"
+  }
+}

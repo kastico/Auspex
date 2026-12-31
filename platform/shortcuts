@@ -21,7 +21,7 @@ USER_DIR = os.path.join(CONFIG_DIR, "auspex")
 STATE = os.path.join(USER_DIR, "shortcuts.json")
 LUA_FILE = os.path.join(USER_DIR, "hyprland-binds.lua")
 AUTOSTART_DESKTOP = os.path.join(CONFIG_DIR, "autostart", "auspex.desktop")
-AUTOSTART_LINE = 'hl.exec_cmd("auspex")'
+AUTOSTART_LINE = 'hl.on("hyprland.start", function() hl.exec_cmd("auspex") end)'
 
 ACTIONS = [
     {"id": "island", "title": "Toggle Island", "command": "auspex ipc call auspex toggle", "default": "SUPER + SHIFT + I"},

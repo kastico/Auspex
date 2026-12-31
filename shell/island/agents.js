@@ -1,5 +1,7 @@
 .pragma library
 
+var palette = ["#4c8dff", "#bf5af2", "#30d158", "#ff9f0a", "#ff375f", "#64d2ff", "#ff453a", "#5e5ce6"]
+
 var providers = {
   pi: { name: "Pi", glyph: "π", tint: "#F0954A" },
   opencode: { name: "OpenCode", glyph: "OC", tint: "#0FBA82" },

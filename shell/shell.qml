@@ -132,6 +132,7 @@ ShellRoot {
   }
 
   Component.onCompleted: {
+    Calendar.refresh()
     BluetoothSleep.ensure()
     AutoQuit.ensure()
     Input.sync()

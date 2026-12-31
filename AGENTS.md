@@ -56,6 +56,7 @@ Never rewrite history without explicit permission.
     tests/               stdlib unittest contract tests; run `./tests/run.sh`.
     docs/adr/            architecture decisions. Record a rule in an ADR after
                          repeating a mistake more than twice.
+    docs/UI_UX.md        layout, form, control and list rules; read before QML UI work.
     docs/EXTENDING.md    extension manifest, Module.qml API and modules CLI.
     docs/LIMITATIONS.md  known gaps and environment constraints.
     GLOSSARY.md          domain vocabulary (Feature, Capability, Module, View,

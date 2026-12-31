@@ -61,6 +61,10 @@ not. Current limits by area:
   test in this environment.
 - **Agent rate limits**: session readers show prompt/action/model/tokens; paid
   plan limit meters are not polled.
+- **Agent reply**: types into the agent's terminal window after focusing it with
+  `wtype` (Wayland) or `xdotool` (X11); needs one of those installed, and
+  terminal windows that share a process and project title are matched by
+  title (the first match is focused).
 - **Lyrics**: synced and plain fallback, offset and cache controls; plain
   lyrics are stepped every 4 seconds rather than timed.
 - **Touchpad gestures**: island scroll/swipe works; global three-finger

@@ -33,8 +33,14 @@ class AgentsTest(unittest.TestCase):
         self.mod.XDG_DATA = str(self.home / ".local" / "share")
         self.now = time.time()
         self.cwd = "/tmp/proj"
+        self._old_config = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = str(self.home / "config")
 
     def tearDown(self):
+        if self._old_config is None:
+            os.environ.pop("XDG_CONFIG_HOME", None)
+        else:
+            os.environ["XDG_CONFIG_HOME"] = self._old_config
         self.tmp.cleanup()
 
     def write_jsonl(self, path, entries, old=False):
@@ -63,6 +69,8 @@ class AgentsTest(unittest.TestCase):
         self.assertEqual(detail["model"], "claude-sonnet-4")
         self.assertEqual(detail["tokens_out"], 12)
         self.assertEqual(detail["status"], "working")
+        self.assertEqual(detail["session"], str(path))
+        self.assertIn("Read AGENTS.md", detail["activity"])
 
         self.write_jsonl(path, [
             {"type": "user", "message": {"role": "user", "content": "Please fix the build"}},
@@ -175,6 +183,51 @@ class AgentsTest(unittest.TestCase):
         self.assertEqual(agents["claude"]["action"], "Run git status")
         self.assertEqual(agents["claude"]["model"], "claude-opus-4")
         self.assertIn("cursor", agents)
+        self.assertTrue(agents["claude"]["key"].startswith("claude:"))
+        self.assertIn("Run git status", agents["claude"]["activity"])
+        self.assertTrue(agents["claude"].get("color"))
+        self.assertTrue(agents["cursor"].get("color"))
+        self.assertNotEqual(agents["claude"]["color"], agents["cursor"]["color"])
+        first_colors = {k: agents[k]["color"] for k in agents}
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.mod.main()
+        again = {item["key"]: item["color"] for item in json.loads(output.getvalue())["agents"]}
+        for item in agents.values():
+            self.assertEqual(again[item["key"]], first_colors[item["id"]])
+
+    def test_color_override_is_per_instance_and_persists(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["color", "pi:one", "#30d158"])
+        self.assertTrue(json.loads(out.getvalue())["ok"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["color", "claude:two", "#bf5af2"])
+        self.assertTrue(json.loads(out.getvalue())["ok"])
+        self.assertEqual(self.mod.load_colors(), {"pi:one": "#30d158", "claude:two": "#bf5af2"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["color", "pi:one", "auto"])
+        self.assertTrue(json.loads(out.getvalue())["ok"])
+        self.assertEqual(self.mod.load_colors(), {"claude:two": "#bf5af2"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["color", "pi:one", "not-a-color"])
+        self.assertFalse(json.loads(out.getvalue())["ok"])
+        self.assertEqual(self.mod.load_colors(), {"claude:two": "#bf5af2"})
+
+    def test_reply_rejects_empty_text_and_bad_pid(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["reply", "1234", "  "])
+        data = json.loads(out.getvalue())
+        self.assertFalse(data["ok"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.mod.main(["reply", "not-a-pid", "hello"])
+        self.assertFalse(json.loads(out.getvalue())["ok"])
+        self.assertEqual(self.mod.reply(1234, ""), {"ok": False, "error": "empty reply"})
 
 
 if __name__ == "__main__":

@@ -117,6 +117,20 @@ def builtin_catalog():
     return out
 
 
+def valid_entry(folder, relative):
+    if not isinstance(relative, str) or not relative:
+        return ""
+    if relative.startswith("/") or ".." in relative.split("/"):
+        return ""
+    path = os.path.join(folder, relative)
+    if not os.path.isfile(path):
+        return ""
+    root = os.path.realpath(folder)
+    if not os.path.realpath(path).startswith(root + os.sep):
+        return ""
+    return path
+
+
 def extension_entries():
     out = []
     try:
@@ -128,8 +142,8 @@ def extension_entries():
         if not os.path.isdir(folder):
             continue
         manifest = read_json(os.path.join(folder, "manifest.json"), {})
-        entry = ""
         points = manifest.get("entryPoints") if isinstance(manifest.get("entryPoints"), dict) else {}
+        entry = ""
         candidates = []
         for key in ("island", "module"):
             if isinstance(points.get(key), str):
@@ -138,15 +152,13 @@ def extension_entries():
             candidates.append(manifest["module"])
         candidates.extend(["Module.qml", "Island.qml"])
         for relative in candidates:
-            if not relative or relative.startswith("/") or ".." in relative.split("/"):
-                continue
-            path = os.path.join(folder, relative)
-            if os.path.isfile(path):
-                entry = path
+            entry = valid_entry(folder, relative)
+            if entry:
                 break
-        if not entry:
+        calendar_entry = valid_entry(folder, points.get("calendar"))
+        if not entry and not calendar_entry:
             continue
-        out.append({
+        item = {
             "id": "ext:" + name,
             "title": str(manifest.get("name") or manifest.get("title") or name),
             "summary": str(manifest.get("description") or manifest.get("summary") or "Third-party island module"),
@@ -154,12 +166,16 @@ def extension_entries():
             "color": str(manifest.get("color") or "#bf5af2"),
             "category": "extensions",
             "kind": "extension",
-            "module": entry,
             "source": name,
             "requires": [str(x) for x in manifest.get("requires", [])] if isinstance(manifest.get("requires"), list) else [],
             "requiresAny": [str(x) for x in manifest.get("requiresAny", [])] if isinstance(manifest.get("requiresAny"), list) else [],
             "builtin": False,
-        })
+        }
+        if entry:
+            item["module"] = entry
+        if calendar_entry:
+            item["calendar"] = calendar_entry
+        out.append(item)
     return out
 
 

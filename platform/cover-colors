@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+# Dominant artwork colors for the Now Playing visuals.
+#   cover-colors <url-or-path> -> {"ok":true,"primary":"#rrggbb","secondary":"#rrggbb"}
+# Uses ffmpeg to downsample the image, then scores hue buckets by saturation and
+# brightness so dark/neutral covers fall back to the theme accent.
+import colorsys
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.parse
+
+SIZE = 24
+
+
+def source_arg(raw):
+    text = str(raw or "").strip()
+    if text.startswith("file://"):
+        parsed = urllib.parse.urlparse(text)
+        path = urllib.parse.unquote(parsed.path)
+        return path
+    if text.startswith("~"):
+        return os.path.expanduser(text)
+    return text
+
+
+def to_hex(r, g, b):
+    return "#%02x%02x%02x" % (
+        max(0, min(255, int(round(r * 255)))),
+        max(0, min(255, int(round(g * 255)))),
+        max(0, min(255, int(round(b * 255)))),
+    )
+
+
+def lift(r, g, b):
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    s = max(0.38, min(0.88, s * 1.35 if s < 0.55 else s))
+    v = max(0.70, min(0.96, v * 1.25 if v < 0.6 else v))
+    return colorsys.hsv_to_rgb(h, s, v)
+
+
+def palette(data):
+    count = len(data) // 3
+    if count <= 0:
+        return None
+    buckets = [{"w": 0.0, "r": 0.0, "g": 0.0, "b": 0.0} for _ in range(12)]
+    max_v = 0.0
+    max_s = 0.0
+    colored = 0
+    for i in range(0, count * 3, 3):
+        r, g, b = data[i] / 255.0, data[i + 1] / 255.0, data[i + 2] / 255.0
+        h, s, v = colorsys.rgb_to_hsv(r, g, b)
+        max_v = max(max_v, v)
+        max_s = max(max_s, s)
+        if v >= 0.08 and s >= 0.18:
+            colored += 1
+        if v < 0.10:
+            continue
+        weight = (0.15 + s * 1.7) * (0.25 + v * 0.75)
+        slot = buckets[int(h * 12) % 12]
+        slot["w"] += weight
+        slot["r"] += r * weight
+        slot["g"] += g * weight
+        slot["b"] += b * weight
+    # A nearly black/neutral cover (e.g. a black album sleeve) must not yield
+    # a false hue from a handful of dark, noisy pixels.
+    if max_v < 0.10 or max_s < 0.15 or colored < count * 0.06:
+        return None
+    scored = []
+    for index, slot in enumerate(buckets):
+        if slot["w"] <= 0:
+            continue
+        avg = (slot["r"] / slot["w"], slot["g"] / slot["w"], slot["b"] / slot["w"])
+        scored.append((slot["w"], index, avg))
+    if not scored:
+        return None
+    scored.sort(key=lambda item: item[0], reverse=True)
+    primary = lift(*scored[0][2])
+    p_hue = colorsys.rgb_to_hsv(*primary)[0]
+    secondary = None
+    for weight, index, avg in scored[1:]:
+        hue = colorsys.rgb_to_hsv(*avg)[0]
+        gap = abs(hue - p_hue)
+        gap = min(gap, 1.0 - gap)
+        if gap >= 0.08:
+            secondary = lift(*avg)
+            break
+    if secondary is None:
+        h, s, v = colorsys.rgb_to_hsv(*primary)
+        secondary = colorsys.hsv_to_rgb((h + 0.09) % 1.0, max(0.32, s * 0.85), min(0.92, v * 0.88))
+    return {"ok": True, "primary": to_hex(*primary), "secondary": to_hex(*secondary)}
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or not str(args[0]).strip():
+        print(json.dumps({"ok": False, "error": "missing artwork"}))
+        return 0
+    if not shutil.which("ffmpeg"):
+        print(json.dumps({"ok": False, "error": "ffmpeg missing"}))
+        return 0
+    source = source_arg(args[0])
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", source, "-frames:v", "1",
+             "-vf", "scale=%d:%d:flags=area" % (SIZE, SIZE),
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True, timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
+        print(json.dumps({"ok": False, "error": "ffmpeg failed"}))
+        return 0
+    if result.returncode != 0:
+        print(json.dumps({"ok": False, "error": "cannot decode artwork"}))
+        return 0
+    found = palette(result.stdout)
+    if found is None:
+        print(json.dumps({"ok": False, "error": "no usable color"}))
+        return 0
+    print(json.dumps(found, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

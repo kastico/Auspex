@@ -46,7 +46,7 @@
     {
       "id": "calendar",
       "title": "Calendar",
-      "summary": "Browse the month and upcoming appointments.",
+      "summary": "Browse months and the agenda, add events and get reminders.",
       "glyph": "󰃭",
       "category": "content",
       "color": "#ff453a",

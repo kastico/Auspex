@@ -13,6 +13,9 @@ QtObject {
   property var levels: []
   // Per-band running peak, so quiet tracks still fill the visuals.
   property var peaks: []
+  // 32 signed waveform samples (-1..1) for the oscilloscope style.
+  property var wave: []
+  property real wavePeak: 0.04
 
   readonly property bool wanted: {
     var tick = Features.revision
@@ -65,7 +68,24 @@ QtObject {
     command: [Config.platformDir + "/audio-level"]
     stdout: SplitParser {
       onRead: function(data) {
-        var parts = String(data || "").trim().split(/\s+/)
+        var line = String(data || "").trim()
+        if (line.indexOf("w ") === 0) {
+          var samples = []
+          var raw = line.substring(2).split(/\s+/)
+          for (var w = 0; w < raw.length; w++) {
+            var sample = parseFloat(raw[w])
+            if (!isNaN(sample)) samples.push(Math.max(-1, Math.min(1, sample)))
+          }
+          // Shared decaying peak, like the bands: quiet tracks still fill the trace.
+          var top = 0
+          for (var k = 0; k < samples.length; k++) top = Math.max(top, Math.abs(samples[k]))
+          root.wavePeak = Math.max(top, root.wavePeak * 0.98, 0.04)
+          var scaled = []
+          for (var m = 0; m < samples.length; m++) scaled.push(samples[m] / root.wavePeak)
+          root.wave = scaled
+          return
+        }
+        var parts = line.split(/\s+/)
         if (parts.length > 0 && parts[0] !== "") {
           var values = []
           for (var i = 0; i < parts.length; i++) {
@@ -91,6 +111,7 @@ QtObject {
       root.level = -1
       root.levels = []
       root.peaks = []
+      root.wave = []
     }
   }
 }

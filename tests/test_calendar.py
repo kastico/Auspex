@@ -38,7 +38,9 @@ class CalendarTest(unittest.TestCase):
             encoding="utf-8",
         )
         future.unlink(missing_ok=True)
-        self.env = dict(os.environ, AUSPEX_CALENDAR_DIR=str(folder))
+        self.env = dict(os.environ,
+                        AUSPEX_CALENDAR_DIR=str(folder),
+                        XDG_CONFIG_HOME=str(Path(self.tmp.name) / "config"))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -107,6 +109,55 @@ class CalendarTest(unittest.TestCase):
         for item in weekly:
             weekday = datetime.fromtimestamp(item["start"]).weekday()
             self.assertIn(weekday, (0, 2))
+
+    def test_parse_command_reads_only_requested_folder(self):
+        other = Path(self.tmp.name) / "other"
+        other.mkdir()
+        (other / "other.ics").write_text(
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Other\n"
+            "DTSTART:20990707T090000\nEND:VEVENT\nEND:VCALENDAR\n",
+            encoding="utf-8")
+        data = self.run_cal("parse", str(other))
+        self.assertEqual([e["summary"] for e in data["events"]], ["Other"])
+
+    def test_local_event_add_remove_and_reminder_once(self):
+        now = int(time.time())
+        added = self.run_cal("add", json.dumps({
+            "summary": "Dentist",
+            "start": now + 600,
+            "end": now + 2700,
+            "location": "Clinic",
+            "description": "Bring the form",
+            "reminder": 30,
+        }))
+        event = added["event"]
+        self.assertTrue(event["id"].startswith("local-"))
+        data = self.run_cal()
+        local = next(item for item in data["events"] if item["id"] == event["id"])
+        self.assertEqual(local["summary"], "Dentist")
+        self.assertEqual(local["location"], "Clinic")
+        self.assertEqual(local["description"], "Bring the form")
+        self.assertEqual(local["source"], "local")
+        self.assertEqual(local["reminder"], 30)
+        due = self.run_cal("due")
+        self.assertEqual([item["id"] for item in due["due"]], [event["id"]])
+        self.assertEqual(self.run_cal("due")["due"], [])
+        removed = self.run_cal("remove", event["id"])
+        self.assertTrue(removed["ok"])
+        self.assertNotIn(event["id"], [item["id"] for item in self.run_cal()["events"]])
+
+    def test_local_event_rejects_bad_input(self):
+        now = int(time.time())
+        for payload in (
+            {"summary": "", "start": now},
+            {"summary": "No start"},
+            {"summary": "Backwards", "start": now + 100, "end": now},
+            {"summary": "Bad reminder", "start": now + 100, "reminder": -1},
+        ):
+            result = subprocess.run([str(CALENDAR), "add", json.dumps(payload)],
+                                    capture_output=True, text=True, env=self.env)
+            self.assertNotEqual(result.returncode, 0)
+
 
     def test_multiple_sources_config(self):
         base = Path(self.tmp.name)

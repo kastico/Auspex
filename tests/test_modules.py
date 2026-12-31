@@ -105,6 +105,31 @@ class ModulesTest(unittest.TestCase):
         added = self.run_mod("add", "ext:hello")
         self.assertTrue(any(i["module"] == "ext:hello" for i in added["active"]["modules"]))
 
+    def test_discovers_calendar_only_extension(self):
+        ext = self.config / "extensions" / "agenda"
+        ext.mkdir(parents=True)
+        (ext / "manifest.json").write_text(json.dumps({
+            "name": "Agenda Source",
+            "entryPoints": {"calendar": "Calendar.qml"},
+        }), encoding="utf-8")
+        (ext / "Calendar.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+        data = self.run_mod("list")
+        entry = next(m for m in data["catalog"] if m["id"] == "ext:agenda")
+        self.assertEqual(entry["title"], "Agenda Source")
+        self.assertTrue(entry["calendar"].endswith("Calendar.qml"))
+        self.assertNotIn("module", entry)
+
+    def test_rejects_calendar_entry_outside_extension(self):
+        ext = self.config / "extensions" / "escape"
+        ext.mkdir(parents=True)
+        (self.config / "outside.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+        (ext / "manifest.json").write_text(json.dumps({
+            "name": "Escape",
+            "entryPoints": {"calendar": "../outside.qml"},
+        }), encoding="utf-8")
+        data = self.run_mod("list")
+        self.assertNotIn("ext:escape", [m["id"] for m in data["catalog"]])
+
     def test_extension_scaffold_is_added_to_simple_view(self):
         tool = ROOT / "platform" / "extension"
         result = subprocess.run([str(tool), "new", "demo", "Demo Module"], capture_output=True, text=True, env=self.env)
